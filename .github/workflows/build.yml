@@ -3,7 +3,7 @@ name: iPhone
 on:
   push: { branches: [main] }
   workflow_dispatch:
-permissions: { contents: read }
+permissions: { contents: write }
 jobs:
   ipa:
     runs-on: macos-26
@@ -23,5 +23,12 @@ jobs:
           zip -qry MEF.ipa Payload
       - uses: actions/upload-artifact@v4
         with: { name: MEF-ipa, path: MEF.ipa }
-      - if: failure()
-        run: grep -A4 "error:" build.log | head -150
+      # the result as a small text on its own branch, readable with plain git
+      - name: Report
+        if: always()
+        run: |
+          mkdir report && cd report && git init -q -b ci-log
+          { echo "commit $GITHUB_SHA"; echo "result ${{ job.status }}"; grep -hE "error:" -A3 ../build.log | sort -u | head -200; echo ---; tail -40 ../build.log; } > log.txt 2>&1 || true
+          git add log.txt
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "log"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" ci-log
