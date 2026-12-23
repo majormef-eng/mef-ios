@@ -9,7 +9,9 @@ enum Page: Hashable {
     static let shared = Router()
     enum Tab: Hashable { case home, library, search }
     var tab = Tab.home
-    var home: [Page] = [], library: [Page] = [], search: [Page] = []
+    var home: [Page] = []
+    var library: [Page] = []
+    var search: [Page] = []
     var player = false
     func open(_ p: Page) {
         player = false
