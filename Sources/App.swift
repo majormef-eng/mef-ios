@@ -1,0 +1,90 @@
+import SwiftUI
+
+enum Page: Hashable {
+    case album(String, String), artist(String, String), playlist(String, String)
+    case likes, history, downloads, settings, friends, profile(String), importing
+}
+
+@MainActor @Observable final class Router {
+    static let shared = Router()
+    enum Tab: Hashable { case home, library, search }
+    var tab = Tab.home
+    var home: [Page] = [], library: [Page] = [], search: [Page] = []
+    var player = false
+    func open(_ p: Page) {
+        player = false
+        switch tab {
+        case .home: home.append(p)
+        case .library: library.append(p)
+        case .search: search.append(p)
+        }
+    }
+}
+
+@main struct MEFApp: App {
+    private let store = Store.shared
+    init() { Engine.shared.start() }
+    var body: some Scene {
+        WindowGroup {
+            ZStack {
+                Root()
+                if !store.onboarded { Onboarding().transition(.opacity) }
+            }
+            .animation(.easeInOut(duration: 0.45), value: store.onboarded)
+            .tint(store.accent)
+            .preferredColorScheme(.dark)
+            .task { await store.start() }
+        }
+    }
+}
+
+struct Root: View {
+    @Bindable private var router = Router.shared
+    @Bindable private var store = Store.shared
+    @Environment(\.scenePhase) private var phase
+    var body: some View {
+        TabView(selection: $router.tab) {
+            Tab("Главная", systemImage: "house.fill", value: Router.Tab.home) { Stack(path: $router.home) { HomeView() } }
+            Tab("Медиатека", systemImage: "square.stack.fill", value: Router.Tab.library) { Stack(path: $router.library) { LibraryView() } }
+            Tab("Поиск", systemImage: "magnifyingglass", value: Router.Tab.search, role: .search) { Stack(path: $router.search) { SearchView() } }
+        }
+        .tabBarMinimizeBehavior(.onScrollDown)
+        .tabViewBottomAccessory { MiniPlayer() }
+        .sheet(isPresented: $router.player) { PlayerView().presentationDragIndicator(.visible) }
+        .sheet(isPresented: $store.showAuth) { AuthView().presentationDetents([.large]) }
+        .overlay(alignment: .top) {
+            if let text = store.toast {
+                Text(text).font(.semi(14)).foregroundStyle(Look.text).multilineTextAlignment(.center)
+                    .padding(.horizontal, 18).padding(.vertical, 11).glassEffect(.regular, in: .capsule)
+                    .padding(.horizontal, 24).transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(duration: 0.4), value: store.toast)
+        .onChange(of: phase) { if phase == .active { Task { await store.loadLibrary() } } }
+    }
+}
+
+struct Stack<Content: View>: View {
+    @Binding var path: [Page]
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        NavigationStack(path: $path) {
+            content().background(Look.canvas).navigationDestination(for: Page.self) { page in
+                Group {
+                    switch page {
+                    case .album(let id, let title): AlbumView(id: id, title: title)
+                    case .artist(let id, let name): ArtistView(id: id, name: name)
+                    case .playlist(let id, let title): PlaylistView(id: id, title: title)
+                    case .likes: TrackPage(title: "Любимые", icon: "heart.fill", tracks: Store.shared.likes)
+                    case .history: TrackPage(title: "История", icon: "clock.fill", tracks: Store.shared.history)
+                    case .downloads: TrackPage(title: "Загрузки", icon: "arrow.down.circle.fill", tracks: Store.shared.downloads)
+                    case .settings: SettingsView()
+                    case .friends: FriendsView()
+                    case .profile(let ref): ProfileView(ref: ref)
+                    case .importing: ImportView()
+                    }
+                }.background(Look.canvas)
+            }
+        }
+    }
+}

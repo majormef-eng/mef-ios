@@ -1,0 +1,152 @@
+import Foundation
+
+/// Lenient reading of the api's answers: a missing field is an empty value, never a crash.
+struct JSON {
+    let raw: Any?
+    init(_ raw: Any?) { self.raw = raw is NSNull ? nil : raw }
+    static func parse(_ data: Data) -> JSON { JSON(try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])) }
+    subscript(_ key: String) -> JSON { JSON((raw as? [String: Any])?[key]) }
+    var list: [JSON] { (raw as? [Any])?.map { JSON($0) } ?? [] }
+    var str: String { (raw as? String) ?? (raw as? NSNumber)?.stringValue ?? "" }
+    var int: Int { (raw as? NSNumber)?.intValue ?? Int(raw as? String ?? "") ?? 0 }
+    var bool: Bool { (raw as? NSNumber)?.boolValue ?? false }
+    var exists: Bool { raw != nil }
+}
+
+struct Track: Identifiable, Hashable, Codable {
+    var id: String
+    var title = ""
+    var artist = ""
+    var artistId = ""
+    var albumId = ""
+    var albumTitle = ""
+    var cover = ""
+    var durationMs = 0
+    var explicit = false
+
+    init?(_ o: JSON) {
+        id = o["id"].str
+        if id.isEmpty { return nil }
+        title = o["title"].str; artist = o["artist"].str; artistId = o["artistId"].str
+        albumId = o["albumId"].str; albumTitle = o["albumTitle"].str; cover = o["cover"].str
+        durationMs = o["durationMs"].int; explicit = o["explicit"].bool
+    }
+    var body: [String: Any] {
+        ["id": id, "title": title, "artist": artist, "artistId": artistId, "albumId": albumId,
+         "albumTitle": albumTitle, "cover": cover, "durationMs": durationMs, "explicit": explicit]
+    }
+    static func list(_ o: JSON) -> [Track] {
+        var seen = Set<String>()
+        return o.list.compactMap { Track($0) }.filter { seen.insert($0.id).inserted }
+    }
+}
+
+struct Album: Identifiable, Hashable {
+    var id: String, title: String, artist: String, cover: String, year: Int
+    var tracks: [Track] = []
+    init?(_ o: JSON) {
+        id = o["id"].str
+        if id.isEmpty { return nil }
+        title = o["title"].str; artist = o["artist"].str; cover = o["cover"].str; year = o["year"].int
+        tracks = Track.list(o["tracks"])
+    }
+    init(id: String, title: String = "") { self.id = id; self.title = title; artist = ""; cover = ""; year = 0 }
+}
+
+struct Playlist: Identifiable, Hashable {
+    var id: String, title: String, cover: String, count: Int, mine: Bool
+    var tracks: [Track] = []
+    init?(_ o: JSON) {
+        id = o["id"].str
+        if id.isEmpty { return nil }
+        title = o["title"].str; cover = o["cover"].str; count = o["count"].int; mine = o["mine"].bool
+        tracks = Track.list(o["tracks"])
+    }
+}
+
+struct Artist {
+    var id: String, name: String, cover: String, listeners: String, bio: String
+    var tracks: [Track], albums: [Album], singles: [Album]
+    init(_ o: JSON) {
+        id = o["id"].str; name = o["name"].str; cover = o["cover"].str; listeners = o["listeners"].str; bio = o["bio"].str
+        tracks = Track.list(o["tracks"]); albums = o["albums"].list.compactMap { Album($0) }; singles = o["singles"].list.compactMap { Album($0) }
+    }
+}
+
+struct User: Equatable {
+    var id: String, email: String, username: String, displayName: String, avatar: String
+    var name: String { displayName.isEmpty ? username : displayName }
+    init?(_ o: JSON) {
+        id = o["id"].str
+        if id.isEmpty { return nil }
+        email = o["email"].str; username = o["username"].str; displayName = o["displayName"].str; avatar = o["avatar"].str
+    }
+}
+
+struct Person: Identifiable {
+    var id: String, username: String, displayName: String, avatar: String, relation: String, playing: Track?
+    var name: String { displayName.isEmpty ? username : displayName }
+    init(_ o: JSON) {
+        id = o["id"].str; username = o["username"].str; displayName = o["displayName"].str
+        avatar = o["avatar"].str; relation = o["relation"].str; playing = Track(o["nowPlaying"])
+    }
+}
+
+struct LyricWord: Hashable { var start: Int, end: Int, text: String }
+struct LyricLine: Identifiable, Hashable { var id: Int, start: Int, end: Int, text: String, words: [LyricWord] }
+struct Lyrics {
+    var lines: [LyricLine] = []
+    var plain = ""
+    var instrumental = false
+
+    init(_ o: JSON) {
+        instrumental = o["instrumental"].bool
+        plain = o["plain"].str
+        let words = o["words"].list
+        if !words.isEmpty {
+            lines = words.enumerated().map { i, l in
+                LyricLine(id: i, start: l["t"].int, end: l["e"].int, text: l["text"].str,
+                          words: l["words"].list.map { LyricWord(start: $0["t"].int, end: $0["e"].int, text: $0["text"].str) })
+            }
+        } else { lines = Lyrics.lrc(o["synced"].str) }
+    }
+    /// [mm:ss.xx] lines, possibly several stamps in front of one text
+    static func lrc(_ raw: String) -> [LyricLine] {
+        var found: [(Int, String)] = []
+        for row in raw.split(whereSeparator: \.isNewline) {
+            var rest = Substring(row), stamps: [Int] = []
+            while rest.hasPrefix("["), let close = rest.firstIndex(of: "]") {
+                let parts = rest[rest.index(after: rest.startIndex)..<close].split(separator: ":")
+                if parts.count == 2, let m = Double(parts[0]), let s = Double(parts[1]) { stamps.append(Int((m * 60 + s) * 1000)) }
+                rest = rest[rest.index(after: close)...]
+            }
+            let text = rest.trimmingCharacters(in: .whitespaces)
+            if !text.isEmpty { for s in stamps { found.append((s, text)) } }
+        }
+        found.sort { $0.0 < $1.0 }
+        return found.enumerated().map { i, l in
+            LyricLine(id: i, start: l.0, end: i + 1 < found.count ? found[i + 1].0 : l.0 + 6000, text: l.1, words: [])
+        }
+    }
+}
+
+func clock(_ seconds: Double) -> String {
+    guard seconds.isFinite, seconds > 0 else { return "0:00" }
+    let s = Int(seconds)
+    return String(format: "%d:%02d", s / 60, s % 60)
+}
+
+func plural(_ n: Int, _ one: String, _ few: String, _ many: String) -> String {
+    let a = n % 10, b = n % 100
+    return "\(n) " + (a == 1 && b != 11 ? one : (2...4).contains(a) && !(12...14).contains(b) ? few : many)
+}
+
+enum Covers {
+    /// a bigger version of a catalog cover
+    static func url(_ s: String, _ size: Int) -> URL? {
+        if s.contains("googleusercontent.com") || s.contains("ggpht.com"), let r = s.range(of: "=(w\\d+-h\\d+|s\\d+)[^/]*$", options: .regularExpression) {
+            return URL(string: s.replacingCharacters(in: r, with: "=w\(size)-h\(size)-l90-rj"))
+        }
+        return URL(string: s.contains("sndcdn.com") ? s.replacingOccurrences(of: "-large.", with: "-t500x500.") : s)
+    }
+}
