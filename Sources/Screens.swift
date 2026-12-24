@@ -33,7 +33,7 @@ struct HomeView: View {
     }
     private var header: some View {
         HStack {
-            BrandMark(icon: .mark(store.accent)).frame(width: 34, height: 34).accessibilityHidden(true)
+            BrandMark(icon: .mark(store.accent)).frame(width: 66, height: 66).frame(width: 34, height: 40).offset(x: -1).accessibilityHidden(true)
             Spacer()
             Button { if store.user == nil { store.showAuth = true } else { Router.shared.open(.profile("me")) } } label: {
                 if let u = store.user { Avatar(url: u.avatar, name: u.name, side: 40, hat: true) }
@@ -177,14 +177,26 @@ struct LibraryView: View {
     @State private var name = ""
     var body: some View {
         ScrollView {
+            HStack {
+                Text("Медиатека").font(.hero(28)).foregroundStyle(Look.text).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button { Router.shared.open(.settings) } label: { Image(systemName: "gearshape.fill").font(.system(size: 17)).foregroundStyle(Look.text).frame(width: 40, height: 40).pane(20, touch: true) }
+                    .buttonStyle(Press()).accessibilityLabel("Настройки")
+            }.padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 8)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
                 tile("Любимые", "heart.fill", store.accent, plural(store.likes.count, "трек", "трека", "треков"), .likes, needsUser: true).cascade(0)
                 tile("Загрузки", "arrow.down.circle.fill", Color(hex: 0x81C6DA), plural(store.downloads.count, "трек", "трека", "треков"), .downloads).cascade(1)
                 tile("С телефона", "folder.fill", Color(hex: 0x8BEFA6), plural(store.locals.count, "файл", "файла", "файлов"), .locals).cascade(2)
                 tile("История", "clock.fill", Color(hex: 0xEDA47D), "Что слушал", .history, needsUser: true).cascade(3)
                 tile("Друзья", "person.2.fill", Color(hex: 0xC6A2FF), store.unread > 0 ? "Новых: \(store.unread)" : "Кто что слушает", .friends, needsUser: true).cascade(4)
-                if store.isOwner { tile("Разметка", "crown.fill", Crown.gold, "Слова песен", .owner).cascade(5) }
+                tile("Перенести", "arrow.left.arrow.right", Color(hex: 0x8E9BFF), "Из других сервисов", .importing, needsUser: true).cascade(5)
             }.padding(.horizontal, 20).padding(.top, 8)
+            if store.isOwner {
+                Button { Router.shared.open(.owner) } label: {
+                    HStack(spacing: 12) { Crown(side: 18); Text("Разметка по словам").font(.semi(16)); Spacer(); Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)) }
+                        .foregroundStyle(Crown.gold).padding(16).pane(20, tint: Crown.gold.opacity(0.12), touch: true)
+                }.buttonStyle(Press()).padding(.horizontal, 20).padding(.top, 12).cascade(6)
+            }
             HStack {
                 Text("Плейлисты").font(.hero(20))
                 Spacer()
@@ -197,15 +209,15 @@ struct LibraryView: View {
                             Cover(url: p.cover).frame(width: 56)
                             VStack(alignment: .leading, spacing: 3) { Text(p.title).font(.semi(15)).foregroundStyle(Look.text); Text(plural(p.count, "трек", "трека", "треков")).font(.body(13)).foregroundStyle(Look.dim) }
                             Spacer()
-                        }.padding(8).sheet(18).padding(.horizontal, 12)
+                        }.padding(8).sheet(18).rowEdge()
                     }.buttonStyle(Press())
                     .contextMenu { Button("Переименовать", systemImage: "pencil") { name = p.title; renaming = p }; Button("Удалить", systemImage: "trash", role: .destructive) { store.attempt { try await API.shared.call("DELETE", "playlists/\(p.id)"); await store.loadLibrary() } } }
                 }
             }
-            Button { store.user == nil ? (store.showAuth = true) : Router.shared.open(.importing) } label: { Label("Перенести музыку из другого сервиса", systemImage: "arrow.left.arrow.right").font(.semi(14)) }.soft().padding(24)
+            if store.playlists.isEmpty { Text("Здесь появятся твои плейлисты.").font(.body(15)).foregroundStyle(Look.dim).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 10) }
+            Color.clear.frame(height: 24)
         }
-        .navigationTitle("Медиатека")
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { NavigationLink(value: Page.settings) { Image(systemName: "gearshape.fill") }.accessibilityLabel("Настройки") } }
+        .toolbar(.hidden, for: .navigationBar)
         .refreshable { await store.loadLibrary() }
         .alert("Название плейлиста", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { p in
             TextField("Название", text: $name)

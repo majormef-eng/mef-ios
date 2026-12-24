@@ -8,7 +8,7 @@ import SwiftUI
     static func run() async {
         guard ProcessInfo.processInfo.environment["MEF_TOUR"] != nil else { return }
         let store = Store.shared, router = Router.shared, player = Player.shared
-        func shot(_ name: String, _ wait: Double = 2.5) async { try? await Task.sleep(for: .seconds(wait)); print("SHOT \(name)"); fflush(stdout); try? await Task.sleep(for: .seconds(2)) }
+        func shot(_ name: String, _ wait: Double = 2.5) async { try? await Task.sleep(for: .seconds(wait)); print("SHOT \(name)"); fflush(stdout); try? await Task.sleep(for: .seconds(4.5)) }
         store.onboarded = false
         await shot("01-welcome", 4)
         store.onboarded = true

@@ -14,13 +14,14 @@ struct Snow: UIViewRepresentable {
             emitter.emitterCells = UIAccessibility.isReduceMotionEnabled ? [] : (0..<4).map { layer in
                 let c = CAEmitterCell(), near = CGFloat(layer), flake = layer == 3
                 c.contents = Field.picture(flake)
-                c.birthRate = flake ? 0.5 : 3.2
+                c.contentsScale = 3
+                c.birthRate = flake ? 0.22 : 1.7
                 c.lifetime = 40
                 c.velocity = 26 + near * 11; c.velocityRange = 9
                 c.emissionLongitude = .pi; c.emissionRange = 0.35
                 c.xAcceleration = near.truncatingRemainder(dividingBy: 2) == 0 ? 0.7 : -0.6
                 c.scale = flake ? 0.5 : 0.17 + near * 0.09; c.scaleRange = 0.06
-                c.color = UIColor.white.withAlphaComponent(flake ? 0.42 : 0.2 + near * 0.1).cgColor
+                c.color = UIColor.white.withAlphaComponent(flake ? 0.3 : 0.2 + near * 0.08).cgColor
                 c.spin = flake ? 0.5 : 0; c.spinRange = flake ? 0.9 : 0
                 return c
             }
@@ -36,7 +37,7 @@ struct Snow: UIViewRepresentable {
             emitter.emitterSize = CGSize(width: bounds.width * 1.15, height: 1)
         }
         private static func picture(_ flake: Bool) -> CGImage? {
-            UIGraphicsImageRenderer(size: CGSize(width: 14, height: 14)).image { c in
+            UIGraphicsImageRenderer(size: CGSize(width: 14, height: 14), format: { let f = UIGraphicsImageRendererFormat(); f.scale = 3; return f }()).image { c in
                 UIColor.white.set()
                 guard flake else { c.cgContext.fillEllipse(in: CGRect(x: 1, y: 1, width: 12, height: 12)); return }
                 let p = UIBezierPath()

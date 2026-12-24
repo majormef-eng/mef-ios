@@ -76,7 +76,7 @@ extension Font {
         let image = await Task.detached(priority: .userInitiated) { () -> UIImage? in
             guard let input = CIImage(image: small) else { return nil }
             let out = input.clampedToExtent().applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1.35, kCIInputBrightnessKey: -0.04])
-                .applyingGaussianBlur(sigma: 16).cropped(to: input.extent)
+                .applyingGaussianBlur(sigma: 26).cropped(to: input.extent)
             return CIContext().createCGImage(out, from: input.extent).map { UIImage(cgImage: $0) }
         }.value
         if let image { memory.setObject(image, forKey: key as NSString, cost: 120 * 120 * 4) }
@@ -212,7 +212,7 @@ struct TrackRow: View {
                     Spacer(minLength: 4)
                     if let p = store.loading[track.id] { ProgressView(value: p).progressViewStyle(.circular).controlSize(.small) }
                     else if track.durationMs > 0 { Text(clock(Double(track.durationMs) / 1000)).font(.body(12)).foregroundStyle(Look.dim).monospacedDigit() }
-                }.padding(.leading, 10).padding(.vertical, 6).contentShape(.rect)
+                }.padding(.leading, store.glass == 2 ? 8 : 10).padding(.vertical, store.glass == 2 ? 8 : 6).contentShape(.rect)
             }.buttonStyle(RowPress())
             Menu { TrackMenu(track: track, remove: remove) } label: {
                 Image(systemName: "ellipsis").foregroundStyle(Look.dim).frame(width: 44, height: 48).contentShape(.rect)
@@ -221,7 +221,7 @@ struct TrackRow: View {
         .sheet(16, tint: on ? store.accent.opacity(0.16) : nil)
         .animation(.smooth(duration: 0.3), value: on)
         .contextMenu { TrackMenu(track: track, remove: remove) }
-        .padding(.horizontal, 10)
+        .rowEdge()
     }
 }
 

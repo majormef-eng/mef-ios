@@ -9,6 +9,8 @@ extension View {
     }
     /// a light pane for things there are many of: the look of glass for the price of a flat fill, so lists stay smooth
     func sheet(_ radius: CGFloat = 16, tint: Color? = nil) -> some View { modifier(LightPane(radius: radius, tint: tint)) }
+    /// one line for every edge: panels stand 20 points from the side, bare rows reach a little further so their covers stand there
+    func rowEdge() -> some View { padding(.horizontal, Store.shared.glass == 2 ? 20 : 10) }
     /// a capsule to choose from: styles, presets, services
     @ViewBuilder func chip(_ on: Bool, _ color: Color? = nil) -> some View {
         let fill = color ?? Store.shared.accent
@@ -20,7 +22,7 @@ extension View {
     @ViewBuilder func main() -> some View { if Store.shared.glass > 0 { buttonStyle(.glassProminent) } else { buttonStyle(Flat(main: true)) } }
     /// what is behind the rows of a system list, and behind a sheet
     @ViewBuilder func rowBack() -> some View { listRowBackground(Store.shared.glass == 2 ? Color.white.opacity(0.07) : Look.surface) }
-    @ViewBuilder func sheetBack() -> some View { if Store.shared.glass == 2 { presentationBackground(.ultraThinMaterial) } else { presentationBackground(Look.surface) } }
+    @ViewBuilder func sheetBack() -> some View { if Store.shared.glass == 2 { presentationBackground { ZStack { Rectangle().fill(.ultraThinMaterial); Look.canvas.opacity(0.5); LinearGradient(colors: [Store.shared.accent.opacity(0.14), .clear], startPoint: .top, endPoint: .center) } } } else { presentationBackground(Look.surface) } }
     /// short messages, on top of whatever is open
     func toasts() -> some View { modifier(Toasts()) }
     /// things arrive one after another when a page opens; what comes later by scrolling is simply there
