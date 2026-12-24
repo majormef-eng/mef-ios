@@ -143,8 +143,9 @@ final class Stream: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable
         guard loop == nil, !closed, let range = next() else { return }
         loop = Task { [weak self, read] in
             var data: Data?, failure: Error?
-            for attempt in 0..<4 {
-                if attempt > 0 { try? await Task.sleep(for: .seconds(Double(attempt) * 0.8)) }
+            // a tunnel or a lift: about half a minute of patience
+            for attempt in 0..<12 {
+                if attempt > 0 { try? await Task.sleep(for: .seconds(min(3, Double(attempt) * 0.7))) }
                 if Task.isCancelled { return }
                 do { data = try await read(range); break } catch { failure = error }
             }

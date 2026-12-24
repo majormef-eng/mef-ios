@@ -63,6 +63,8 @@ jobs:
             echo "$line" | tee -a shots/tour.txt
             case "$line" in
               *"SHOT "*) n=$(echo "${line#*SHOT }" | tr -d '\r'); xcrun simctl io "$id" screenshot --type=jpeg "shots/$n.jpg" > /dev/null 2>&1; sips -Z 1100 "shots/$n.jpg" > /dev/null ;;
+              *BACKGROUND*) xcrun simctl launch "$id" com.apple.Preferences > /dev/null ;;
+              *FOREGROUND*) xcrun simctl launch "$id" win.mefmajor.mef.ios > /dev/null ;;
               *"TOUR DONE"*) xcrun simctl terminate "$id" win.mefmajor.mef.ios ;;
             esac
           done

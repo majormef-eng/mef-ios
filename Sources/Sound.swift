@@ -151,6 +151,7 @@ enum Pulse {
     private static let hann = (0..<n).map { Float(0.5 - 0.5 * cos(2 * Double.pi * Double($0) / Double(n - 1))) }
     private static let edges = (0...32).map { 30 * pow(16000.0 / 30, Double($0) / 32) }
 
+    static var count: Int { serial }
     static func feed(_ list: UnsafeMutableAudioBufferListPointer, _ frames: Int, _ rate: Double) {
         guard watched, let first = list.first, let a = first.mData?.assumingMemoryBound(to: Float.self) else { return }
         let step = Int(max(1, first.mNumberChannels))

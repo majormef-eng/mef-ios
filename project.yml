@@ -43,6 +43,7 @@ targets:
         UIUserInterfaceStyle: Dark
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
         CADisableMinimumFrameDurationOnPhone: true
         LSApplicationQueriesSchemes: [altstore]
         UIAppFonts: [MefBody-Regular.ttf, MefBody-SemiBold.ttf, MefBody-Bold.ttf, MefHero.ttf, name_barcode.ttf, name_brokenfax.ttf, name_comic.ttf, name_pixelify.ttf, name_playfair.ttf]

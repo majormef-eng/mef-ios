@@ -5,7 +5,7 @@ import os
 /// file to its end before the first sound, so the parts are taken out here and decoded one after another.
 struct Parts {
     struct Part { var at: Int, size: Int, start: Int, frames: Int }
-    var rate = 44100.0, channels = 2, frames = 1024, cookie = Data(), list: [Part] = []
+    var rate = 44100.0, channels = 2, frames = 1024, cookie = Data(), list: [Part] = [], front = 0
     var seconds: Double { Double((list.last.map { $0.start + $0.frames }) ?? 0) / rate }
 
     static func u32(_ d: Data, _ i: Int) -> Int { i + 4 <= d.count ? d.withUnsafeBytes { Int(UInt32(bigEndian: $0.loadUnaligned(fromByteOffset: i, as: UInt32.self))) } : 0 }
@@ -46,6 +46,7 @@ struct Parts {
             list.append(Part(at: at, size: size, start: Int(start.rounded()), frames: Int(length.rounded())))
             at += size; start += length
         }
+        front = sidx.at
         if list.isEmpty { return nil }
     }
     /// the decoder's own settings inside the descriptor

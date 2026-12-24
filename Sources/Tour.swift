@@ -1,5 +1,6 @@
 #if targetEnvironment(simulator)
 import AVFoundation
+import Network
 import SwiftUI
 
 /// Walks through the app in the cloud's simulator, which takes a picture at every "SHOT". Not in the phone's build.
@@ -85,42 +86,121 @@ import SwiftUI
         try? (head + pcm).write(to: url)
         await Store.shared.importFiles([url])
     }
-    /// a track like YouTube's over a slow network: how soon does it sound, and does a jump work
+    /// a track like YouTube's over a slow network, played by our decoder and by HLS: the same trials for both
+    @MainActor private struct Deck { var play: () -> Void, seek: (Double) -> Void, time: () -> Double, close: () -> Void }
+    private final class Net2: @unchecked Sendable { var down = false; var asked = 0 }
     private static func stream(_ path: String) async {
         guard let whole = try? Data(contentsOf: URL(filePath: path)) else { print("TOUR no stream file"); return }
-        do {
-            let target = Player.cache.appending(path: "tour.m4a"), born = Date.now
-            let ms: @Sendable () -> Int = { Int(Date.now.timeIntervalSince(born) * 1000) }
-            let s = try Stream(total: whole.count, target: target) { r in
-                print("STREAM \(ms()) ms \(r.lowerBound >> 10)..\(r.upperBound >> 10) KB")
-                try await Task.sleep(for: .milliseconds(120 + r.count / 400)); return whole.subdata(in: r)
-            }
-            let flow = try await Flow(s)
-            print("STREAM head at \(ms()) parts=\(flow.parts.list.count) seconds=\(flow.parts.seconds)")
-            flow.onFail = { print("STREAM error \($0)") }
-            s.want(.whole)
-            flow.seek(0); flow.play()
-            while flow.time < 0.1, ms() < 12000 { try await Task.sleep(for: .milliseconds(10)) }
-            print("STREAM sounds at \(ms())")
-            try await Task.sleep(for: .seconds(3))
-            print("STREAM time=\(flow.time) at \(ms()) bass=\(Pulse.now.bass)")
-            let jump = ms()
-            flow.seek(200)
-            while flow.time < 200.1, ms() - jump < 9000 { try await Task.sleep(for: .milliseconds(10)) }
-            print("STREAM jump took \(ms() - jump) at \(flow.time)")
-            Sound.shared.now.enabled = true; Sound.shared.now.bass = 6; flow.remake()
-            try await Task.sleep(for: .seconds(1)); print("STREAM equalizer time=\(flow.time) waiting=\(flow.waiting)")
-            Sound.shared.now = SoundSettings()
-            let f = try await s.file()
-            print("STREAM whole at \(ms()) same=\((try? Data(contentsOf: f)) == whole)")
-            var ended = false
-            flow.onEnd = { ended = true }
-            flow.seek(236); let e = ms()
-            while !ended, ms() - e < 8000 { try await Task.sleep(for: .milliseconds(20)) }
-            print("STREAM ended=\(ended) after \(ms() - e) at \(flow.time)")
-            flow.close(); try? FileManager.default.removeItem(at: f)
-        } catch { print("STREAM failed \(error)") }
+        try? AVAudioSession.sharedInstance().setActive(true)
+        for kind in ["own", "hls"] {
+            do {
+                let net = Net2(), born = Date.now
+                let ms: @Sendable () -> Int = { Int(Date.now.timeIntervalSince(born) * 1000) }
+                let s = try Stream(total: whole.count, target: Player.cache.appending(path: "tour-\(kind).m4a")) { r in
+                    net.asked += 1
+                    try await Task.sleep(for: .milliseconds(120 + r.count / 400))
+                    if net.down { throw URLError(.notConnectedToInternet) }
+                    return whole.subdata(in: r)
+                }
+                func say(_ t: String) { print("STREAM \(kind): \(t)"); fflush(stdout) }
+                let deck: Deck
+                var failed = ""
+                if kind == "own" {
+                    let f = try await Flow(s)
+                    f.onFail = { failed = "\($0)" }
+                    f.seek(0)
+                    deck = Deck(play: f.play, seek: f.seek, time: { f.time }, close: f.close)
+                } else {
+                    let server = try await HlsServer(s), item = AVPlayerItem(url: server.url), av = AVPlayer(playerItem: item)
+                    deck = Deck(play: { av.play() }, seek: { av.seek(to: CMTime(seconds: $0, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) },
+                                time: { if item.status == .failed { failed = "\(item.error!)" }; return av.currentTime().seconds }, close: { av.pause(); av.replaceCurrentItem(with: nil); server.close() })
+                    Task {
+                        try? await Task.sleep(for: .seconds(2))
+                        let tracks = (try? await item.asset.loadTracks(withMediaType: .audio)) ?? []
+                        let live = item.tracks.compactMap(\.assetTrack)
+                        if let t = tracks.first ?? live.first { item.audioMix = Processor.mix(for: t) }
+                        let before = Pulse.count
+                        try? await Task.sleep(for: .seconds(1.5))
+                        say("equalizer: tracks=\(tracks.count) live=\(live.count) mix=\(item.audioMix != nil) samples through it=\(Pulse.count - before)")
+                    }
+                }
+                func until(_ limit: Double, _ ok: () -> Bool) async { let t = Date.now; while !ok(), Date.now.timeIntervalSince(t) < limit { try? await Task.sleep(for: .milliseconds(10)) } }
+                deck.play()
+                await until(12) { deck.time() > 0.1 }
+                say("sounds at \(ms()) ms after \(net.asked) requests")
+                let before = Pulse.count
+                try await Task.sleep(for: .seconds(4)); say("time=\(deck.time()) at \(ms()), analysed=\(Pulse.count - before)")
+                for to in [120.0, 200, 30, 121] {
+                    let j = ms(); deck.seek(to)
+                    await until(9) { deck.time() > to + 0.1 && deck.time() < to + 3 }
+                    say("jump to \(Int(to)) took \(ms() - j) ms, at \(deck.time())")
+                }
+                // the network goes away for eight seconds
+                net.down = true; let t0 = deck.time(), d0 = ms()
+                try await Task.sleep(for: .seconds(8)); net.down = false
+                say("outage: played \(deck.time() - t0) s of 8")
+                await until(25) { deck.time() - t0 > 13 }
+                say("after the outage \(deck.time() - t0) s of music in \(Double(ms() - d0) / 1000) s \(failed)")
+                // behind another app: every new piece comes from the network
+                print("BACKGROUND"); fflush(stdout)
+                try await Task.sleep(for: .seconds(4))
+                let b0 = deck.time(), w0 = ProcessInfo.processInfo.systemUptime, asked = net.asked
+                try await Task.sleep(for: .seconds(24))
+                say("background: \(String(format: "%.1f", deck.time() - b0)) s of music in \(String(format: "%.1f", ProcessInfo.processInfo.systemUptime - w0)) s, state=\(UIApplication.shared.applicationState.rawValue), pieces=\(net.asked - asked) \(failed)")
+                print("FOREGROUND"); fflush(stdout)
+                try await Task.sleep(for: .seconds(3))
+                deck.close(); s.close()
+            } catch { print("STREAM \(kind) failed \(error)") }
+        }
         fflush(stdout)
+    }
+}
+
+/// HLS out of the same file: the index becomes a playlist of byte ranges, a small server on the phone gives the bytes.
+final class HlsServer: @unchecked Sendable {
+    let url: URL
+    private let listener: NWListener, stream: Stream, list: Data
+    init(_ stream: Stream) async throws {
+        guard let p = Parts(head: try await stream.bytes(0..<8192)) else { throw APIError(message: "Другой формат") }
+        self.stream = stream
+        var text = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:11\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP:URI=\"t.m4a\",BYTERANGE=\"\(p.front)@0\"\n"
+        for part in p.list { text += "#EXTINF:\(Double(part.frames) / p.rate),\n#EXT-X-BYTERANGE:\(part.size)@\(part.at)\nt.m4a\n" }
+        list = Data((text + "#EXT-X-ENDLIST\n").utf8)
+        let options = NWParameters.tcp
+        options.requiredInterfaceType = .loopback
+        let l = try NWListener(using: options)
+        listener = l
+        let port: UInt16 = try await withCheckedThrowingContinuation { c in
+            var once = false
+            l.stateUpdateHandler = { state in
+                if once { return }
+                if case .ready = state { once = true; c.resume(returning: l.port!.rawValue) }
+                if case .failed(let e) = state { once = true; c.resume(throwing: e) }
+            }
+            l.newConnectionHandler = { $0.cancel() }
+            l.start(queue: .global(qos: .userInitiated))
+        }
+        url = URL(string: "http://localhost:\(port)/t.m3u8")!
+        l.newConnectionHandler = { [weak self] c in c.start(queue: .global(qos: .userInitiated)); self?.serve(c) }
+    }
+    func close() { listener.cancel() }
+    private func serve(_ c: NWConnection) {
+        c.receive(minimumIncompleteLength: 1, maximumLength: 16384) { [self] d, _, end, error in
+            guard let d, error == nil, let text = String(data: d, encoding: .utf8) else { c.cancel(); return }
+            Task {
+                var status = "200 OK", type = "application/vnd.apple.mpegurl", body = list, extra = ""
+                if text.hasPrefix("GET /t.m4a") || text.hasPrefix("HEAD /t.m4a") {
+                    type = "audio/mp4"
+                    let ends = text.range(of: "bytes=[0-9]+-[0-9]*", options: [.regularExpression, .caseInsensitive]).map { text[$0].dropFirst(6).split(separator: "-") } ?? []
+                    let from = ends.first.flatMap { Int($0) } ?? 0, to = ends.count > 1 ? Int(ends[1])! + 1 : stream.total
+                    do { body = try await stream.bytes(from..<to); status = "206 Partial Content"; extra = "Content-Range: bytes \(from)-\(from + body.count - 1)/\(stream.total)\r\nAccept-Ranges: bytes\r\n" }
+                    catch { status = "503 Service Unavailable"; body = Data() }
+                }
+                let head = "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\n\(extra)Connection: keep-alive\r\n\r\n"
+                c.send(content: Data(head.utf8) + body, completion: .contentProcessed { _ in self.serve(c) })
+            }
+            if end { c.cancel() }
+        }
     }
 }
 #endif
