@@ -100,8 +100,10 @@ import SwiftUI
             print("TOUR note in \(t.title): \(n.start)-\(n.end), notes: \(lines.filter(\.note).count)")
             words.track = t
             try? await Task.sleep(for: .seconds(2))
-            Player.shared.seek(Double(n.start) / 1000 + Double(n.end - n.start) / 1000 * 0.35)
-            try? await Task.sleep(for: .seconds(0.6))
+            Player.shared.seek(Double(n.start) / 1000 + Double(n.end - n.start) / 1000 * 0.55)
+            try? await Task.sleep(for: .seconds(0.8))
+            Player.shared.pause()
+            try? await Task.sleep(for: .seconds(1))
             print("SHOT 19-note"); fflush(stdout)
             try? await Task.sleep(for: .seconds(9))
             break
