@@ -335,8 +335,8 @@ struct LyricsView: View {
             let accent = Store.shared.accent
             TimelineView(.animation(paused: !on || !Player.shared.playing)) { _ in
                 let now = Player.shared.time * 1000 + Double(shift), past = now - Double(line.start)
-                Canvas { g, size in
-                    g.translateBy(x: 6, y: 6); g.scaleBy(x: (size.height - 12) / 24, y: (size.height - 12) / 24)
+                Canvas { g, _ in
+                    g.translateBy(x: 30, y: 26); g.scaleBy(x: 1.5, y: 1.5)
                     g.fill(Note.shape, with: .color(.white.opacity(0.3)))
                     guard on else { return }
                     let part = min(1, max(0, past / Double(max(1, line.end - line.start))))
@@ -350,7 +350,7 @@ struct LyricsView: View {
                     g.clip(to: water)
                     g.fill(Note.shape, with: .linearGradient(Gradient(colors: [accent.mix(with: .white, by: 0.35 + 0.65 * part), accent]), startPoint: CGPoint(x: 20, y: 0), endPoint: CGPoint(x: 4, y: 24 + 14 * (1 - part))))
                 }
-            }.frame(width: 56, height: 48).padding(.leading, -8).accessibilityLabel("Проигрыш")
+            }.frame(width: 100, height: 96).padding(.top, -20).padding(.bottom, -28).padding(.leading, -32).accessibilityLabel("Проигрыш")
         }
     }
 }
