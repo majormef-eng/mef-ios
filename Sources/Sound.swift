@@ -23,14 +23,16 @@ struct SoundSettings: Codable, Equatable {
         ("loud", "Громко", [4, 3, 1, 0, 0, 0, 1, 2, 3, 3]),
     ]
     var now: SoundSettings { didSet {
-        Processor.shared.withLock { $0 = (version: $0.version + 1, settings: now) }
+        let s = now
+        Processor.shared.withLock { $0 = (version: $0.version + 1, settings: s) }
         UserDefaults.standard.set(try? JSONEncoder().encode(now), forKey: "sound")
     } }
     private init() {
         var s = UserDefaults.standard.data(forKey: "sound").flatMap { try? JSONDecoder().decode(SoundSettings.self, from: $0) } ?? SoundSettings()
         if s.bands.count != 10 { s = SoundSettings() }
         now = s
-        Processor.shared.withLock { $0 = (version: 1, settings: s) }
+        let saved = s
+        Processor.shared.withLock { $0 = (version: 1, settings: saved) }
     }
 }
 

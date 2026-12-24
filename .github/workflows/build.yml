@@ -24,9 +24,26 @@ jobs:
           zip -qry MEF.ipa Payload
       - uses: actions/upload-artifact@v4
         with: { name: MEF-ipa, path: MEF.ipa }
+      # the result as a small text on its own branch, readable with plain git
+      - name: Report
+        if: always()
+        run: |
+          mkdir report && cd report && git init -q -b ci-log
+          { echo "commit $GITHUB_SHA"; echo "result ${{ job.status }}"; grep -hE "error:" -A3 ../build.log | sort -u | head -200; echo ---; tail -40 ../build.log; } > log.txt 2>&1 || true
+          git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "log"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" ci-log
+  # at the same time as the build: how the app looks and what it logs
+  look:
+    if: contains(github.event.head_commit.message, '[look]')
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen generate
+      - run: xcodebuild -downloadComponent MetalToolchain || true
       - name: Look
-        if: contains(github.event.head_commit.message, '[look]')
-        timeout-minutes: 16
+        timeout-minutes: 14
         run: |
           xcodebuild -project MEF.xcodeproj -scheme MEF -configuration Release -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath sim ONLY_ACTIVE_ARCH=YES ARCHS=arm64 build > sim.log 2>&1 || { grep error: sim.log; exit 1; }
@@ -43,13 +60,11 @@ jobs:
             esac
           done
           cp ~/Library/Logs/DiagnosticReports/MEF* shots/ 2>/dev/null || true
-      # the result as a small text on its own branch, readable with plain git
       - name: Report
         if: always()
         run: |
-          mkdir report && cd report && git init -q -b ci-log
-          { echo "commit $GITHUB_SHA"; echo "result ${{ job.status }}"; grep -hE "error:" -A3 ../build.log ../sim.log | sort -u | head -200; echo ---; tail -40 ../build.log; } > log.txt 2>&1 || true
-          cp -R ../shots . 2>/dev/null || true
+          mkdir -p shots && cd shots && git init -q -b ci-look
+          { echo "commit $GITHUB_SHA"; echo "result ${{ job.status }}"; grep -hE "error:" ../sim.log | sort -u | head -60; } > log.txt 2>&1 || true
           git add -A
-          git -c user.name=ci -c user.email=ci@localhost commit -qm "log"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" ci-log
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "look"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" ci-look

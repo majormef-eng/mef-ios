@@ -1,10 +1,19 @@
 #!/usr/bin/env bash
 # sends the code and waits for the cloud build's report: bash ci.sh "what changed"
+# with [look] in the text it also waits for the pictures from the simulator and puts them in build/look
 cd "$(dirname "$0")"
 if [ -n "$1" ]; then git add -A; git commit -q -m "$1
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"; git push -q; fi
-for i in $(seq 1 ${WAIT:-55}); do
-  git fetch -q origin ci-log && git show FETCH_HEAD:log.txt | head -1 | grep -q "$(git rev-parse HEAD)" && break; sleep 10
-done
-git show FETCH_HEAD:log.txt | sed 's#/Users/runner/work/mef-ios/mef-ios/##g' | grep -E "^commit|^result|error:" | sort -u | cut -c1-260 | head -60
+head=$(git rev-parse HEAD)
+wait_for() {
+  for i in $(seq 1 110); do
+    git fetch -q origin "+$1:refs/remotes/origin/$1" 2>/dev/null && git show "origin/$1:log.txt" 2>/dev/null | head -1 | grep -q "$head" && break; sleep 10
+  done
+  echo "== $1"; git show "origin/$1:log.txt" | sed 's#/Users/runner/work/mef-ios/mef-ios/##g' | grep -E "^commit|^result|error:" | sort -u | cut -c1-260 | head -60
+}
+wait_for ci-log
+if git log -1 --format=%B | grep -q '\[look\]'; then
+  wait_for ci-look
+  rm -rf build/look; mkdir -p build/look; git archive origin/ci-look | tar -x -C build/look
+fi
