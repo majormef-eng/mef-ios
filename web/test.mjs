@@ -1,10 +1,13 @@
 // Runs the built engine in an empty context, like JavaScriptCore on the phone: node test.mjs search "queen"
 import vm from "node:vm"; import fs from "node:fs"; import nodeCrypto from "node:crypto";
+import os from "node:os";
+const store = os.tmpdir() + "/mef-engine-"; const computer = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15";
 const ctx = vm.createContext(Object.create(null));
 const inner = (b) => { const u = vm.runInContext(`new Uint8Array(${b.length})`, ctx); u.set(b); return u; };
 let calls = 0; const sizes = [];
 ctx.host = {
   log: (s) => console.error("js:", s), timer: (id, ms) => setTimeout(() => ctx.runTimer(id), ms).unref?.() && 0,
+  load: (k) => { try { return inner(fs.readFileSync(store + k)); } catch { return null; } }, save: (k, b) => fs.writeFileSync(store + k, b),
   random: (n) => inner(nodeCrypto.randomBytes(n)), encode: (s) => inner(Buffer.from(s, "utf8")), decode: (b) => Buffer.from(b.buffer, b.byteOffset, b.byteLength).toString("utf8"),
   digest: (a, b) => inner(nodeCrypto.createHash(a.replace("-", "")).update(b).digest()),
   hmac: (a, k, b) => inner(nodeCrypto.createHmac(a.replace("-", ""), k).update(b).digest()),
@@ -17,7 +20,7 @@ ctx.Native = {
   async request(id, url, method, headers, body) {
     calls++;
     try {
-      const h = { "user-agent": ua };
+      const h = { "user-agent": /soundcloud|sndcdn/.test(new URL(url).host) ? computer : ua };
       for (const [k, v] of Object.entries(headers)) {
         if (["host", "cookie", "connection", "content-length", "accept-encoding", "origin", "referer"].includes(k)) continue;
         h[k === "x-liner-user-agent" ? "user-agent" : k] = v;

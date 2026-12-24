@@ -279,3 +279,11 @@ put({
   localStorage: store(), sessionStorage: store(),
   addEventListener: page.addEventListener.bind(page), removeEventListener: page.removeEventListener.bind(page), dispatchEvent: page.dispatchEvent.bind(page),
 });
+
+// a small store of files on the phone (apps older than 1.3 have none)
+g.playerCache = {
+  cache_dir: "",
+  async get(key) { const b = host.load?.("player-" + key); return b?.length ? flat(b).buffer : undefined; },
+  async set(key, value) { host.save?.("player-" + key, flat(bytesOf(value))); },
+  async remove() {},
+};

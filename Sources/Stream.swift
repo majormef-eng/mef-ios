@@ -1,7 +1,8 @@
 import AVFoundation
 
-/// A track that plays while it downloads. Pieces land in a file; iOS's player asks for bytes and gets those
-/// that are here, and the piece it waits for is fetched before the others. A whole track moves to the cache.
+/// A track that plays while it downloads. Pieces land in a file, and the piece somebody waits for comes before
+/// the others. Flow.swift reads YouTube's sound from here; iOS's own player gets SoundCloud's mp3 the same way.
+/// A whole track moves to the cache.
 final class Stream: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable {
     typealias Read = @Sendable (Range<Int>) async throws -> Data
     enum Goal: Int { case start, whole }
@@ -17,9 +18,9 @@ final class Stream: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable
     private var loop: Task<Void, Never>?
     private var closed = false
     private var waiters: [CheckedContinuation<URL, Error>] = []
-    private(set) var asked = 0
-    /// enough to begin: about fifteen seconds of sound
-    static let first = 256 << 10
+    private var wants: [(range: Range<Int>, give: CheckedContinuation<Data, Error>)] = []
+    /// enough to begin: about ten seconds of sound
+    static let first = 176 << 10
 
     init(total: Int, target: URL, seed: Data = Data(), read: @escaping Read) throws {
         self.total = total; self.target = target; self.read = read
@@ -44,9 +45,31 @@ final class Stream: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable
             loop?.cancel()
             requests.forEach { $0.finishLoading(with: CancellationError()) }
             requests = []
-            waiters.forEach { $0.resume(throwing: CancellationError()) }
-            waiters = []
+            fail(CancellationError())
         }
+    }
+    private func fail(_ error: Error) {
+        waiters.forEach { $0.resume(throwing: error) }
+        waiters = []
+        wants.forEach { $0.give.resume(throwing: error) }
+        wants = []
+    }
+    /// bytes, as soon as they are here
+    func bytes(_ range: Range<Int>) async throws -> Data {
+        let range = range.clamped(to: 0..<total)
+        return try await withCheckedThrowingContinuation { c in
+            work.async { [self] in
+                if closed { return c.resume(throwing: CancellationError()) }
+                wants.append((range, c))
+                answer()
+                run()
+            }
+        }
+    }
+    private func piece(_ range: Range<Int>) -> Data? {
+        guard have.contains(integersIn: range), let handle, (try? handle.seek(toOffset: UInt64(range.lowerBound))) != nil,
+              let data = try? handle.read(upToCount: range.count), data.count == range.count else { return nil }
+        return data
     }
     /// the finished file
     func file() async throws -> URL {
@@ -67,7 +90,6 @@ final class Stream: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable
             info.contentLength = Int64(total)
             info.isByteRangeAccessSupported = true
         }
-        asked += 1
         requests.append(request)
         answer()
         run()
@@ -77,6 +99,11 @@ final class Stream: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable
 
     private func end(_ d: AVAssetResourceLoadingDataRequest) -> Int { d.requestsAllDataToEndOfResource ? total : min(total, Int(d.requestedOffset) + d.requestedLength) }
     private func answer() {
+        wants.removeAll { want in
+            guard let data = want.range.isEmpty ? Data() : piece(want.range) else { return false }
+            want.give.resume(returning: data)
+            return true
+        }
         requests.removeAll { request in
             guard !request.isCancelled, let d = request.dataRequest else { if !request.isFinished { request.finishLoading() }; return true }
             let to = end(d)
@@ -95,14 +122,16 @@ final class Stream: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable
     // ---------- what is fetched next
 
     private func next() -> Range<Int>? {
-        // the newest request first: after a jump the player waits for the new place
+        // the newest first: after a jump the player waits for the new place
+        if let want = wants.last { return gap(from: want.range.lowerBound, size: max(128 << 10, want.range.count)) }
         for request in requests.reversed() {
             guard let d = request.dataRequest else { continue }
             let at = Int(d.currentOffset), to = end(d)
-            if at < to { return gap(from: at, size: to - at < 65536 ? 128 << 10 : Stream.first) }
+            if at < to { return gap(from: at, size: 128 << 10) }
         }
         if goal == .start { return have.contains(integersIn: 0..<min(total, Stream.first)) ? nil : gap(from: 0, size: Stream.first) }
-        return whole ? nil : gap(from: 0, size: 1 << 20)
+        // a slow network still gets its pieces often, a fast one does not waste time on many small requests
+        return whole ? nil : gap(from: 0, size: min(1 << 20, max(256 << 10, have.count)))
     }
     private func gap(from: Int, size: Int) -> Range<Int>? {
         var missing = IndexSet(integersIn: from..<total)
@@ -132,8 +161,7 @@ final class Stream: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable
             Log.add("stream at \(range.lowerBound): \(error.localizedDescription)")
             requests.forEach { $0.finishLoading(with: error) }
             requests = []
-            waiters.forEach { $0.resume(throwing: error) }
-            waiters = []
+            fail(error)
             goal = .start
             return
         }

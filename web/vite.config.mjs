@@ -13,6 +13,12 @@ const aac = {
   transform(code, id) {
     // the phone has its own interface: the desktop's translations only slow the start down
     if (/\/languages\/locales\/(?!en\.json)[\w-]+\.json$/.test(id.replaceAll("\\", "/"))) return { code: "export default {}", moduleType: "js" };
+    // YouTube's player, once read, stays on the phone until YouTube changes it
+    if (id.replaceAll("\\", "/").endsWith("/youtube/innertube/webRemixAudio.ts")) {
+      const from = "retrieve_player: true,";
+      if (!code.includes(from)) this.error("webRemixAudio changed: the player is not kept any more");
+      return code.replace(from, from + " cache: globalThis.playerCache,");
+    }
     if (!id.replaceAll("\\", "/").endsWith("/features/player/engine/streamResolver.ts")) return;
     const from = "resolveDirectAudioStream(videoId, { signal })";
     if (!code.includes(from)) this.error("streamResolver changed: AAC is not requested any more");

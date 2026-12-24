@@ -95,24 +95,30 @@ import SwiftUI
                 print("STREAM \(ms()) ms \(r.lowerBound >> 10)..\(r.upperBound >> 10) KB")
                 try await Task.sleep(for: .milliseconds(120 + r.count / 400)); return whole.subdata(in: r)
             }
-            let asset = s.item(), track = try await asset.loadTracks(withMediaType: .audio).first
-            print("STREAM tracks at \(ms())")
-            let item = AVPlayerItem(asset: asset)
-            if let track { item.audioMix = Processor.mix(for: track) }
-            let av = AVPlayer(playerItem: item)
+            let flow = try await Flow(s)
+            print("STREAM head at \(ms()) parts=\(flow.parts.list.count) seconds=\(flow.parts.seconds)")
+            flow.onFail = { print("STREAM error \($0)") }
             s.want(.whole)
-            av.play()
-            while av.currentTime().seconds < 0.2, ms() < 20000 { try await Task.sleep(for: .milliseconds(20)) }
-            print("STREAM sounds at \(ms()) status=\(item.status.rawValue) duration=\(item.duration.seconds) asked=\(s.asked) error=\(item.error?.localizedDescription ?? "no")")
-            try await Task.sleep(for: .seconds(2))
-            print("STREAM bass=\(Pulse.now.bass)")
+            flow.seek(0); flow.play()
+            while flow.time < 0.1, ms() < 12000 { try await Task.sleep(for: .milliseconds(10)) }
+            print("STREAM sounds at \(ms())")
+            try await Task.sleep(for: .seconds(3))
+            print("STREAM time=\(flow.time) at \(ms()) bass=\(Pulse.now.bass)")
             let jump = ms()
-            await av.seek(to: CMTime(seconds: 200, preferredTimescale: 600))
-            while av.currentTime().seconds < 200.3, ms() - jump < 15000 { try await Task.sleep(for: .milliseconds(20)) }
-            print("STREAM jump took \(ms() - jump) at \(av.currentTime().seconds)")
+            flow.seek(200)
+            while flow.time < 200.1, ms() - jump < 9000 { try await Task.sleep(for: .milliseconds(10)) }
+            print("STREAM jump took \(ms() - jump) at \(flow.time)")
+            Sound.shared.now.enabled = true; Sound.shared.now.bass = 6; flow.remake()
+            try await Task.sleep(for: .seconds(1)); print("STREAM equalizer time=\(flow.time) waiting=\(flow.waiting)")
+            Sound.shared.now = SoundSettings()
             let f = try await s.file()
             print("STREAM whole at \(ms()) same=\((try? Data(contentsOf: f)) == whole)")
-            av.pause(); try? FileManager.default.removeItem(at: f)
+            var ended = false
+            flow.onEnd = { ended = true }
+            flow.seek(236); let e = ms()
+            while !ended, ms() - e < 8000 { try await Task.sleep(for: .milliseconds(20)) }
+            print("STREAM ended=\(ended) after \(ms() - e) at \(flow.time)")
+            flow.close(); try? FileManager.default.removeItem(at: f)
         } catch { print("STREAM failed \(error)") }
         fflush(stdout)
     }

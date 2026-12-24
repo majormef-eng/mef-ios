@@ -26,7 +26,10 @@ struct SoundSettings: Codable, Equatable {
         let s = now
         Processor.shared.withLock { $0 = (version: $0.version + 1, settings: s) }
         UserDefaults.standard.set(try? JSONEncoder().encode(now), forKey: "sound")
+        onChange()
     } }
+    /// sound already decoded ahead is made again with the new settings
+    @ObservationIgnored var onChange: () -> Void = {}
     private init() {
         var s = UserDefaults.standard.data(forKey: "sound").flatMap { try? JSONDecoder().decode(SoundSettings.self, from: $0) } ?? SoundSettings()
         if s.bands.count != 10 { s = SoundSettings() }
@@ -61,7 +64,7 @@ final class Processor {
     private var filters: [Biquad] = []
     private var memory = [Float](repeating: 0, count: 11 * 8 * 2)
 
-    fileprivate func prepare(_ format: AudioStreamBasicDescription) {
+    func prepare(_ format: AudioStreamBasicDescription) {
         rate = format.mSampleRate
         built = -1
         for i in memory.indices { memory[i] = 0 }
@@ -75,7 +78,7 @@ final class Processor {
         for (f, db) in zip(Sound.freqs, s.bands) where abs(db) > 0.05 && f < rate * 0.475 { filters.append(.peaking(rate, f, db)) }
         on = s.enabled && (gain > 1.001 || !filters.isEmpty)
     }
-    fileprivate func process(_ list: UnsafeMutableAudioBufferListPointer, _ frames: Int) {
+    func process(_ list: UnsafeMutableAudioBufferListPointer, _ frames: Int, watch: Bool = true) {
         rebuild()
         if on {
             var channel = 0
@@ -105,7 +108,7 @@ final class Processor {
                 }
             }
         }
-        Pulse.feed(list, frames, rate)
+        if watch { Pulse.feed(list, frames, rate) }
     }
 
     /// the mix of a player item with this processor in it; nil leaves the sound as it is
@@ -161,6 +164,13 @@ enum Pulse {
                 filled = n / 2
             }
         }
+    }
+    /// 1024 mono samples that sound right now
+    static func feed(_ samples: ArraySlice<Float>, _ rate: Double) {
+        guard watched, samples.count == n else { return }
+        for (i, v) in samples.enumerated() { window[i] = v }
+        analyse(rate)
+        filled = 0
     }
     private static func analyse(_ rate: Double) {
         for i in 0..<n { re[i] = window[i] * hann[i]; im[i] = 0 }
