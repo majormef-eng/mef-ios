@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # sends the code and waits for the cloud build's report: bash ci.sh "what changed"
-# with [look] in the text it also waits for the pictures from the simulator and puts them in build/look
+# with [look] in the text it also waits for the pictures from the simulator and puts them in build/look-<commit>
 cd "$(dirname "$0")"
 if [ -n "$1" ]; then git add -A; git commit -q -m "$1
 
@@ -17,7 +17,7 @@ if git show origin/ci-log:log.txt | grep -q "^result success"; then
   git fetch -q origin +ipa:refs/remotes/origin/ipa
   [ "$(git show origin/ipa:commit.txt)" = "$head" ] && git show origin/ipa:MEF.ipa > MEF.ipa && ls -la MEF.ipa
 fi
-if git log -1 --format=%B | grep -qE '\[(look|stream)\]'; then
+if git log -1 --format=%B | grep -qE '\[(look|stream|note)\]'; then
   wait_for ci-look
-  mkdir -p build/look; rm -rf build/look/*; git archive origin/ci-look | tar -x -C build/look
+  out="build/look-$(git rev-parse --short HEAD)"; mkdir -p "$out"; git archive origin/ci-look | tar -x -C "$out"; echo "$out"
 fi

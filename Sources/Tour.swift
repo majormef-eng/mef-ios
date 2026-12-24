@@ -7,6 +7,7 @@ import SwiftUI
     @Observable final class Words { var track: Track? }
     static let words = Words()
     static func run() async {
+        if ProcessInfo.processInfo.environment["MEF_TOUR"] == "note" { return await note() }
         guard ProcessInfo.processInfo.environment["MEF_TOUR"] != nil else { return }
         if let path = ProcessInfo.processInfo.environment["MEF_STREAM"] { await stream(path); if ProcessInfo.processInfo.environment["MEF_TOUR"] == "stream" { print("TOUR DONE"); fflush(stdout); return } }
         let store = Store.shared, router = Router.shared, player = Player.shared
@@ -85,6 +86,27 @@ import SwiftUI
         let url = URL.temporaryDirectory.appending(path: "Проверка звука.wav")
         try? (head + pcm).write(to: url)
         await Store.shared.importFiles([url])
+    }
+    /// only the note that fills up while nobody sings
+    private static func note() async {
+        Store.shared.onboarded = true
+        await importTone()
+        Player.shared.play(Store.shared.locals)
+        for _ in 0..<60 where Store.shared.chart.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
+        for t in Store.shared.chart.prefix(40) {
+            guard let o = try? await API.shared.get("lyrics", Store.lyricsQuery(t)) else { continue }
+            let lines = LyricLine.staged(Lyrics(o).lines)
+            guard let n = lines.first(where: { $0.note && $0.end - $0.start > 9000 && $0.end < 36000 }) else { continue }
+            print("TOUR note in \(t.title): \(n.start)-\(n.end), notes: \(lines.filter(\.note).count)")
+            words.track = t
+            try? await Task.sleep(for: .seconds(2))
+            Player.shared.seek(Double(n.start) / 1000 + Double(n.end - n.start) / 1000 * 0.35)
+            try? await Task.sleep(for: .seconds(0.6))
+            print("SHOT 19-note"); fflush(stdout)
+            try? await Task.sleep(for: .seconds(9))
+            break
+        }
+        print("TOUR DONE"); fflush(stdout)
     }
     private final class Net2: @unchecked Sendable { var down = false; var asked = 0 }
     /// the player itself with tracks like YouTube's over a slow network. (HLS out of the same file was tried on
