@@ -30,6 +30,9 @@ enum Page: Hashable {
         WindowGroup {
             ZStack {
                 Root()
+                #if targetEnvironment(simulator)
+                if let t = Tour.words.track { LyricsView(track: t).background(Look.canvas) }
+                #endif
                 if !store.onboarded { Onboarding().transition(.opacity) }
             }
             .animation(.easeInOut(duration: 0.45), value: store.onboarded)

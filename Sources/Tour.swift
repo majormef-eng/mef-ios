@@ -3,6 +3,8 @@ import SwiftUI
 
 /// Walks through the app in the cloud's simulator, which takes a picture at every "SHOT". Not in the phone's build.
 @MainActor enum Tour {
+    @Observable final class Words { var track: Track? }
+    static let words = Words()
     static func run() async {
         guard ProcessInfo.processInfo.environment["MEF_TOUR"] != nil else { return }
         let store = Store.shared, router = Router.shared, player = Player.shared
@@ -18,10 +20,29 @@ import SwiftUI
             player.play(Track.list(found["tracks"]))
             for i in 0..<60 { if player.ready || !player.playing { print("TOUR ready=\(player.ready) after \(i) s"); break }; try? await Task.sleep(for: .seconds(1)) }
         } catch { print("TOUR search failed: \(error.localizedDescription)") }
+        do {
+            // YouTube refuses a data centre, SoundCloud does not: the whole way of a track, down to its file
+            let list = try await Engine.shared.call("search", ["phonk remix soundcloud", true])["tracks"].list.compactMap { Track($0) }.filter { $0.id.hasPrefix("sc:") }
+            print("TOUR soundcloud found \(list.count)")
+            for t in list.prefix(6) {
+                do { let f = try await Engine.shared.download(t, to: Player.cache, name: Store.fileName(t.id)) { _ in }; print("TOUR soundcloud file \(Store.size(Player.cache)) bytes \(f.pathExtension)"); player.play([t]); break }
+                catch { print("TOUR soundcloud \(t.id): \(error.localizedDescription)") }
+            }
+            try? await Task.sleep(for: .seconds(4)); print("TOUR soundcloud time=\(player.time) of \(player.duration)")
+        } catch { print("TOUR soundcloud failed: \(error.localizedDescription)") }
         await importTone()
         player.play(store.locals)
         await shot("03-playing", 4)
         print("TOUR local time=\(player.time) bass=\(Pulse.now.bass) bands=\(Pulse.now.bands.prefix(8))")
+        for t in store.chart.prefix(25) {
+            guard let o = try? await API.shared.get("lyrics", Store.lyricsQuery(t)), !o["words"].list.isEmpty else { continue }
+            words.track = t
+            player.seek(min(30, max(0, Double(Lyrics(o).lines[1].start) / 1000 - 1.5)))
+            await shot("18-words", 2); print("TOUR words of \(t.title) at \(player.time)")
+            words.track = nil
+            break
+        }
+        player.play(store.locals)
         router.player = true; await shot("04-player")
         router.player = false
         try? await Task.sleep(for: .seconds(1))

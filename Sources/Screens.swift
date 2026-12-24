@@ -39,12 +39,12 @@ struct HomeView: View {
             RadialGradient(colors: [store.accent.opacity(0.24), .clear], center: .init(x: 0.85, y: 0.35), startRadius: 0, endRadius: 320)
             if !store.scene || store.shownVisual == 5 { WaveView(mode: store.shownVisual, playing: on).frame(width: 260, height: 220).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.top, 100) }
             VStack(alignment: .leading, spacing: 0) {
-                Text("Моя").foregroundStyle(Look.text).thump(0.7)
-                Text("Волна").foregroundStyle(store.accent).thump(1.2)
+                Text("Моя").font(.hero(54)).foregroundStyle(Look.text).thump(0.7)
+                Text("Волна").font(.hero(54)).foregroundStyle(store.accent).thump(1.2)
                 GlassEffectContainer(spacing: 10) {
                     HStack(spacing: 10) {
                         Button { player.isWave ? player.toggle() : player.playWave() } label: {
-                            Label(on ? "Пауза" : "Слушать", systemImage: on ? "pause.fill" : "play.fill").font(.semi(16)).foregroundStyle(Look.onAccent).padding(.horizontal, 8).padding(.vertical, 5)
+                            Label(on ? "Пауза" : "Слушать", systemImage: on ? "pause.fill" : "play.fill").font(.semi(16)).foregroundStyle(Look.onAccent).lineLimit(1).fixedSize().padding(.horizontal, 6).padding(.vertical, 5)
                         }.buttonStyle(.glassProminent)
                         Button { tuning = true } label: { Image(systemName: "slider.horizontal.3").frame(width: 26, height: 30) }.buttonStyle(.glass).accessibilityLabel("Настроить волну")
                         Button { room = true } label: {
@@ -54,7 +54,7 @@ struct HomeView: View {
                         Button { player.playWave() } label: { Image(systemName: "arrow.clockwise").frame(width: 26, height: 30) }.buttonStyle(.glass).accessibilityLabel("Новая волна")
                     }
                 }.padding(.top, 20)
-            }.font(.hero(54)).padding(20)
+            }.font(.system(size: 17, weight: .semibold)).padding(20)
         }.frame(height: 440)
     }
     @ViewBuilder private var picks: some View {
@@ -247,7 +247,7 @@ struct TrackPage: View {
                     HStack(spacing: 10) {
                         Button { Player.shared.play(shown) } label: { Label("Слушать", systemImage: "play.fill").font(.semi(16)).foregroundStyle(Look.onAccent).padding(.horizontal, 8).padding(.vertical, 5) }.buttonStyle(.glassProminent)
                         Button { Player.shared.play(shown.shuffled()) } label: { Image(systemName: "shuffle").frame(width: 26, height: 30) }.buttonStyle(.glass).accessibilityLabel("Перемешать")
-                        Button { tracks.forEach { Store.shared.download($0) } } label: { Image(systemName: "arrow.down").frame(width: 26, height: 30) }.buttonStyle(.glass).accessibilityLabel("Скачать всё")
+                        if title != LocalFiles.title { Button { tracks.forEach { Store.shared.download($0) } } label: { Image(systemName: "arrow.down").frame(width: 26, height: 30) }.buttonStyle(.glass).accessibilityLabel("Скачать всё") }
                     }
                 }
             }.padding(20).frame(maxWidth: .infinity)

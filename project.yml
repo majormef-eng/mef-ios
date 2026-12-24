@@ -1,6 +1,7 @@
 name: MEF
 options:
   bundleIdPrefix: win.mefmajor
+  developmentLanguage: ru
   deploymentTarget: { iOS: "26.0" }
 settings:
   SWIFT_VERSION: "5.0"
@@ -28,6 +29,8 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: MEF Music
+        CFBundleDevelopmentRegion: ru
+        CFBundleLocalizations: [ru]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}

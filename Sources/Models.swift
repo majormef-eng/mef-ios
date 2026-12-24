@@ -154,7 +154,7 @@ func plural(_ n: Int, _ one: String, _ few: String, _ many: String) -> String {
     return "\(n) " + (a == 1 && b != 11 ? one : (2...4).contains(a) && !(12...14).contains(b) ? few : many)
 }
 
-func sizeText(_ bytes: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
+func sizeText(_ bytes: Int) -> String { bytes >= 1 << 30 ? String(format: "%.1f ГБ", Double(bytes) / Double(1 << 30)) : bytes >= 1 << 20 ? "\(bytes >> 20) МБ" : "\(bytes >> 10) КБ" }
 
 enum Covers {
     static let folder: URL = {

@@ -66,7 +66,7 @@ private extension UIView {
 
     init?(_ device: MTLDevice) {
         guard let line = device.makeCommandQueue(), let lib = device.makeDefaultLibrary() else { return nil }
-        func make(_ v: String, _ f: String, _ format: MTLPixelFormat = .rgba16Float, add: MTLBlendFactor? = nil) -> MTLRenderPipelineState? {
+        func make(_ v: String, _ f: String, _ format: MTLPixelFormat = .bgra8Unorm, add: MTLBlendFactor? = nil) -> MTLRenderPipelineState? {
             let d = MTLRenderPipelineDescriptor()
             d.vertexFunction = lib.makeFunction(name: v)
             d.fragmentFunction = lib.makeFunction(name: f)
@@ -95,7 +95,7 @@ private extension UIView {
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
         func texture(_ part: CGFloat) -> MTLTexture? {
-            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: max(1, Int(size.width / part)), height: max(1, Int(size.height / part)), mipmapped: false)
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: max(1, Int(size.width / part)), height: max(1, Int(size.height / part)), mipmapped: false)
             d.usage = [.renderTarget, .shaderRead]; d.storageMode = .private
             return device.makeTexture(descriptor: d)
         }

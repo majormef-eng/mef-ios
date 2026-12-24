@@ -135,14 +135,14 @@ enum Net {
         c.httpShouldSetCookies = false
         return URLSession(configuration: c)
     }()
-    private static let allowed = ["tryliner.fun", "youtube.com", "googlevideo.com", "googleapis.com", "soundcloud.com", "sndcdn.com", "ytimg.com",
+    private static let allowed = ["tryliner.fun", "youtube.com", "googlevideo.com", "googleapis.com", "soundcloud.com", "soundcloud.cloud", "sndcdn.com", "ytimg.com",
         "google.com", "r2.cloudflarestorage.com", "r2.dev", "spotify.com", "spotify.link", "spotifycdn.com", "scdn.co", "apple.com", "mzstatic.com",
         "deezer.com", "dzcdn.net", "youtu.be"]
     private static let dropped: Set<String> = ["host", "cookie", "connection", "content-length", "accept-encoding", "origin", "referer"]
 
     static func fetch(_ address: String, _ method: String, _ headers: [String: String], _ body: Data?) async -> Answer {
         guard let url = URL(string: address), url.scheme == "https", let host = url.host(),
-              allowed.contains(where: { host == $0 || host.hasSuffix("." + $0) }) else { return Answer(error: "Запрос отклонён") }
+              allowed.contains(where: { host == $0 || host.hasSuffix("." + $0) }) else { Log.add("not allowed: \(address.prefix(80))"); return Answer(error: "Запрос отклонён") }
         var q = request(url)
         q.httpMethod = method
         q.httpBody = body
@@ -165,7 +165,7 @@ enum Net {
     static func request(_ url: URL) -> URLRequest {
         var q = URLRequest(url: url)
         let host = url.host() ?? ""
-        q.setValue(host.hasSuffix("soundcloud.com") || host.hasSuffix("sndcdn.com") ? computer : phone, forHTTPHeaderField: "User-Agent")
+        q.setValue(host.hasSuffix("soundcloud.com") || host.hasSuffix("soundcloud.cloud") || host.hasSuffix("sndcdn.com") ? computer : phone, forHTTPHeaderField: "User-Agent")
         if host.hasSuffix("youtube.com") || host.hasSuffix("googlevideo.com") {
             let origin = host == "www.youtube.com" ? "https://www.youtube.com" : "https://music.youtube.com"
             q.setValue(origin, forHTTPHeaderField: "Origin")
