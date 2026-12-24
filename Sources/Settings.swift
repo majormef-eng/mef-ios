@@ -1,0 +1,334 @@
+import AVKit
+import SwiftUI
+
+struct SettingsView: View {
+    @Bindable private var store = Store.shared
+    private let player = Player.shared
+    private let sound = Sound.shared
+    @State private var privacy: JSON?
+    var body: some View {
+        Form {
+            Section("Внешний вид") {
+                NavigationLink(value: Page.looks) { row("Оформление", "paintpalette.fill", "Цвет и иконка") }
+                NavigationLink(value: Page.visual) { row("Вид «Моей волны»", "eye.fill", Look.visuals[store.shownVisual]) }
+                Toggle(isOn: $store.scene) { row("3D под музыку", "cube.fill") }
+                Toggle(isOn: $store.winter) { row("Зимний режим", "snowflake") }
+            }.listRowBackground(Look.surface)
+            Section("Музыка") {
+                NavigationLink(value: Page.sound) { row("Звук и наушники", "headphones", sound.now.enabled ? Sound.presets.first { $0.id == sound.now.preset }?.name ?? "Свой" : "Обычный") }
+                NavigationLink(value: Page.storage) { row("Загрузки и кэш", "arrow.down.circle.fill") }
+                Menu {
+                    ForEach([5, 15, 30, 45, 60, 90], id: \.self) { m in Button("\(m) минут") { player.sleep(minutes: m) } }
+                    if player.sleepAt != nil { Button("Выключить", role: .destructive) { player.sleep(minutes: 0) } }
+                } label: { HStack { row("Таймер сна", "moon.zzz.fill"); if let at = player.sleepAt { Text(at, style: .time).foregroundStyle(Look.dim) } else { Text("Выключен").foregroundStyle(Look.dim) } } }
+                NavigationLink(value: Page.importing) { row("Перенести музыку", "arrow.left.arrow.right") }
+            }.listRowBackground(Look.surface)
+            if store.user != nil, let privacy {
+                Section("Что видят другие") {
+                    flag("Находить меня по нику", "magnifyingglass", "discoverable", privacy)
+                    flag("Друзья видят, что играет", "waveform", "shareNowPlaying", privacy)
+                    flag("Друзья видят статистику", "chart.bar.fill", "shareStats", privacy)
+                }.listRowBackground(Look.surface)
+            }
+            Section("Аккаунт") {
+                if let u = store.user { LabeledContent("Вход выполнен", value: "@" + u.username); Button("Выйти", role: .destructive) { store.logout() } }
+                else { Button("Войти") { store.showAuth = true } }
+            }.listRowBackground(Look.surface)
+            Section {
+                LabeledContent("Версия", value: API.version)
+                ShareLink(item: "MEF \(API.version), iOS \(UIDevice.current.systemVersion)\n" + Log.text) { row("Отправить отчёт об ошибках", "ladybug.fill") }
+            } header: { Text("Приложение") } footer: { Text("В отчёте последние действия приложения, без паролей.") }.listRowBackground(Look.surface)
+        }
+        .font(.body(16)).foregroundStyle(Look.text).scrollContentBackground(.hidden).navigationTitle("Настройки")
+        .task(id: store.user?.id) { if store.user != nil { privacy = try? await API.shared.get("me/settings") } }
+    }
+    private func row(_ title: String, _ icon: String, _ note: String = "") -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(store.accent).frame(width: 32, height: 32).background(store.accent.opacity(0.14), in: .rect(cornerRadius: 9))
+            Text(title).foregroundStyle(Look.text)
+            Spacer(minLength: 0)
+            if !note.isEmpty { Text(note).font(.body(14)).foregroundStyle(Look.dim).lineLimit(1) }
+        }
+    }
+    private func flag(_ title: String, _ icon: String, _ key: String, _ from: JSON) -> some View {
+        Toggle(isOn: Binding(get: { from[key].bool }, set: { on in
+            store.attempt { privacy = try await API.shared.call("PATCH", "me", body: [key: on])["settings"] }
+        })) { row(title, icon) }
+    }
+}
+
+struct LooksView: View {
+    private let store = Store.shared
+    @State private var solid = false
+    @State private var icon = UIApplication.shared.alternateIconName
+    @State private var hue = 0.0
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("Цвет").font(.hero(20))
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 16) {
+                    ForEach(Look.accents, id: \.1) { name, hex in
+                        Button { store.setAccent(hex) } label: {
+                            Circle().fill(Color(hex: hex)).frame(width: 48, height: 48).overlay { if store.accent == Color(hex: hex) { Image(systemName: "checkmark").fontWeight(.bold).foregroundStyle(Look.onAccent) } }
+                        }.buttonStyle(Press()).accessibilityLabel(name)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Свой оттенок").font(.body(14)).foregroundStyle(Look.dim)
+                    Capsule().fill(LinearGradient(colors: (0...12).map { shade(Double($0) / 12) }, startPoint: .leading, endPoint: .trailing)).frame(height: 14)
+                        .overlay { Slider(value: $hue, in: 0...1) { Text("Свой оттенок") }.tint(.clear) }
+                        .onChange(of: hue) { store.setAccent(hex(shade(hue))) }
+                }
+                HStack { Text("Иконка").font(.hero(20)); Spacer(); Picker("Фон иконки", selection: $solid) { Text("Тёмная").tag(false); Text("Яркая").tag(true) }.pickerStyle(.segmented).frame(width: 180) }.padding(.top, 8)
+                icons(AppIcon.all(solid: solid))
+                Text("Новогодние").font(.semi(15)).foregroundStyle(Look.soft)
+                icons(AppIcon.festive)
+            }.padding(20)
+        }.navigationTitle("Оформление").navigationBarTitleDisplayMode(.inline)
+        .onAppear { var h: CGFloat = 0; UIColor(store.accent).getHue(&h, saturation: nil, brightness: nil, alpha: nil); hue = h; solid = icon?.hasSuffix("-solid") ?? false }
+    }
+    private func icons(_ list: [AppIcon]) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 14) {
+            ForEach(list, id: \.self) { i in
+                Button {
+                    UIApplication.shared.setAlternateIconName(i.id) { error in
+                        Task { @MainActor in if let error { store.say("Не получилось сменить иконку"); Log.add("icon: \(error.localizedDescription)") } else { icon = i.id } }
+                    }
+                } label: {
+                    BrandMark(icon: i).clipShape(.rect(cornerRadius: 14)).padding(3).overlay { if icon == i.id { RoundedRectangle(cornerRadius: 17).stroke(store.accent, lineWidth: 2.5) } }
+                }.buttonStyle(Press()).accessibilityLabel(i.name)
+            }
+        }
+    }
+    private func shade(_ h: Double) -> Color { Color(hue: h, saturation: 0.42, brightness: 1) }
+    private func hex(_ c: Color) -> Int {
+        let r = c.resolve(in: EnvironmentValues())
+        func byte(_ v: Float) -> Int { Int((min(1, max(0, v)) * 255).rounded()) }
+        return byte(r.red) << 16 | byte(r.green) << 8 | byte(r.blue)
+    }
+}
+
+struct VisualView: View {
+    private let store = Store.shared
+    private let notes = ["Смотрит по сторонам и моргает", "Шар из точек, вращается", "Волны катятся на тебя", "Галактика, раскручивается под музыку", "Бьётся в такт", "Заснеженные ветви и огни в ритме музыки"]
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                WaveView(mode: store.shownVisual, playing: Player.shared.playing).frame(height: 260).clipShape(.rect(cornerRadius: 26)).background(Look.surface, in: .rect(cornerRadius: 26))
+                ForEach(Array(Look.visuals.enumerated()), id: \.offset) { i, name in
+                    Button { store.visual = i } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) { Text(name).font(.semi(16)); Text(notes[i]).font(.body(14)).foregroundStyle(Look.dim) }
+                            Spacer()
+                            if store.shownVisual == i { Image(systemName: "checkmark").fontWeight(.bold).foregroundStyle(store.accent) }
+                        }.padding(14).background(store.shownVisual == i ? store.accent.opacity(0.14) : Look.surface, in: .rect(cornerRadius: 16)).contentShape(.rect)
+                    }.buttonStyle(Press()).foregroundStyle(Look.text)
+                }
+            }.padding(20)
+        }.navigationTitle("Вид «Моей волны»").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// The system's own list of headphones and speakers.
+struct RoutePicker: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let v = AVRoutePickerView()
+        v.activeTintColor = UIColor(Store.shared.accent); v.tintColor = UIColor(Look.text)
+        return v
+    }
+    func updateUIView(_ v: AVRoutePickerView, context: Context) {}
+}
+
+struct SoundView: View {
+    @Bindable private var sound = Sound.shared
+    private let store = Store.shared
+    @State private var output = SoundView.current
+    private static var current: String {
+        let o = AVAudioSession.sharedInstance().currentRoute.outputs.first
+        return o == nil || o?.portType == .builtInSpeaker ? "Динамик телефона" : o!.portName
+    }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                HStack(spacing: 14) {
+                    Image(systemName: output == "Динамик телефона" ? "speaker.wave.2.fill" : "headphones").font(.title2).foregroundStyle(Look.onAccent).frame(width: 48, height: 48).background(store.accent, in: .rect(cornerRadius: 14))
+                    VStack(alignment: .leading, spacing: 2) { Text("Сейчас играет на").font(.body(13)).foregroundStyle(Look.dim); Text(output).font(.semi(17)) }
+                    Spacer()
+                    RoutePicker().frame(width: 44, height: 44).accessibilityLabel("Выбрать наушники или колонку")
+                }.padding(16).background(store.accent.opacity(0.14), in: .rect(cornerRadius: 20))
+                Toggle(isOn: $sound.now.enabled) { VStack(alignment: .leading, spacing: 2) { Text("Обработка звука").font(.semi(17)); Text("Эквалайзер, бас и усиление").font(.body(14)).foregroundStyle(Look.dim) } }
+                VStack(alignment: .leading, spacing: 22) {
+                    slider("Громкость", "\(Int((sound.now.boost * 100).rounded())) %", $sound.now.boost, 1...2, loud: sound.now.boost > 1.5)
+                    if sound.now.boost > 1.5 { Text("Выше 150 % громкие места могут искажаться.").font(.body(13)).foregroundStyle(Color(hex: 0xFFB199)) }
+                    slider("Бас", "+\(Int(sound.now.bass.rounded())) дБ", $sound.now.bass, 0...Sound.maxDb)
+                    Text("Эквалайзер").font(.semi(17))
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(Sound.presets, id: \.id) { p in
+                                let on = sound.now.preset == p.id
+                                Button { withAnimation(.spring(duration: 0.4)) { sound.now.bands = p.bands; sound.now.preset = p.id } } label: {
+                                    Text(p.name).font(.semi(14)).foregroundStyle(on ? Look.onAccent : Look.text).padding(.horizontal, 16).padding(.vertical, 9).background(on ? store.accent : Look.raised, in: .capsule)
+                                }.buttonStyle(Press())
+                            }
+                        }
+                    }.scrollClipDisabled()
+                    Equalizer(bands: sound.now.bands) { i, db in sound.now.bands[i] = db; sound.now.preset = "custom" }
+                }.opacity(sound.now.enabled ? 1 : 0.4).disabled(!sound.now.enabled)
+            }.padding(20)
+        }
+        .foregroundStyle(Look.text).navigationTitle("Звук и наушники").navigationBarTitleDisplayMode(.inline)
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: DispatchQueue.main)) { _ in output = SoundView.current }
+    }
+    private func slider(_ title: String, _ value: String, _ v: Binding<Double>, _ range: ClosedRange<Double>, loud: Bool = false) -> some View {
+        VStack(spacing: 6) {
+            HStack { Text(title).font(.semi(17)); Spacer(); Text(value).font(.semi(17)).monospacedDigit().foregroundStyle(loud ? Color(hex: 0xFF8A65) : store.accent) }
+            Slider(value: v, in: range) { Text(title) }.tint(loud ? Color(hex: 0xFF8A65) : store.accent)
+        }
+    }
+}
+
+/// Ten bands to drag up and down, with the curve of the sound through them.
+struct Equalizer: View {
+    let bands: [Double]
+    let change: (Int, Double) -> Void
+    private let labels = ["31", "62", "125", "250", "500", "1к", "2к", "4к", "8к", "16к"]
+    private struct Curve: Shape {
+        var points: AnimatableBands
+        var animatableData: AnimatableBands { get { points } set { points = newValue } }
+        func path(in r: CGRect) -> Path {
+            var p = Path()
+            let at = points.v.enumerated().map { CGPoint(x: r.width / 10 * (CGFloat($0.offset) + 0.5), y: r.midY - CGFloat($0.element / Sound.maxDb) * (r.height / 2 - 12)) }
+            p.move(to: CGPoint(x: 0, y: at[0].y)); p.addLine(to: at[0])
+            for (a, b) in zip(at, at.dropFirst()) { let x = (a.x + b.x) / 2; p.addCurve(to: b, control1: CGPoint(x: x, y: a.y), control2: CGPoint(x: x, y: b.y)) }
+            p.addLine(to: CGPoint(x: r.width, y: at[9].y))
+            return p
+        }
+    }
+    struct AnimatableBands: VectorArithmetic {
+        var v = [Double](repeating: 0, count: 10)
+        static var zero: AnimatableBands { AnimatableBands() }
+        static func + (a: Self, b: Self) -> Self { Self(v: zip(a.v, b.v).map(+)) }
+        static func - (a: Self, b: Self) -> Self { Self(v: zip(a.v, b.v).map(-)) }
+        mutating func scale(by k: Double) { v = v.map { $0 * k } }
+        var magnitudeSquared: Double { v.reduce(0) { $0 + $1 * $1 } }
+    }
+    var body: some View {
+        let accent = Store.shared.accent
+        VStack(spacing: 8) {
+            GeometryReader { g in
+                ZStack {
+                    RoundedRectangle(cornerRadius: 20).fill(Look.surface)
+                    Path { p in p.move(to: CGPoint(x: 0, y: g.size.height / 2)); p.addLine(to: CGPoint(x: g.size.width, y: g.size.height / 2)) }.stroke(.white.opacity(0.12))
+                    Curve(points: AnimatableBands(v: bands)).stroke(accent, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                    ForEach(0..<10, id: \.self) { i in
+                        Circle().fill(accent).stroke(.white, lineWidth: 3).frame(width: 15, height: 15)
+                            .position(x: g.size.width / 10 * (CGFloat(i) + 0.5), y: g.size.height / 2 - CGFloat(bands[i] / Sound.maxDb) * (g.size.height / 2 - 12))
+                    }
+                }
+                .contentShape(.rect)
+                .gesture(DragGesture(minimumDistance: 4).onChanged { d in
+                    // the band under the finger where the drag began: a shaky hand does not touch its neighbours
+                    let i = min(9, max(0, Int(d.startLocation.x / g.size.width * 10)))
+                    let db = (g.size.height / 2 - d.location.y) / (g.size.height / 2 - 12) * Sound.maxDb
+                    change(i, (min(Sound.maxDb, max(-Sound.maxDb, db)) * 2).rounded() / 2)
+                })
+            }.frame(height: 200)
+            HStack(spacing: 0) { ForEach(labels, id: \.self) { Text($0).font(.body(11)).foregroundStyle(Look.dim).frame(maxWidth: .infinity) } }
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel("Эквалайзер, 10 полос")
+        .sensoryFeedback(.selection, trigger: bands)
+    }
+}
+
+struct StorageView: View {
+    @Bindable private var store = Store.shared
+    @State private var used = (music: 0, cache: 0, free: 0, total: 1)
+    var body: some View {
+        Form {
+            Section {
+                VStack(alignment: .leading, spacing: 12) {
+                    GeometryReader { g in
+                        HStack(spacing: 2) {
+                            Rectangle().fill(store.accent).frame(width: max(4, g.size.width * CGFloat(used.music) / CGFloat(used.total)))
+                            Rectangle().fill(store.accent.opacity(0.5)).frame(width: max(4, g.size.width * CGFloat(used.cache) / CGFloat(used.total)))
+                            Rectangle().fill(Look.dim.opacity(0.5)).frame(width: max(0, g.size.width * CGFloat(used.total - used.free - used.music - used.cache) / CGFloat(used.total)))
+                            Spacer(minLength: 0)
+                        }
+                    }.frame(height: 14).background(Look.raised).clipShape(.capsule)
+                    LabeledContent("Загрузки", value: sizeText(used.music))
+                    LabeledContent("Кэш", value: sizeText(used.cache))
+                    LabeledContent("Свободно", value: sizeText(used.free))
+                }
+            }.listRowBackground(Look.surface)
+            Section {
+                Picker("Размер кэша", selection: $store.cacheLimit) { Text("500 МБ").tag(500); Text("1 ГБ").tag(1000); Text("2 ГБ").tag(2000); Text("4 ГБ").tag(4000) }
+                Button("Очистить кэш") { store.clearCache(); measure() }
+            } footer: { Text("Прослушанное остаётся на телефоне: повтор включается сразу, даже без интернета.") }.listRowBackground(Look.surface)
+            Section {
+                Toggle("Скачивать любимые", isOn: $store.autoLiked)
+                Toggle("Только по Wi-Fi", isOn: $store.wifiOnly).disabled(!store.autoLiked)
+            } footer: { Text("Любимые треки скачиваются сами, пока приложение открыто или играет музыка.") }.listRowBackground(Look.surface)
+        }
+        .font(.body(16)).foregroundStyle(Look.text).scrollContentBackground(.hidden).navigationTitle("Загрузки и кэш").navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: measure)
+        .onChange(of: store.cacheLimit) { Player.shared.trimCache() }
+        .onChange(of: store.downloads.count, measure)
+    }
+    private func measure() {
+        Task {
+            used = await Task.detached {
+                let v = try? URL.homeDirectory.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey])
+                return (Store.size(Store.music), Store.size(Player.cache), Int(v?.volumeAvailableCapacityForImportantUsage ?? 0), max(1, v?.volumeTotalCapacity ?? 1))
+            }.value
+        }
+    }
+}
+
+/// The owner's page: how far the word by word lyrics are.
+struct OwnerView: View {
+    @State private var group = "active"
+    @State private var data: JSON?
+    @State private var limit = 50
+    private let store = Store.shared
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if let data {
+                    let total = max(1, data["total"].int), done = data["done"].int
+                    Text("Готово \(done) из \(data["total"].int), \(done * 100 / total) %").font(.semi(16)).foregroundStyle(Crown.gold)
+                    ProgressView(value: Double(done), total: Double(total)).tint(Crown.gold)
+                }
+                Picker("Группа", selection: $group) { Text("Очередь").tag("active"); Text("Готово").tag("done"); Text("Сбои").tag("retry") }.pickerStyle(.segmented)
+            }.padding(20)
+            if let data {
+                let rows = data["items"].list, tracks = rows.compactMap { Track($0) }
+                if tracks.isEmpty { Notice(icon: "checkmark.circle", title: "Здесь пусто", text: "Треков в этой группе нет.") }
+                LazyVStack(spacing: 2) {
+                    ForEach(Array(tracks.enumerated()), id: \.offset) { i, t in
+                        HStack(spacing: 0) {
+                            TrackRow(track: t) { Player.shared.play(tracks, at: i) }
+                            Text(status(rows[i])).font(.body(12)).foregroundStyle(Crown.gold).padding(.trailing, 16)
+                        }
+                    }
+                }
+            } else { ProgressView().frame(height: 200) }
+        }
+        .navigationTitle("Разметка по словам").navigationBarTitleDisplayMode(.inline)
+        .task(id: group) {
+            data = nil
+            while !Task.isCancelled {
+                do { data = try await API.shared.get("me/alignments", ["group": group, "offset": "0"]) } catch is CancellationError { return } catch { store.say(error.localizedDescription) }
+                try? await Task.sleep(for: .seconds(10))
+            }
+        }
+    }
+    private func status(_ o: JSON) -> String {
+        switch o["status"].str {
+        case "working": o["estimatedPercent"].exists ? "\(o["estimatedPercent"].int) %" : "Обработка"
+        case "done": "Готово"
+        case "waiting_audio": "Ждёт аудио"
+        case "queued": "В очереди"
+        default: "Ошибка"
+        }
+    }
+}

@@ -1,5 +1,7 @@
-import SwiftUI
+import AVFoundation
 import AuthenticationServices
+import Network
+import SwiftUI
 
 /// Everything the screens share: the account, the likes, the downloads, the settings.
 @MainActor @Observable final class Store {
@@ -24,6 +26,17 @@ import AuthenticationServices
     var visual = UserDefaults.standard.integer(forKey: "visual") { didSet { defaults.set(visual, forKey: "visual") } }
     var discovery = UserDefaults.standard.string(forKey: "discovery") ?? "balanced" { didSet { defaults.set(discovery, forKey: "discovery") } }
     var style = UserDefaults.standard.string(forKey: "style") ?? "" { didSet { defaults.set(style, forKey: "style") } }
+    /// snow and the holiday look: on in December and January until you decide
+    var winter = UserDefaults.standard.object(forKey: "winter") as? Bool ?? [12, 1].contains(Calendar.current.component(.month, from: .now)) { didSet { defaults.set(winter, forKey: "winter") } }
+    /// 3D to the music
+    var scene = UserDefaults.standard.bool(forKey: "scene") { didSet { defaults.set(scene, forKey: "scene") } }
+    var cacheLimit = UserDefaults.standard.object(forKey: "cacheLimit") as? Int ?? 1000 { didSet { defaults.set(cacheLimit, forKey: "cacheLimit") } }
+    var autoLiked = UserDefaults.standard.bool(forKey: "autoLiked") { didSet { defaults.set(autoLiked, forKey: "autoLiked"); syncLiked() } }
+    var wifiOnly = UserDefaults.standard.object(forKey: "wifiOnly") as? Bool ?? true { didSet { defaults.set(wifiOnly, forKey: "wifiOnly"); syncLiked() } }
+    /// the look of the wave: in winter the tree stands in until you choose something yourself
+    var shownVisual: Int { let v = visual; return defaults.object(forKey: "visual") == nil && winter ? 5 : v }
+    var unread = 0
+    var isOwner: Bool { user?.id == Person.projectOwner }
     func setAccent(_ hex: Int) { accent = Color(hex: hex); defaults.set(hex, forKey: "accent") }
 
     func say(_ text: String) {
@@ -37,9 +50,13 @@ import AuthenticationServices
 
     func start() async {
         loadDownloads()
+        // what was here last time shows at once, also without internet
+        chart = recall("home")["chart"].list.compactMap { Track($0["track"]) }
         if api.token != nil {
-            do { user = User(try await api.get("me")) }
-            catch let e as APIError where e.status == 401 { api.token = nil }
+            user = User(recall("me")); likes = Track.list(recall("likes")); history = Track.list(recall("history"))
+            playlists = recall("playlists").list.compactMap { Playlist($0) }
+            do { let me = try await api.get("me"); user = User(me); keep("me", me) }
+            catch let e as APIError where e.status == 401 { forget() }
             catch {}
         }
         async let home: () = loadHome()
@@ -54,16 +71,32 @@ import AuthenticationServices
             chart = o["chart"].list.compactMap { Track($0["track"]) }
             albums = o["albums"].list.compactMap { Album($0["album"]) }
             homeFailed = false
+            keep("home", o)
         } catch is CancellationError {} catch { homeFailed = true }
     }
     func loadLibrary() async {
         guard api.token != nil else { likes = []; playlists = []; history = []; return }
-        if let o = try? await api.get("me/likes") { likes = Track.list(o) }
-        if let o = try? await api.get("me/playlists") { playlists = o.list.compactMap { Playlist($0) } }
-        if let o = try? await api.get("me/history") { history = Track.list(o) }
+        if let o = try? await api.get("me/likes") { likes = Track.list(o); keep("likes", o) }
+        if let o = try? await api.get("me/playlists") { playlists = o.list.compactMap { Playlist($0) }; keep("playlists", o) }
+        if let o = try? await api.get("me/history") { history = Track.list(o); keep("history", o) }
+        if let o = try? await api.get("notifications") { unread = o["unread"].int }
+        syncLiked()
+    }
+    func refreshUser() async { if let me = try? await api.get("me") { user = User(me); keep("me", me) } }
+
+    private func page(_ name: String) -> URL { URL.applicationSupportDirectory.appending(path: "page-\(name).json") }
+    private func keep(_ name: String, _ o: JSON) {
+        guard let raw = o.raw, let d = try? JSONSerialization.data(withJSONObject: raw) else { return }
+        try? d.write(to: page(name), options: .atomic)
+    }
+    private func recall(_ name: String) -> JSON { (try? Data(contentsOf: page(name))).map(JSON.parse) ?? JSON(nil) }
+    private func forget() {
+        api.token = nil; user = nil; likes = []; playlists = []; history = []; unread = 0
+        for name in ["me", "likes", "playlists", "history"] { try? FileManager.default.removeItem(at: page(name)) }
     }
 
     func toggleLike(_ t: Track) {
+        if t.isLocal { return say("Файлы с телефона в «Любимые» не добавить") }
         guard user != nil else { showAuth = true; return }
         let add = !likedIds.contains(t.id), before = likes
         likes = add ? [t] + likes : likes.filter { $0.id != t.id }
@@ -100,7 +133,7 @@ import AuthenticationServices
     func logout() {
         Task {
             _ = try? await api.post("auth/logout")
-            api.token = nil; user = nil; likes = []; playlists = []; history = []
+            forget()
             await loadHome()
         }
     }
@@ -113,10 +146,15 @@ import AuthenticationServices
         var out = Track.list(o["tracks"]).filter { !known.contains($0.id) }
         if out.count < 12 {
             var seeds = Track.list(o["seeds"])
+            if seeds.isEmpty, !style.isEmpty, let found = try? await Engine.shared.call("search", [style]) { seeds = Array(Track.list(found["tracks"]).prefix(2)) }
             if seeds.isEmpty { seeds = Array(chart.shuffled().prefix(2)) }
+            var radio: [Track] = []
             for seed in seeds.prefix(2) {
-                if let r = try? await Engine.shared.call("radio", [seed.id]) { out += [seed] + Track.list(r) }
+                if let r = try? await Engine.shared.call("radio", [seed.id]) { let list = Track.list(r); shareVibe(seed, list); radio += [seed] + list }
             }
+            // one from the server, one from the radio, and so on
+            let picks = out
+            out = (0..<max(picks.count, radio.count)).flatMap { i in [i < picks.count ? picks[i] : nil, i < radio.count ? radio[i] : nil].compactMap { $0 } }
         }
         var seen = known
         out = out.filter { seen.insert($0.id).inserted }
@@ -124,9 +162,18 @@ import AuthenticationServices
         return Array(out.prefix(25))
     }
 
+    /// YouTube's radio for a track is its "same vibe" list: the server keeps it for everyone
+    func shareVibe(_ seed: Track, _ list: [Track]) {
+        guard !seed.isLocal, list.count >= 5 else { return }
+        Task { _ = try? await api.post("related", ["seed": seed.body, "items": list.prefix(50).map(\.body)]) }
+    }
+
     // ---------- downloads
 
-    private(set) var downloads: [Track] = []
+    private(set) var downloads: [Track] = [] { didSet { savedIds = Set((downloads + locals).map(\.id)) } }
+    /// audio files from this phone
+    private(set) var locals: [Track] = [] { didSet { savedIds = Set((downloads + locals).map(\.id)) } }
+    @ObservationIgnored private var savedIds: Set<String> = []
     private(set) var loading: [String: Double] = [:]
     static let music: URL = {
         var u = URL.applicationSupportDirectory.appending(path: "music")
@@ -137,34 +184,117 @@ import AuthenticationServices
     }()
     static func fileName(_ id: String) -> String { id.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") ? String($0) : "~\($0.unicodeScalars.first!.value)" }.joined() }
     static func file(_ id: String, in folder: URL) -> URL? {
-        ["m4a", "mp3"].map { folder.appending(path: fileName(id) + "." + $0) }.first { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
+        ["m4a", "mp3", "aac", "wav", "flac", "aif", "aiff", "caf", "m4b", "mp4"].map { folder.appending(path: fileName(id) + "." + $0) }.first { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
     }
     private var index: URL { Store.music.appending(path: "index.json") }
     private func loadDownloads() {
+        if let d = try? Data(contentsOf: localIndex), let saved = try? JSONDecoder().decode([Track].self, from: d) { locals = saved.filter { Store.file($0.id, in: Store.music) != nil } }
         guard let d = try? Data(contentsOf: index), let saved = try? JSONDecoder().decode([Track].self, from: d) else { return }
         downloads = saved.filter { Store.file($0.id, in: Store.music) != nil }
     }
+    private var localIndex: URL { Store.music.appending(path: "local.json") }
     private func saveDownloads() { try? JSONEncoder().encode(downloads).write(to: index, options: .atomic) }
-    func isSaved(_ t: Track) -> Bool { downloads.contains { $0.id == t.id } }
+    func isSaved(_ t: Track) -> Bool { _ = downloads.count + locals.count; return savedIds.contains(t.id) }
     func download(_ t: Track) {
         guard !isSaved(t), loading[t.id] == nil else { return }
         loading[t.id] = 0
+        waiting.append(t)
+        guard !working else { return }
+        working = true
+        // one at a time: the sources slow down whoever takes too much at once
         Task {
-            defer { loading[t.id] = nil }
-            do {
-                if let ready = Store.file(t.id, in: Player.cache) {
-                    try FileManager.default.copyItem(at: ready, to: Store.music.appending(path: ready.lastPathComponent))
-                } else {
-                    _ = try await Engine.shared.download(t, to: Store.music, name: Store.fileName(t.id)) { [weak self] p in self?.loading[t.id] = p }
-                }
-                downloads.insert(t, at: 0)
-                saveDownloads()
-                say("Скачано: \(t.title)")
-            } catch { say("Не удалось скачать «\(t.title)»") }
+            let pass = Pass()
+            var done = 0
+            while let next = waiting.first {
+                pass.renew()
+                do { try await fetch(next); done += 1; if done == 1 && waiting.count == 1 { say("Скачано: \(next.title)") } }
+                catch { Log.add("download \(next.id): \(error.localizedDescription)"); say("Не удалось скачать «\(next.title)». \(error.localizedDescription)") }
+                loading[next.id] = nil
+                waiting.removeAll { $0.id == next.id }
+            }
+            if done > 1 { say("Скачано: \(plural(done, "трек", "трека", "треков"))") }
+            working = false
+            pass.end()
         }
+    }
+    @ObservationIgnored private var waiting: [Track] = []
+    @ObservationIgnored private var working = false
+    private func fetch(_ t: Track) async throws {
+        let free = (try? Store.music.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? .max
+        guard free > 300 << 20 else { throw APIError(message: "Память телефона почти заполнена") }
+        if let ready = Store.file(t.id, in: Player.cache) { try FileManager.default.copyItem(at: ready, to: Store.music.appending(path: ready.lastPathComponent)) }
+        else { _ = try await Engine.shared.download(t, to: Store.music, name: Store.fileName(t.id)) { [weak self] p in self?.loading[t.id] = p } }
+        // the cover and the words come along, for the time without internet
+        if !t.cover.isEmpty, let image = await Images.shared.load(t.cover, 900) { try? image.jpegData(compressionQuality: 0.85)?.write(to: Covers.saved(t.cover)) }
+        if let o = try? await api.get("lyrics", Store.lyricsQuery(t)), let raw = o.raw { try? JSONSerialization.data(withJSONObject: raw).write(to: Store.lyricsFile(t)) }
+        downloads.insert(t, at: 0)
+        saveDownloads()
+    }
+    static func lyricsQuery(_ t: Track) -> [String: String] { ["id": t.id, "title": t.title, "artist": t.artist, "album": t.albumTitle, "duration": "\(t.durationMs)"] }
+    static func lyricsFile(_ t: Track) -> URL { music.appending(path: fileName(t.id) + ".lyrics") }
+    func lyrics(_ t: Track) async throws -> JSON {
+        if t.isLocal { return JSON(nil) }
+        do { return try await api.get("lyrics", Store.lyricsQuery(t)) }
+        catch let e as APIError { if let d = try? Data(contentsOf: Store.lyricsFile(t)) { return JSON.parse(d) }; throw e }
+    }
+
+    /// liked tracks download themselves while the app is open or plays
+    @ObservationIgnored private let network = NWPathMonitor()
+    @ObservationIgnored private var watching = false
+    private func syncLiked() {
+        guard autoLiked, user != nil else { return }
+        if !watching { watching = true; network.start(queue: .main) }
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            let path = network.currentPath
+            guard autoLiked, !working, path.status == .satisfied, !wifiOnly || !path.isExpensive else { return }
+            for t in likes.filter({ !isSaved($0) }).prefix(40) { download(t) }
+        }
+    }
+
+    /// audio files picked in the Files app are copied into the app
+    func importFiles(_ urls: [URL]) async {
+        var added = 0
+        for url in urls {
+            let open = url.startAccessingSecurityScopedResource()
+            defer { if open { url.stopAccessingSecurityScopedResource() } }
+            let id = "local-" + UUID().uuidString.lowercased(), to = Store.music.appending(path: id + "." + url.pathExtension.lowercased())
+            do {
+                try FileManager.default.copyItem(at: url, to: to)
+                let asset = AVURLAsset(url: to)
+                let seconds = try await asset.load(.duration).seconds
+                guard Store.file(id, in: Store.music) != nil, try await !asset.loadTracks(withMediaType: .audio).isEmpty else { throw APIError(message: "Не аудио") }
+                var title = url.deletingPathExtension().lastPathComponent, artist = "Неизвестный исполнитель", cover = ""
+                for item in try await asset.load(.commonMetadata) {
+                    if item.commonKey == .commonKeyTitle, let v = try? await item.load(.stringValue), !v.isEmpty { title = v }
+                    if item.commonKey == .commonKeyArtist, let v = try? await item.load(.stringValue), !v.isEmpty { artist = v }
+                    if item.commonKey == .commonKeyArtwork, let v = try? await item.load(.dataValue) { try? v.write(to: Covers.folder.appending(path: id)); cover = "saved:" + id }
+                }
+                locals.insert(Track(local: id, title: title, artist: artist, cover: cover, durationMs: seconds.isFinite ? Int(seconds * 1000) : 0), at: 0)
+                added += 1
+            } catch { try? FileManager.default.removeItem(at: to) }
+        }
+        try? JSONEncoder().encode(locals).write(to: localIndex, options: .atomic)
+        say(added == urls.count ? "Добавлено: \(plural(added, "файл", "файла", "файлов"))" : "Не получилось добавить \(urls.count - added) из \(urls.count)")
+    }
+    static func size(_ folder: URL) -> Int {
+        ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []).reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+    }
+    func clearCache() {
+        let playing = Player.shared.track.map { Store.fileName($0.id) }
+        for f in (try? FileManager.default.contentsOfDirectory(at: Player.cache, includingPropertiesForKeys: nil)) ?? [] where f.deletingPathExtension().lastPathComponent != playing { try? FileManager.default.removeItem(at: f) }
+        say("Кэш очищен")
     }
     func removeDownload(_ t: Track) {
         if let f = Store.file(t.id, in: Store.music) { try? FileManager.default.removeItem(at: f) }
+        try? FileManager.default.removeItem(at: Store.lyricsFile(t))
+        if t.isLocal {
+            try? FileManager.default.removeItem(at: Covers.folder.appending(path: t.id))
+            locals.removeAll { $0.id == t.id }
+            try? JSONEncoder().encode(locals).write(to: localIndex, options: .atomic)
+            return
+        }
+        try? FileManager.default.removeItem(at: Covers.saved(t.cover))
         downloads.removeAll { $0.id == t.id }
         saveDownloads()
     }

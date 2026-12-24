@@ -7,9 +7,11 @@ struct HomeView: View {
     @State private var period = "week"
     @State private var charts: [String: [Track]] = [:]
     @State private var tuning = false
+    @State private var room = false
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
+                if store.winter { NewYear().padding(.top, 60) }
                 hero
                 Picker("Что показать", selection: $others) { Text("Для тебя").tag(false); Text("Слушают другие").tag(true) }
                     .pickerStyle(.segmented).padding(.horizontal, 20).padding(.vertical, 14)
@@ -21,10 +23,11 @@ struct HomeView: View {
         .ignoresSafeArea(edges: .top)
         .refreshable { await store.loadHome() }
         .sheet(isPresented: $tuning) { WaveSettings().presentationDetents([.medium, .large]) }
+        .sheet(isPresented: $room) { RoomView().presentationDetents([.medium, .large]) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { if store.user == nil { store.showAuth = true } else { Router.shared.open(.profile("me")) } } label: {
-                    if let u = store.user, !u.avatar.isEmpty { Cover(url: u.avatar, size: 120, corner: 16).frame(width: 32, height: 32) }
+                    if let u = store.user { Avatar(url: u.avatar, name: u.name, side: 32, hat: true) }
                     else { Image(systemName: "person.fill") }
                 }.accessibilityLabel(store.user == nil ? "Войти" : "Профиль")
             }
@@ -34,16 +37,20 @@ struct HomeView: View {
         let on = player.isWave && player.playing
         return ZStack(alignment: .bottomLeading) {
             RadialGradient(colors: [store.accent.opacity(0.24), .clear], center: .init(x: 0.85, y: 0.35), startRadius: 0, endRadius: 320)
-            WaveView(mode: store.visual, playing: on).frame(width: 260, height: 220).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.top, 100)
+            if !store.scene || store.shownVisual == 5 { WaveView(mode: store.shownVisual, playing: on).frame(width: 260, height: 220).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.top, 100) }
             VStack(alignment: .leading, spacing: 0) {
-                Text("Моя").foregroundStyle(Look.text)
-                Text("Волна").foregroundStyle(store.accent)
+                Text("Моя").foregroundStyle(Look.text).thump(0.7)
+                Text("Волна").foregroundStyle(store.accent).thump(1.2)
                 GlassEffectContainer(spacing: 10) {
                     HStack(spacing: 10) {
                         Button { player.isWave ? player.toggle() : player.playWave() } label: {
                             Label(on ? "Пауза" : "Слушать", systemImage: on ? "pause.fill" : "play.fill").font(.semi(16)).foregroundStyle(Look.onAccent).padding(.horizontal, 8).padding(.vertical, 5)
                         }.buttonStyle(.glassProminent)
                         Button { tuning = true } label: { Image(systemName: "slider.horizontal.3").frame(width: 26, height: 30) }.buttonStyle(.glass).accessibilityLabel("Настроить волну")
+                        Button { room = true } label: {
+                            HStack(spacing: 6) { Image(systemName: "person.2.wave.2.fill"); if let r = Rooms.shared.room { Text("\(r.count)").font(.semi(15)).monospacedDigit() } }
+                                .foregroundStyle(Rooms.shared.room == nil ? Look.text : store.accent).frame(minWidth: 26, minHeight: 30)
+                        }.buttonStyle(.glass).accessibilityLabel("Слушать вместе")
                         Button { player.playWave() } label: { Image(systemName: "arrow.clockwise").frame(width: 26, height: 30) }.buttonStyle(.glass).accessibilityLabel("Новая волна")
                     }
                 }.padding(.top, 20)
@@ -80,6 +87,7 @@ struct HomeView: View {
 struct WaveSettings: View {
     @Bindable private var store = Store.shared
     @State private var style = Store.shared.style
+    @State private var styles: [String] = []
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
@@ -87,9 +95,12 @@ struct WaveSettings: View {
                 Section("Какую музыку включать") {
                     Picker("Подбор", selection: $store.discovery) { Text("Баланс").tag("balanced"); Text("Больше открытий").tag("fresh"); Text("Знакомые треки").tag("familiar") }.pickerStyle(.inline).labelsHidden()
                 }
-                Section("Настроение") { TextField("Исполнитель или жанр", text: $style) }
-                Section("Вид волны") { Picker("Вид волны", selection: $store.visual) { ForEach(Array(Look.visuals.enumerated()), id: \.offset) { Text($1).tag($0) } } }
+                Section("В стиле") {
+                    if !styles.isEmpty { Picker("Твои исполнители", selection: $style) { Text("Любой").tag(""); ForEach(styles, id: \.self) { Text($0).tag($0) }; if !style.isEmpty, !styles.contains(style) { Text(style).tag(style) } } }
+                    TextField("Исполнитель или жанр", text: $style)
+                }
             }
+            .task { if let o = try? await API.shared.get("wave/styles") { styles = o.list.map { $0["id"].str } } }
             .navigationTitle("Моя волна").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { store.style = style.trimmingCharacters(in: .whitespaces); dismiss() } } }
         }
@@ -149,14 +160,17 @@ struct SearchView: View {
 struct LibraryView: View {
     private let store = Store.shared
     @State private var naming = false
+    @State private var renaming: Playlist?
     @State private var name = ""
     var body: some View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
                 tile("Любимые", "heart.fill", store.accent, plural(store.likes.count, "трек", "трека", "треков"), .likes, needsUser: true)
                 tile("Загрузки", "arrow.down.circle.fill", Color(hex: 0x81C6DA), plural(store.downloads.count, "трек", "трека", "треков"), .downloads)
+                tile("С телефона", "folder.fill", Color(hex: 0x8BEFA6), plural(store.locals.count, "файл", "файла", "файлов"), .locals)
                 tile("История", "clock.fill", Color(hex: 0xEDA47D), "Что слушал", .history, needsUser: true)
-                tile("Друзья", "person.2.fill", Color(hex: 0xC6A2FF), "Кто что слушает", .friends, needsUser: true)
+                tile("Друзья", "person.2.fill", Color(hex: 0xC6A2FF), store.unread > 0 ? "Новых: \(store.unread)" : "Кто что слушает", .friends, needsUser: true)
+                if store.isOwner { tile("Разметка", "crown.fill", Crown.gold, "Слова песен", .owner) }
             }.padding(.horizontal, 20).padding(.top, 8)
             HStack {
                 Text("Плейлисты").font(.hero(20))
@@ -172,7 +186,7 @@ struct LibraryView: View {
                             Spacer()
                         }.padding(.horizontal, 20).padding(.vertical, 5)
                     }
-                    .contextMenu { Button("Удалить", systemImage: "trash", role: .destructive) { store.attempt { try await API.shared.call("DELETE", "playlists/\(p.id)"); await store.loadLibrary() } } }
+                    .contextMenu { Button("Переименовать", systemImage: "pencil") { name = p.title; renaming = p }; Button("Удалить", systemImage: "trash", role: .destructive) { store.attempt { try await API.shared.call("DELETE", "playlists/\(p.id)"); await store.loadLibrary() } } }
                 }
             }
             Button { store.user == nil ? (store.showAuth = true) : Router.shared.open(.importing) } label: { Label("Перенести музыку из другого сервиса", systemImage: "arrow.left.arrow.right").font(.semi(14)) }.buttonStyle(.glass).padding(24)
@@ -180,6 +194,11 @@ struct LibraryView: View {
         .navigationTitle("Медиатека")
         .toolbar { ToolbarItem(placement: .topBarTrailing) { NavigationLink(value: Page.settings) { Image(systemName: "gearshape.fill") }.accessibilityLabel("Настройки") } }
         .refreshable { await store.loadLibrary() }
+        .alert("Название плейлиста", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { p in
+            TextField("Название", text: $name)
+            Button("Сохранить") { let t = name; name = ""; store.attempt { try await API.shared.call("PATCH", "playlists/\(p.id)", body: ["title": t]); await store.loadLibrary() } }
+            Button("Отмена", role: .cancel) { name = "" }
+        }
         .alert("Новый плейлист", isPresented: $naming) {
             TextField("Название", text: $name)
             Button("Создать") { let t = name; name = ""; store.attempt { try await API.shared.post("me/playlists", ["title": t]); await store.loadLibrary() } }
@@ -195,6 +214,7 @@ struct LibraryView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(16)
             .background(LinearGradient(colors: [color.opacity(0.3), Look.surface], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 20))
+            .overlay(Frost().clipShape(.rect(cornerRadius: 20)))
         }.buttonStyle(Press())
     }
 }
@@ -206,7 +226,10 @@ struct TrackPage: View {
     var cover = ""
     var note = ""
     let tracks: [Track]
+    /// takes a track out of a playlist of yours
+    var remove: ((Track) -> Void)?
     @State private var filter = ""
+    @State private var picking = false
     var body: some View {
         let shown = filter.isEmpty ? tracks : tracks.filter { ($0.title + " " + $0.artist).localizedCaseInsensitiveContains(filter) }
         ScrollView {
@@ -217,6 +240,7 @@ struct TrackPage: View {
                             .overlay(Image(systemName: icon).font(.system(size: 64)).foregroundStyle(.white)).frame(width: 170, height: 170)
                     } else { Cover(url: cover, size: 544, corner: 18).frame(width: 220) }
                 }.shadow(color: .black.opacity(0.4), radius: 24, y: 10)
+                if title == LocalFiles.title { Button { picking = true } label: { Label("Добавить файлы", systemImage: "plus").font(.semi(15)).padding(.vertical, 4) }.buttonStyle(.glass) }
                 Text(title).font(.hero(24)).multilineTextAlignment(.center)
                 Text([note, plural(tracks.count, "трек", "трека", "треков")].filter { !$0.isEmpty }.joined(separator: ", ")).font(.body(14)).foregroundStyle(Look.dim)
                 if !tracks.isEmpty {
@@ -227,8 +251,9 @@ struct TrackPage: View {
                     }
                 }
             }.padding(20).frame(maxWidth: .infinity)
-            if tracks.isEmpty { Notice(icon: icon, title: "Здесь пока пусто", text: "Треки появятся, когда ты их добавишь.") } else { TrackList(tracks: shown) }
+            if tracks.isEmpty { Notice(icon: icon, title: "Здесь пока пусто", text: title == LocalFiles.title ? "Добавь музыку из приложения «Файлы»: MP3, M4A, FLAC или WAV." : "Треки появятся, когда ты их добавишь.") } else { TrackList(tracks: shown, remove: remove) }
         }
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.audio], allowsMultipleSelection: true) { r in if let urls = try? r.get() { Task { await Store.shared.importFiles(urls) } } }
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $filter, prompt: "Поиск по трекам")
     }
@@ -244,13 +269,20 @@ struct AlbumView: View {
     }
 }
 
+enum LocalFiles { static let title = "С телефона" }
+
 struct PlaylistView: View {
     let id: String, title: String
+    @State private var gone: Set<String> = []
     var body: some View {
         Loader(load: { () async throws -> Playlist in
             guard let p = Playlist(try await API.shared.get("playlists/\(id)")) else { throw APIError(message: "Плейлист не найден") }
             return p
-        }) { p in TrackPage(title: p.title, icon: "music.note.list", cover: p.cover, tracks: p.tracks) }
+        }) { p in
+            TrackPage(title: p.title, icon: "music.note.list", cover: p.cover, tracks: p.tracks.filter { !gone.contains($0.id) }, remove: p.mine ? { t in
+                Store.shared.attempt { try await API.shared.call("DELETE", "playlists/\(id)/tracks", query: ["id": t.id]); gone.insert(t.id); await Store.shared.loadLibrary() }
+            } : nil)
+        }
     }
 }
 
@@ -258,7 +290,13 @@ struct ArtistView: View {
     let id: String, name: String
     @State private var full = false
     var body: some View {
-        Loader(load: { Artist(try await Engine.shared.call("artist", [id])) }) { a in
+        Loader(load: { () async throws -> Artist in
+            var id = id
+            // the profile's favourites come with a name only
+            if id.isEmpty { id = try await Engine.shared.call("search", [name, true])["artists"].list.first?["id"].str ?? "" }
+            if id.isEmpty { throw APIError(message: "Исполнитель не нашёлся") }
+            return Artist(try await Engine.shared.call("artist", [id]))
+        }) { a in
             ScrollView {
                 VStack(spacing: 12) {
                     Cover(url: a.cover, size: 544, corner: 100).frame(width: 200)
@@ -283,157 +321,5 @@ struct ArtistView: View {
             Heading(title)
             Shelf(items: list) { a in NavigationLink(value: Page.album(a.id, a.title)) { Card(title: a.title, note: a.year > 0 ? "\(a.year)" : "", cover: a.cover) }.buttonStyle(Press()) }
         }
-    }
-}
-
-struct ProfileView: View {
-    let ref: String
-    private let store = Store.shared
-    var body: some View {
-        Loader(load: { try await API.shared.get("profiles/" + ref) }) { p in
-            let u = p["user"]
-            ScrollView {
-                VStack(spacing: 8) {
-                    Cover(url: u["avatar"].str, size: 400, corner: 60).frame(width: 120)
-                    Text(u["displayName"].str.isEmpty ? u["username"].str : u["displayName"].str).font(.hero(26))
-                    Text("@" + u["username"].str).font(.body(15)).foregroundStyle(Look.dim)
-                    if !u["bio"].str.isEmpty { Text(u["bio"].str).font(.body(15)).foregroundStyle(Look.soft).multilineTextAlignment(.center) }
-                }.padding(20)
-                if p["stats"].exists {
-                    HStack {
-                        stat("\(p["stats"]["monthMs"].int / 3_600_000) ч", "за месяц")
-                        stat("\(p["stats"]["monthTracks"].int)", "треков")
-                        stat("\(p["stats"]["likes"].int)", "любимых")
-                    }.padding(16).background(Look.surface, in: .rect(cornerRadius: 20)).padding(.horizontal, 20)
-                }
-                if let t = Track(p["nowPlaying"]) { Heading("Сейчас слушает"); TrackList(tracks: [t]) }
-                ForEach(Array(p["modules"].list.enumerated()), id: \.offset) { _, m in
-                    switch m["type"].str {
-                    case "top_tracks": Heading("Топ треков за месяц"); TrackList(tracks: Track.list(m["tracks"]), ranked: true)
-                    case "recent_tracks": Heading("Недавние"); TrackList(tracks: Track.list(m["tracks"]))
-                    default: EmptyView()
-                    }
-                }
-            }
-        }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { if ref == "me" { ToolbarItem(placement: .topBarTrailing) { NavigationLink(value: Page.settings) { Image(systemName: "gearshape.fill") }.accessibilityLabel("Настройки") } } }
-    }
-    private func stat(_ value: String, _ name: String) -> some View {
-        VStack(spacing: 2) { Text(value).font(.bold(22)).foregroundStyle(store.accent); Text(name).font(.body(13)).foregroundStyle(Look.dim) }.frame(maxWidth: .infinity)
-    }
-}
-
-struct FriendsView: View {
-    @State private var query = ""
-    @State private var friends: [Person] = []
-    @State private var incoming: [Person] = []
-    @State private var found: [Person] = []
-    private let store = Store.shared
-    var body: some View {
-        List {
-            if !query.isEmpty { Section("Нашлись") { ForEach(found) { row($0) } } }
-            else {
-                if !incoming.isEmpty { Section("Хотят дружить") { ForEach(incoming) { row($0) } } }
-                Section("Друзья") {
-                    if friends.isEmpty { Text("Найди друга по нику в поиске").font(.body(15)).foregroundStyle(Look.dim) }
-                    ForEach(friends) { row($0) }
-                }
-            }
-        }
-        .scrollContentBackground(.hidden)
-        .navigationTitle("Друзья")
-        .searchable(text: $query, prompt: "Ник")
-        .task(id: query) {
-            if query.count >= 2 {
-                try? await Task.sleep(for: .milliseconds(350))
-                if Task.isCancelled { return }
-                if let o = try? await API.shared.get("users/search", ["q": query]) { found = o.list.map { Person($0) } }
-            } else { await load() }
-        }
-        .refreshable { await load() }
-    }
-    private func load() async {
-        do {
-            let o = try await API.shared.get("friends")
-            friends = o["friends"].list.map { Person($0) }; incoming = o["incoming"].list.map { Person($0) }
-        } catch is CancellationError {} catch { store.say(error.localizedDescription) }
-    }
-    private func row(_ p: Person) -> some View {
-        HStack(spacing: 12) {
-            Cover(url: p.avatar, size: 120, corner: 22).frame(width: 44)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(p.name).font(.semi(15))
-                Text(p.playing.map { "♫ \($0.title), \($0.artist)" } ?? "@" + p.username).font(.body(13)).foregroundStyle(Look.dim).lineLimit(1)
-            }
-            Spacer()
-            if p.relation == "incoming" { act("Принять") { try await API.shared.post("friends/requests/\(p.id)/accept") } }
-            else if p.relation == "none" { act("Добавить") { try await API.shared.post("friends/requests", ["userId": p.id]); store.say("Заявка отправлена") } }
-            else if let t = p.playing { Button("Слушать", systemImage: "play.fill") { Player.shared.play([t]) }.labelStyle(.iconOnly).buttonStyle(.glass) }
-        }
-        .contentShape(.rect).onTapGesture { Router.shared.open(.profile(p.id)) }
-        .listRowBackground(Look.surface)
-    }
-    private func act(_ title: String, _ run: @escaping () async throws -> Void) -> some View {
-        Button(title) { store.attempt { try await run(); await load() } }.font(.semi(13)).buttonStyle(.glass)
-    }
-}
-
-struct ImportView: View {
-    @State private var link = ""
-    @State private var busy = false
-    @State private var result = ""
-    private let store = Store.shared
-    var body: some View {
-        Form {
-            Section {
-                TextField("Ссылка на плейлист", text: $link).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                Button(busy ? "Ищу треки…" : "Перенести") { run() }.disabled(busy || link.isEmpty)
-            } footer: { Text("Подойдут открытые плейлисты Spotify, Apple Music, SoundCloud, Deezer и YouTube. Не закрывай приложение, пока идёт перенос.") }
-            if !result.isEmpty { Text(result) }
-        }.scrollContentBackground(.hidden).navigationTitle("Перенос музыки")
-    }
-    private func run() {
-        busy = true; result = ""
-        Task {
-            defer { busy = false }
-            do {
-                let o = try await Engine.shared.call("importLibrary", [link.trimmingCharacters(in: .whitespaces)], timeout: 1800)
-                let tracks = Track.list(o["tracks"])
-                if tracks.isEmpty { result = "В плейлисте не нашлось треков. Проверь, что он открытый."; return }
-                try await API.shared.post("me/imports", ["title": o["title"].str, "source": o["source"].str, "tracks": tracks.map(\.body)])
-                result = "Готово: перенесено \(plural(tracks.count, "трек", "трека", "треков"))."
-                await store.loadLibrary()
-            } catch { result = "Не получилось: \(error.localizedDescription)" }
-        }
-    }
-}
-
-struct SettingsView: View {
-    @Bindable private var store = Store.shared
-    private let player = Player.shared
-    var body: some View {
-        Form {
-            Section("Цвет") {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 14) {
-                    ForEach(Look.accents, id: \.1) { name, hex in
-                        Button { store.setAccent(hex) } label: {
-                            Circle().fill(Color(hex: hex)).frame(width: 42, height: 42).overlay { if store.accent == Color(hex: hex) { Image(systemName: "checkmark").fontWeight(.bold).foregroundStyle(Look.onAccent) } }
-                        }.buttonStyle(.plain).accessibilityLabel(name)
-                    }
-                }.padding(.vertical, 6)
-                Picker("Вид волны", selection: $store.visual) { ForEach(Array(Look.visuals.enumerated()), id: \.offset) { Text($1).tag($0) } }
-            }
-            Section {
-                Menu { ForEach([15, 30, 45, 60, 90], id: \.self) { m in Button("\(m) минут") { player.sleep(minutes: m) } }; Button("Выключить") { player.sleep(minutes: 0) } } label: {
-                    HStack { Text("Таймер сна"); Spacer(); if let at = player.sleepAt { Text(at, style: .time) } else { Text("Выключен") } }
-                }
-            } header: { Text("Музыка") }
-            Section("Аккаунт") {
-                if let u = store.user { LabeledContent("Вход выполнен", value: "@" + u.username); Button("Выйти", role: .destructive) { store.logout() } }
-                else { Button("Войти") { store.showAuth = true } }
-            }
-            Section { LabeledContent("Версия", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") }
-        }.scrollContentBackground(.hidden).navigationTitle("Настройки")
     }
 }

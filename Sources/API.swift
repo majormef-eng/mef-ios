@@ -32,6 +32,7 @@ enum Keychain {
 @MainActor final class API {
     static let shared = API()
     static let base = "https://mef.mefmajor.win"
+    static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
     var token: String? = Keychain.token { didSet { Keychain.token = token } }
     private let device: String = {
         if let d = UserDefaults.standard.string(forKey: "device") { return d }
@@ -41,20 +42,20 @@ enum Keychain {
     }()
 
     @discardableResult
-    func call(_ method: String, _ path: String, query: [String: String] = [:], body: [String: Any]? = nil) async throws -> JSON {
+    func call(_ method: String, _ path: String, query: [String: String] = [:], body: [String: Any]? = nil, raw: Data? = nil) async throws -> JSON {
         var parts = URLComponents(string: API.base + "/v1/" + path)!
         if !query.isEmpty {
             parts.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
             parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         }
-        var r = URLRequest(url: parts.url!, timeoutInterval: 30)
+        var r = URLRequest(url: parts.url!, timeoutInterval: raw == nil ? 30 : 180)
         r.httpMethod = method
         r.setValue(device, forHTTPHeaderField: "X-Mef-Device")
-        r.setValue("1.0.0 ios", forHTTPHeaderField: "X-Mef-Version")
+        r.setValue(API.version + " ios", forHTTPHeaderField: "X-Mef-Version")
         if let token { r.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         if method != "GET" {
-            r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            r.httpBody = try JSONSerialization.data(withJSONObject: body ?? [:])
+            r.setValue(raw == nil ? "application/json" : "application/octet-stream", forHTTPHeaderField: "Content-Type")
+            r.httpBody = try raw ?? JSONSerialization.data(withJSONObject: body ?? [:])
         }
         let data: Data, response: URLResponse
         do { (data, response) = try await URLSession.shared.data(for: r) }

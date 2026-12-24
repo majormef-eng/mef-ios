@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Lenient reading of the api's answers: a missing field is an empty value, never a crash.
@@ -31,6 +32,11 @@ struct Track: Identifiable, Hashable, Codable {
         albumId = o["albumId"].str; albumTitle = o["albumTitle"].str; cover = o["cover"].str
         durationMs = o["durationMs"].int; explicit = o["explicit"].bool
     }
+    init(local id: String, title: String, artist: String, cover: String, durationMs: Int) {
+        self.id = id; self.title = title; self.artist = artist; self.cover = cover; self.durationMs = durationMs
+    }
+    /// a file from this phone: the server knows nothing about it
+    var isLocal: Bool { id.hasPrefix("local-") }
     var body: [String: Any] {
         ["id": id, "title": title, "artist": artist, "artistId": artistId, "albumId": albumId,
          "albumTitle": albumTitle, "cover": cover, "durationMs": durationMs, "explicit": explicit]
@@ -85,6 +91,8 @@ struct User: Equatable {
 
 struct Person: Identifiable {
     var id: String, username: String, displayName: String, avatar: String, relation: String, playing: Track?
+    var owner: Bool { id == Person.projectOwner }
+    static let projectOwner = "43f80c2d-90a7-4ca0-8f10-812af4203c14"
     var name: String { displayName.isEmpty ? username : displayName }
     init(_ o: JSON) {
         id = o["id"].str; username = o["username"].str; displayName = o["displayName"].str
@@ -98,17 +106,22 @@ struct Lyrics {
     var lines: [LyricLine] = []
     var plain = ""
     var instrumental = false
+    /// the same lines without the words, and what the server is doing about the words
+    var byLine: [LyricLine] = []
+    var align = ""
 
     init(_ o: JSON) {
         instrumental = o["instrumental"].bool
         plain = o["plain"].str
         let words = o["words"].list
+        align = o["align"].str
+        byLine = Lyrics.lrc(o["synced"].str)
         if !words.isEmpty {
             lines = words.enumerated().map { i, l in
                 LyricLine(id: i, start: l["t"].int, end: l["e"].int, text: l["text"].str,
                           words: l["words"].list.map { LyricWord(start: $0["t"].int, end: $0["e"].int, text: $0["text"].str) })
             }
-        } else { lines = Lyrics.lrc(o["synced"].str) }
+        } else { lines = byLine }
     }
     /// [mm:ss.xx] lines, possibly several stamps in front of one text
     static func lrc(_ raw: String) -> [LyricLine] {
@@ -141,9 +154,20 @@ func plural(_ n: Int, _ one: String, _ few: String, _ many: String) -> String {
     return "\(n) " + (a == 1 && b != 11 ? one : (2...4).contains(a) && !(12...14).contains(b) ? few : many)
 }
 
+func sizeText(_ bytes: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
+
 enum Covers {
+    static let folder: URL = {
+        let u = URL.applicationSupportDirectory.appending(path: "covers")
+        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        return u
+    }()
+    /// the picture of a downloaded track, for the time without internet
+    static func saved(_ s: String) -> URL { folder.appending(path: SHA256.hash(data: Data(s.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()) }
+
     /// a bigger version of a catalog cover
     static func url(_ s: String, _ size: Int) -> URL? {
+        if s.hasPrefix("saved:") { return folder.appending(path: String(s.dropFirst(6))) }
         if s.contains("googleusercontent.com") || s.contains("ggpht.com"), let r = s.range(of: "=(w\\d+-h\\d+|s\\d+)[^/]*$", options: .regularExpression) {
             return URL(string: s.replacingCharacters(in: r, with: "=w\(size)-h\(size)-l90-rj"))
         }

@@ -2,7 +2,7 @@ import SwiftUI
 
 enum Page: Hashable {
     case album(String, String), artist(String, String), playlist(String, String)
-    case likes, history, downloads, settings, friends, profile(String), importing
+    case likes, history, downloads, locals, settings, friends, profile(String), importing, looks, visual, sound, storage, owner
 }
 
 @MainActor @Observable final class Router {
@@ -36,6 +36,10 @@ enum Page: Hashable {
             .tint(store.accent)
             .preferredColorScheme(.dark)
             .task { await store.start() }
+            #if targetEnvironment(simulator)
+            .task { await Tour.run() }
+            #endif
+            .onOpenURL { url in if url.isFileURL { Task { await store.importFiles([url]) } } }
         }
     }
 }
@@ -62,7 +66,7 @@ struct Root: View {
             }
         }
         .animation(.spring(duration: 0.4), value: store.toast)
-        .onChange(of: phase) { if phase == .active { Task { await store.loadLibrary() } } }
+        .onChange(of: phase) { Pulse.watched = phase != .background; if phase == .active { Task { await store.loadLibrary() } } }
     }
 }
 
@@ -71,7 +75,7 @@ struct Stack<Content: View>: View {
     @ViewBuilder let content: () -> Content
     var body: some View {
         NavigationStack(path: $path) {
-            content().background(Look.canvas).navigationDestination(for: Page.self) { page in
+            content().scrollContentBackground(.hidden).background { PageBack(root: true) }.navigationDestination(for: Page.self) { page in
                 Group {
                     switch page {
                     case .album(let id, let title): AlbumView(id: id, title: title)
@@ -80,12 +84,18 @@ struct Stack<Content: View>: View {
                     case .likes: TrackPage(title: "Любимые", icon: "heart.fill", tracks: Store.shared.likes)
                     case .history: TrackPage(title: "История", icon: "clock.fill", tracks: Store.shared.history)
                     case .downloads: TrackPage(title: "Загрузки", icon: "arrow.down.circle.fill", tracks: Store.shared.downloads)
+                    case .locals: TrackPage(title: LocalFiles.title, icon: "folder.fill", tracks: Store.shared.locals)
+                    case .looks: LooksView()
+                    case .visual: VisualView()
+                    case .sound: SoundView()
+                    case .storage: StorageView()
+                    case .owner: OwnerView()
                     case .settings: SettingsView()
                     case .friends: FriendsView()
                     case .profile(let ref): ProfileView(ref: ref)
                     case .importing: ImportView()
                     }
-                }.background(Look.canvas)
+                }.background { PageBack() }
             }
         }
     }

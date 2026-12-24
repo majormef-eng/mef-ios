@@ -41,7 +41,10 @@ extension Font {
     func ready(_ url: String, _ size: Int) -> UIImage? { memory.object(forKey: "\(size) \(url)" as NSString) }
     func load(_ url: String, _ size: Int) async -> UIImage? {
         if let m = ready(url, size) { return m }
-        guard let u = Covers.url(url, size), let (d, _) = try? await session.data(from: u), let full = UIImage(data: d) else { return nil }
+        guard let u = Covers.url(url, size) else { return nil }
+        var data = u.isFileURL ? try? Data(contentsOf: u) : try? await session.data(from: u).0
+        if data.flatMap(UIImage.init(data:)) == nil { data = try? Data(contentsOf: Covers.saved(url)) }
+        guard let data, let full = UIImage(data: data) else { return nil }
         let side = CGFloat(size)
         var image = full
         if min(full.size.width, full.size.height) > side {
@@ -110,7 +113,8 @@ struct WaveView: View {
             let t = c.date.timeIntervalSince(born) + 0.8
             let blink = min(1, abs(t.truncatingRemainder(dividingBy: 5.8) - 2) * 6)
             let glance = Float(sin(t * 0.63) * 0.8), up = Float(cos(t * 0.8) * 0.4)
-            let bass = Float(playing ? 0.25 + 0.12 * sin(t * 3.3) : 0)
+            let l = playing ? Pulse.now : Pulse.Level()
+            let bass = max(l.bass, l.kick * 0.8)
             Rectangle().fill(.white).colorEffect(ShaderLibrary.wave(.boundingRect, .float(Float(t)), .float2(glance, up), .float(Float(max(0.04, blink))),
                 .float(bass), .float(playing ? 1 : 0), .color(accent), .float(Float(mode))))
         }
@@ -147,6 +151,7 @@ struct Bars: View {
 struct TrackRow: View {
     let track: Track
     var rank: Int?
+    var remove: ((Track) -> Void)?
     let play: () -> Void
     private let store = Store.shared
     private let player = Player.shared
@@ -167,7 +172,7 @@ struct TrackRow: View {
             Spacer(minLength: 4)
             if let p = store.loading[track.id] { ProgressView(value: p).progressViewStyle(.circular).controlSize(.small) }
             else if track.durationMs > 0 { Text(clock(Double(track.durationMs) / 1000)).font(.body(12)).foregroundStyle(Look.dim).monospacedDigit() }
-            Menu { TrackMenu(track: track) } label: {
+            Menu { TrackMenu(track: track, remove: remove) } label: {
                 Image(systemName: "ellipsis").foregroundStyle(Look.dim).frame(width: 40, height: 44).contentShape(.rect)
             }.accessibilityLabel("Действия с треком")
         }
@@ -176,18 +181,25 @@ struct TrackRow: View {
         .contentShape(.rect)
         .onTapGesture(perform: play)
         .accessibilityAddTraits(.isButton)
-        .contextMenu { TrackMenu(track: track) }
+        .contextMenu { TrackMenu(track: track, remove: remove) }
         .padding(.horizontal, 10)
     }
 }
 
 struct TrackMenu: View {
     let track: Track
+    var remove: ((Track) -> Void)?
     private let store = Store.shared
     private let player = Player.shared
     var body: some View {
         Button("Играть следующим", systemImage: "text.line.first.and.arrowtriangle.forward") { player.playNext(track) }
         Button("Добавить в очередь", systemImage: "text.badge.plus") { player.enqueue(track) }
+        if let remove { Button("Убрать отсюда", systemImage: "minus.circle", role: .destructive) { remove(track) } }
+        if !track.isLocal { catalog }
+        if store.isSaved(track) { Button(track.isLocal ? "Удалить файл" : "Удалить загрузку", systemImage: "trash", role: .destructive) { store.removeDownload(track) } }
+        else { Button("Скачать", systemImage: "arrow.down.circle") { store.download(track) } }
+    }
+    @ViewBuilder private var catalog: some View {
         Button("Радио по треку", systemImage: "dot.radiowaves.left.and.right") { player.playRadio(track) }
         Button(store.likedIds.contains(track.id) ? "Убрать из любимых" : "Мне нравится", systemImage: store.likedIds.contains(track.id) ? "heart.slash" : "heart") { store.toggleLike(track) }
         if !store.playlists.isEmpty {
@@ -202,8 +214,6 @@ struct TrackMenu: View {
                 }
             }
         }
-        if store.isSaved(track) { Button("Удалить загрузку", systemImage: "trash", role: .destructive) { store.removeDownload(track) } }
-        else { Button("Скачать", systemImage: "arrow.down.circle") { store.download(track) } }
         if !track.albumId.isEmpty { Button("Открыть альбом", systemImage: "square.stack") { Router.shared.open(.album(track.albumId, track.albumTitle)) } }
         if !track.artistId.isEmpty { Button("К исполнителю", systemImage: "person") { Router.shared.open(.artist(track.artistId, track.artist)) } }
     }
@@ -212,10 +222,11 @@ struct TrackMenu: View {
 struct TrackList: View {
     let tracks: [Track]
     var ranked = false
+    var remove: ((Track) -> Void)?
     var body: some View {
         LazyVStack(spacing: 2) {
             ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
-                TrackRow(track: t, rank: ranked ? i + 1 : nil) { Player.shared.play(tracks, at: i) }
+                TrackRow(track: t, rank: ranked ? i + 1 : nil, remove: remove) { Player.shared.play(tracks, at: i) }
             }
         }
     }

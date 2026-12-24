@@ -1,4 +1,5 @@
-# Builds MEF.ipa without a signature: Sideloadly signs it with your own Apple ID on install.
+# Builds MEF.ipa without a signature: AltServer or 3uTools signs it with your own Apple ID on install.
+# A commit with [look] in its message also opens the app in a simulator and takes pictures of it.
 name: iPhone
 on:
   push: { branches: [main] }
@@ -7,7 +8,7 @@ permissions: { contents: write }
 jobs:
   ipa:
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen && xcodegen generate
@@ -23,12 +24,32 @@ jobs:
           zip -qry MEF.ipa Payload
       - uses: actions/upload-artifact@v4
         with: { name: MEF-ipa, path: MEF.ipa }
+      - name: Look
+        if: contains(github.event.head_commit.message, '[look]')
+        timeout-minutes: 16
+        run: |
+          xcodebuild -project MEF.xcodeproj -scheme MEF -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath sim ONLY_ACTIVE_ARCH=YES ARCHS=arm64 build > sim.log 2>&1 || { grep error: sim.log; exit 1; }
+          id=$(xcrun simctl list devices available | grep -E "iPhone 17 Pro \(" | head -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" > /dev/null
+          xcrun simctl install "$id" sim/Build/Products/Release-iphonesimulator/MEF.app
+          mkdir -p shots
+          # like on the phone: no compiler inside JavaScriptCore
+          (SIMCTL_CHILD_MEF_TOUR=1 SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl launch --console-pty "$id" win.mefmajor.mef.ios 2>&1 || true) | while IFS= read -r line; do
+            echo "$line" | tee -a shots/tour.txt
+            case "$line" in
+              *"SHOT "*) n=$(echo "${line#*SHOT }" | tr -d '\r'); xcrun simctl io "$id" screenshot --type=jpeg "shots/$n.jpg" > /dev/null 2>&1; sips -Z 1100 "shots/$n.jpg" > /dev/null ;;
+              *"TOUR DONE"*) xcrun simctl terminate "$id" win.mefmajor.mef.ios ;;
+            esac
+          done
+          cp ~/Library/Logs/DiagnosticReports/MEF* shots/ 2>/dev/null || true
       # the result as a small text on its own branch, readable with plain git
       - name: Report
         if: always()
         run: |
           mkdir report && cd report && git init -q -b ci-log
-          { echo "commit $GITHUB_SHA"; echo "result ${{ job.status }}"; grep -hE "error:" -A3 ../build.log | sort -u | head -200; echo ---; tail -40 ../build.log; } > log.txt 2>&1 || true
-          git add log.txt
+          { echo "commit $GITHUB_SHA"; echo "result ${{ job.status }}"; grep -hE "error:" -A3 ../build.log ../sim.log | sort -u | head -200; echo ---; tail -40 ../build.log; } > log.txt 2>&1 || true
+          cp -R ../shots . 2>/dev/null || true
+          git add -A
           git -c user.name=ci -c user.email=ci@localhost commit -qm "log"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" ci-log
