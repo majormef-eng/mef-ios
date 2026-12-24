@@ -1,4 +1,5 @@
 #if targetEnvironment(simulator)
+import AVFoundation
 import SwiftUI
 
 /// Walks through the app in the cloud's simulator, which takes a picture at every "SHOT". Not in the phone's build.
@@ -7,6 +8,7 @@ import SwiftUI
     static let words = Words()
     static func run() async {
         guard ProcessInfo.processInfo.environment["MEF_TOUR"] != nil else { return }
+        if let path = ProcessInfo.processInfo.environment["MEF_STREAM"] { await stream(path); if ProcessInfo.processInfo.environment["MEF_TOUR"] == "stream" { print("TOUR DONE"); fflush(stdout); return } }
         let store = Store.shared, router = Router.shared, player = Player.shared
         func shot(_ name: String, _ wait: Double = 2.5) async { try? await Task.sleep(for: .seconds(wait)); print("SHOT \(name)"); fflush(stdout); try? await Task.sleep(for: .seconds(4.5)) }
         store.onboarded = false
@@ -82,6 +84,37 @@ import SwiftUI
         let url = URL.temporaryDirectory.appending(path: "Проверка звука.wav")
         try? (head + pcm).write(to: url)
         await Store.shared.importFiles([url])
+    }
+    /// a track like YouTube's over a slow network: how soon does it sound, and does a jump work
+    private static func stream(_ path: String) async {
+        guard let whole = try? Data(contentsOf: URL(filePath: path)) else { print("TOUR no stream file"); return }
+        do {
+            let target = Player.cache.appending(path: "tour.m4a"), born = Date.now
+            func ms() -> Int { Int(Date.now.timeIntervalSince(born) * 1000) }
+            let s = try Stream(total: whole.count, target: target) { r in
+                print("STREAM \(ms()) ms \(r.lowerBound >> 10)..\(r.upperBound >> 10) KB")
+                try await Task.sleep(for: .milliseconds(120 + r.count / 400)); return whole.subdata(in: r)
+            }
+            let asset = s.item(), track = try await asset.loadTracks(withMediaType: .audio).first
+            print("STREAM tracks at \(ms())")
+            let item = AVPlayerItem(asset: asset)
+            if let track { item.audioMix = Processor.mix(for: track) }
+            let av = AVPlayer(playerItem: item)
+            s.want(.whole)
+            av.play()
+            while av.currentTime().seconds < 0.2, ms() < 20000 { try await Task.sleep(for: .milliseconds(20)) }
+            print("STREAM sounds at \(ms()) status=\(item.status.rawValue) duration=\(item.duration.seconds) asked=\(s.asked) error=\(item.error?.localizedDescription ?? "no")")
+            try await Task.sleep(for: .seconds(2))
+            print("STREAM bass=\(Pulse.now.bass)")
+            let jump = ms()
+            await av.seek(to: CMTime(seconds: 200, preferredTimescale: 600))
+            while av.currentTime().seconds < 200.3, ms() - jump < 15000 { try await Task.sleep(for: .milliseconds(20)) }
+            print("STREAM jump took \(ms() - jump) at \(av.currentTime().seconds)")
+            let f = try await s.file()
+            print("STREAM whole at \(ms()) same=\((try? Data(contentsOf: f)) == whole)")
+            av.pause(); try? FileManager.default.removeItem(at: f)
+        } catch { print("STREAM failed \(error)") }
+        fflush(stdout)
     }
 }
 #endif

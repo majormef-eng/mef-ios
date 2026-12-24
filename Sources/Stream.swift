@@ -1,0 +1,153 @@
+import AVFoundation
+
+/// A track that plays while it downloads. Pieces land in a file; iOS's player asks for bytes and gets those
+/// that are here, and the piece it waits for is fetched before the others. A whole track moves to the cache.
+final class Stream: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable {
+    typealias Read = @Sendable (Range<Int>) async throws -> Data
+    enum Goal: Int { case start, whole }
+    let total: Int, target: URL
+    private let read: Read
+    private let work = DispatchQueue(label: "stream", qos: .userInitiated)
+    private let part: URL
+    private var handle: FileHandle?
+    // all below lives on `work`
+    private var have = IndexSet()
+    private var requests: [AVAssetResourceLoadingRequest] = []
+    private var goal = Goal.start
+    private var loop: Task<Void, Never>?
+    private var closed = false
+    private var waiters: [CheckedContinuation<URL, Error>] = []
+    private(set) var asked = 0
+    /// enough to begin: about fifteen seconds of sound
+    static let first = 256 << 10
+
+    init(total: Int, target: URL, seed: Data = Data(), read: @escaping Read) throws {
+        self.total = total; self.target = target; self.read = read
+        part = target.deletingPathExtension().appendingPathExtension(UUID().uuidString.prefix(6) + ".part")
+        FileManager.default.createFile(atPath: part.path(percentEncoded: false), contents: nil, attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+        handle = try FileHandle(forUpdating: part)
+        super.init()
+        if !seed.isEmpty { try handle?.write(contentsOf: seed); have.insert(integersIn: 0..<min(seed.count, total)) }
+    }
+    deinit { try? handle?.close(); try? FileManager.default.removeItem(at: part) }
+
+    func item() -> AVURLAsset {
+        let asset = AVURLAsset(url: URL(string: "mef-stream://track/\(target.lastPathComponent)")!)
+        asset.resourceLoader.setDelegate(self, queue: work)
+        return asset
+    }
+    /// `.start` takes only the first piece, `.whole` everything
+    func want(_ goal: Goal) { work.async { [self] in if goal.rawValue > self.goal.rawValue { self.goal = goal }; run() } }
+    func close() {
+        work.async { [self] in
+            closed = true
+            loop?.cancel()
+            requests.forEach { $0.finishLoading(with: CancellationError()) }
+            requests = []
+            waiters.forEach { $0.resume(throwing: CancellationError()) }
+            waiters = []
+        }
+    }
+    /// the finished file
+    func file() async throws -> URL {
+        try await withCheckedThrowingContinuation { c in
+            work.async { [self] in
+                if whole { c.resume(returning: target) } else if closed { c.resume(throwing: CancellationError()) }
+                else { waiters.append(c); goal = .whole; run() }
+            }
+        }
+    }
+    private var whole: Bool { have.contains(integersIn: 0..<total) }
+
+    // ---------- what the player asks
+
+    func resourceLoader(_ loader: AVAssetResourceLoader, shouldWaitForLoadingOfRequestedResource request: AVAssetResourceLoadingRequest) -> Bool {
+        if let info = request.contentInformationRequest {
+            info.contentType = (target.pathExtension == "mp3" ? AVFileType.mp3 : .m4a).rawValue
+            info.contentLength = Int64(total)
+            info.isByteRangeAccessSupported = true
+        }
+        asked += 1
+        requests.append(request)
+        answer()
+        run()
+        return true
+    }
+    func resourceLoader(_ loader: AVAssetResourceLoader, didCancel request: AVAssetResourceLoadingRequest) { requests.removeAll { $0 === request } }
+
+    private func end(_ d: AVAssetResourceLoadingDataRequest) -> Int { d.requestsAllDataToEndOfResource ? total : min(total, Int(d.requestedOffset) + d.requestedLength) }
+    private func answer() {
+        requests.removeAll { request in
+            guard !request.isCancelled, let d = request.dataRequest else { if !request.isFinished { request.finishLoading() }; return true }
+            let to = end(d)
+            while Int(d.currentOffset) < to {
+                let at = Int(d.currentOffset)
+                guard let range = have.rangeView(of: at..<to).first, range.lowerBound == at else { return false }
+                let n = min(range.count, 256 << 10)
+                guard let handle, (try? handle.seek(toOffset: UInt64(at))) != nil, let data = try? handle.read(upToCount: n), !data.isEmpty else { return false }
+                d.respond(with: data)
+            }
+            request.finishLoading()
+            return true
+        }
+    }
+
+    // ---------- what is fetched next
+
+    private func next() -> Range<Int>? {
+        // the newest request first: after a jump the player waits for the new place
+        for request in requests.reversed() {
+            guard let d = request.dataRequest else { continue }
+            let at = Int(d.currentOffset), to = end(d)
+            if at < to { return gap(from: at, size: to - at < 65536 ? 128 << 10 : Stream.first) }
+        }
+        if goal == .start { return have.contains(integersIn: 0..<min(total, Stream.first)) ? nil : gap(from: 0, size: Stream.first) }
+        return whole ? nil : gap(from: 0, size: 1 << 20)
+    }
+    private func gap(from: Int, size: Int) -> Range<Int>? {
+        var missing = IndexSet(integersIn: from..<total)
+        missing.subtract(have)
+        guard let range = missing.rangeView.first else { return nil }
+        return range.lowerBound..<min(range.upperBound, range.lowerBound + size)
+    }
+    private func run() {
+        guard loop == nil, !closed, let range = next() else { return }
+        loop = Task { [weak self, read] in
+            var data: Data?, failure: Error?
+            for attempt in 0..<4 {
+                if attempt > 0 { try? await Task.sleep(for: .seconds(Double(attempt) * 0.8)) }
+                if Task.isCancelled { return }
+                do { data = try await read(range); break } catch { failure = error }
+            }
+            guard let self else { return }
+            work.async { [self] in
+                loop = nil
+                guard !closed else { return }
+                guard let data, !data.isEmpty else {
+                    let error = failure ?? APIError(message: "Загрузка оборвалась")
+                    Log.add("stream at \(range.lowerBound): \(error.localizedDescription)")
+                    requests.forEach { $0.finishLoading(with: error) }
+                    requests = []
+                    waiters.forEach { $0.resume(throwing: error) }
+                    waiters = []
+                    goal = .start
+                    return
+                }
+                do {
+                    try handle?.seek(toOffset: UInt64(range.lowerBound))
+                    try handle?.write(contentsOf: data)
+                } catch { Log.add("stream write: \(error.localizedDescription)"); return }
+                have.insert(integersIn: range.lowerBound..<min(total, range.lowerBound + data.count))
+                answer()
+                if whole { finish() } else { run() }
+            }
+        }
+    }
+    private func finish() {
+        // the open file keeps working for the player under its new name
+        try? FileManager.default.removeItem(at: target)
+        do { try FileManager.default.moveItem(at: part, to: target) } catch { Log.add("stream move: \(error.localizedDescription)") }
+        waiters.forEach { $0.resume(returning: target) }
+        waiters = []
+    }
+}

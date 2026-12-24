@@ -40,7 +40,7 @@ jobs:
           git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" ci-log
   # at the same time as the build: how the app looks and what it logs
   look:
-    if: contains(github.event.head_commit.message, '[look]')
+    if: contains(github.event.head_commit.message, '[look]') || contains(github.event.head_commit.message, '[stream]')
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -59,7 +59,7 @@ jobs:
           # the first launch fetches newer search code, the second one runs it
           xcrun simctl launch "$id" win.mefmajor.mef.ios && sleep 14 && xcrun simctl terminate "$id" win.mefmajor.mef.ios
           # like on the phone: no compiler inside JavaScriptCore
-          (SIMCTL_CHILD_MEF_TOUR=1 SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl launch --console-pty "$id" win.mefmajor.mef.ios 2>&1 || true) | while IFS= read -r line; do
+          (SIMCTL_CHILD_MEF_STREAM="$PWD/test/stream.m4a" SIMCTL_CHILD_MEF_TOUR=${{ contains(github.event.head_commit.message, '[stream]') && 'stream' || '1' }} SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl launch --console-pty "$id" win.mefmajor.mef.ios 2>&1 || true) | while IFS= read -r line; do
             echo "$line" | tee -a shots/tour.txt
             case "$line" in
               *"SHOT "*) n=$(echo "${line#*SHOT }" | tr -d '\r'); xcrun simctl io "$id" screenshot --type=jpeg "shots/$n.jpg" > /dev/null 2>&1; sips -Z 1100 "shots/$n.jpg" > /dev/null ;;
