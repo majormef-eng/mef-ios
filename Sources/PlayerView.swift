@@ -248,7 +248,7 @@ struct LyricsView: View {
             try await Task.sleep(for: .seconds(5))
         }
     }
-    private func synced(_ lines: [LyricLine]) -> some View { Rows(lines: lines, shift: shift, touched: $touched).id(lines.count) }
+    private func synced(_ lines: [LyricLine]) -> some View { let all = LyricLine.staged(lines); return Rows(lines: all, shift: shift, touched: $touched).id(all.count) }
 
     /// The page is built once. Only the number of the sung line changes it, and only that line follows the clock.
     private struct Rows: View {
@@ -268,7 +268,6 @@ struct LyricsView: View {
             GeometryReader { g in
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 22) {
-                        if let first = lines.first, first.start > 2500 { Dots(until: first.start, shift: shift, on: active < 0) }
                         ForEach(lines) { l in
                             Line(line: l, distance: active < 0 ? 2 : abs(l.id - active), shift: shift).equatable()
                                 .contentShape(.rect).onTapGesture { touched = .distantPast; player.seek(Double(l.start - shift) / 1000) }.id(l.id)
@@ -302,7 +301,8 @@ struct LyricsView: View {
         nonisolated static func == (a: Line, b: Line) -> Bool { a.line == b.line && min(a.distance, 4) == min(b.distance, 4) && a.shift == b.shift }
         var body: some View {
             Group {
-                if line.words.isEmpty { Text(line.text) }
+                if line.note { Note(line: line, on: on, shift: shift) }
+                else if line.words.isEmpty { Text(line.text) }
                 else {
                     // the same text always, so nothing jumps when a line's turn comes
                     TimelineView(.animation(paused: !on || !Player.shared.playing)) { _ in
@@ -320,18 +320,37 @@ struct LyricsView: View {
             }
         }
     }
-    /// three dots breathe while the song has not reached its first words
-    private struct Dots: View {
-        let until: Int, shift: Int, on: Bool
+    /// The note fills like a glass; the surface calms down as the voice gets closer (drawNote on Windows).
+    private struct Note: View {
+        let line: LyricLine, on: Bool, shift: Int
+        private static let shape: Path = {
+            var p = Path()
+            p.move(to: CGPoint(x: 9.2, y: 4.6)); p.addQuadCurve(to: CGPoint(x: 10.3, y: 3.3), control: CGPoint(x: 9.2, y: 3.5))
+            p.addLine(to: CGPoint(x: 18.6, y: 1.7)); p.addQuadCurve(to: CGPoint(x: 20, y: 2.8), control: CGPoint(x: 20, y: 1.4))
+            for (x, y) in [(20, 16.3), (17.4, 16.3), (17.4, 7.2), (11.8, 8.3), (11.8, 18.8), (9.2, 18.8)] { p.addLine(to: CGPoint(x: x, y: y)) }
+            p.closeSubpath()
+            return p.union(Path(ellipseIn: CGRect(x: 13.2, y: 12.9, width: 6.8, height: 6.8))).union(Path(ellipseIn: CGRect(x: 5, y: 15.4, width: 6.8, height: 6.8)))
+        }()
         var body: some View {
-            TimelineView(.animation(paused: !on || !Player.shared.playing)) { c in
-                let t = c.date.timeIntervalSinceReferenceDate, part = min(1, max(0, (Player.shared.time * 1000 + Double(shift)) / Double(until)))
-                HStack(spacing: 10) {
-                    ForEach(0..<3, id: \.self) { i in
-                        Circle().fill(Look.text).frame(width: 13, height: 13).opacity(0.25 + 0.75 * min(1, max(0, part * 3 - Double(i)))).scaleEffect(0.9 + 0.14 * sin(t * 2.6 + Double(i) * 0.5))
-                    }
+            let accent = Store.shared.accent
+            TimelineView(.animation(paused: !on || !Player.shared.playing)) { _ in
+                let now = Player.shared.time * 1000 + Double(shift), past = now - Double(line.start)
+                Canvas { g, size in
+                    g.translateBy(x: 6, y: 6); g.scaleBy(x: (size.height - 12) / 24, y: (size.height - 12) / 24)
+                    g.fill(Note.shape, with: .color(.white.opacity(0.3)))
+                    guard on else { return }
+                    let part = min(1, max(0, past / Double(max(1, line.end - line.start))))
+                    let level = 23 - 22.6 * part, swell = 1.15 * (1 - part * part) * min(1, part * 14), phase = past / 430
+                    var water = Path()
+                    water.move(to: CGPoint(x: -2, y: 26))
+                    for x in stride(from: -2.0, through: 26, by: 0.8) { water.addLine(to: CGPoint(x: x, y: level + swell * (0.7 * sin(x * 0.42 + phase) + 0.4 * sin(x * 0.23 - phase * 0.7)))) }
+                    water.addLine(to: CGPoint(x: 26, y: 26)); water.closeSubpath()
+                    let glow = 0.1 + 0.5 * part, middle = CGPoint(x: 12, y: 14)
+                    g.fill(Path(ellipseIn: CGRect(x: -10, y: -8, width: 44, height: 44)), with: .radialGradient(Gradient(stops: [.init(color: accent.opacity(glow), location: 0), .init(color: accent.opacity(glow * 0.34), location: 0.45), .init(color: accent.opacity(0), location: 1)]), center: middle, startRadius: 0, endRadius: 22))
+                    g.clip(to: water)
+                    g.fill(Note.shape, with: .linearGradient(Gradient(colors: [accent.mix(with: .white, by: 0.35 + 0.65 * part), accent]), startPoint: CGPoint(x: 20, y: 0), endPoint: CGPoint(x: 4, y: 24 + 14 * (1 - part))))
                 }
-            }.frame(height: on ? 30 : 0).opacity(on ? 1 : 0)
+            }.frame(width: 56, height: 48).padding(.leading, -8).accessibilityLabel("Проигрыш")
         }
     }
 }

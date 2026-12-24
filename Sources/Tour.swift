@@ -43,7 +43,8 @@ import SwiftUI
             guard let o = try? await API.shared.get("lyrics", Store.lyricsQuery(t)), !o["words"].list.isEmpty else { continue }
             words.track = t
             player.seek(min(30, max(0, Double(Lyrics(o).lines[1].start) / 1000 - 1.5)))
-            await shot("18-words", 2); print("TOUR words of \(t.title) at \(player.time)")
+            await shot("18-words", 2)
+            player.seek(min(7, Double(Lyrics(o).lines[0].start) / 1600)); await shot("19-note", 0.6); print("TOUR words of \(t.title) at \(player.time)")
             words.track = nil
             break
         }

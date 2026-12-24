@@ -101,7 +101,24 @@ struct Person: Identifiable {
 }
 
 struct LyricWord: Hashable { var start: Int, end: Int, text: String }
-struct LyricLine: Identifiable, Hashable { var id: Int, start: Int, end: Int, text: String, words: [LyricWord] }
+struct LyricLine: Identifiable, Hashable {
+    var id: Int, start: Int, end: Int, text: String, words: [LyricWord]
+    /// a stretch without words, shown as a note that fills up
+    var note = false
+    /// The lines with a note wherever nobody sings: before the first words and in long breaks (the rules of Lyrics.kt on Windows).
+    static func staged(_ lines: [LyricLine]) -> [LyricLine] {
+        var out: [LyricLine] = [], sung = 0
+        for (i, l) in lines.enumerated() {
+            if l.start - sung >= (i == 0 ? 3000 : 9000) { out.append(LyricLine(id: out.count, start: i == 0 ? 0 : sung + 250, end: l.start, text: "", words: [], note: true)) }
+            // without word timings nobody knows the end of a line: nine seconds at most
+            sung = max(sung, l.words.isEmpty ? min(l.end, l.start + 9000) : max(l.end, l.words.last!.end))
+            var next = l
+            next.id = out.count
+            out.append(next)
+        }
+        return out
+    }
+}
 struct Lyrics {
     var lines: [LyricLine] = []
     var plain = ""

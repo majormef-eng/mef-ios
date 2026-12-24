@@ -294,7 +294,7 @@ import SwiftUI
         try? JSONEncoder().encode(locals).write(to: localIndex, options: .atomic)
         say(added == urls.count ? "Добавлено: \(plural(added, "файл", "файла", "файлов"))" : "Не получилось добавить \(urls.count - added) из \(urls.count)")
     }
-    static func size(_ folder: URL) -> Int {
+    nonisolated static func size(_ folder: URL) -> Int {
         ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []).reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
     }
     func clearCache() {
