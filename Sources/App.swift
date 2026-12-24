@@ -2,7 +2,7 @@ import SwiftUI
 
 enum Page: Hashable {
     case album(String, String), artist(String, String), playlist(String, String)
-    case likes, history, downloads, locals, settings, friends, profile(String), importing, looks, visual, sound, storage, owner
+    case likes, history, downloads, locals, settings, friends, profile(String), importing, looks, visual, sound, storage, owner, economy
 }
 
 @MainActor @Observable final class Router {
@@ -25,6 +25,7 @@ enum Page: Hashable {
 
 @main struct MEFApp: App {
     private let store = Store.shared
+    @State private var opened = false
     init() {
         Engine.shared.start()
         if let font = UIFont(name: "MefHero", size: 28) { UINavigationBar.appearance().largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: font)] }
@@ -36,12 +37,13 @@ enum Page: Hashable {
                 #if targetEnvironment(simulator)
                 if let t = Tour.words.track { LyricsView(track: t).background(Look.canvas) }
                 #endif
+                if !opened { Splash { opened = true }.zIndex(2) }
                 if !store.onboarded { Onboarding().transition(.opacity) }
             }
             .animation(.easeInOut(duration: 0.45), value: store.onboarded)
             .tint(store.accent)
             .preferredColorScheme(.dark)
-            .task { await store.start() }
+            .task { Images.shared.limit(store.cacheLimit); Player.shared.prepare(); await store.start() }
             #if targetEnvironment(simulator)
             .task { await Tour.run() }
             #endif
@@ -91,6 +93,7 @@ struct Stack<Content: View>: View {
                     case .sound: SoundView()
                     case .storage: StorageView()
                     case .owner: OwnerView()
+                    case .economy: EconomyView()
                     case .settings: SettingsView()
                     case .friends: FriendsView()
                     case .profile(let ref): ProfileView(ref: ref)

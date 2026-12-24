@@ -1,6 +1,5 @@
 import AVFoundation
 import AuthenticationServices
-import Network
 import SwiftUI
 
 /// Everything the screens share: the account, the likes, the downloads, the settings.
@@ -27,11 +26,15 @@ import SwiftUI
     var discovery = UserDefaults.standard.string(forKey: "discovery") ?? "balanced" { didSet { defaults.set(discovery, forKey: "discovery") } }
     var style = UserDefaults.standard.string(forKey: "style") ?? "" { didSet { defaults.set(style, forKey: "style") } }
     /// snow and the holiday look: on in December and January until you decide
-    var winter = UserDefaults.standard.object(forKey: "winter") as? Bool ?? [12, 1].contains(Calendar.current.component(.month, from: .now)) { didSet { defaults.set(winter, forKey: "winter") } }
+    var winterOn = UserDefaults.standard.object(forKey: "winter") as? Bool ?? [12, 1].contains(Calendar.current.component(.month, from: .now)) { didSet { defaults.set(winterOn, forKey: "winter") } }
+    var winter: Bool { winterOn }
     /// 0 no glass, 1 on the buttons, 2 everywhere (Glass.swift)
-    var glass = UserDefaults.standard.object(forKey: "glass") as? Int ?? 2 { didSet { defaults.set(glass, forKey: "glass") } }
+    var glassSet = UserDefaults.standard.object(forKey: "glass") as? Int ?? 2 { didSet { defaults.set(glassSet, forKey: "glass") } }
+    /// the same after the saving mode
+    var glass: Int { Economy.shared.lessGlass ? min(1, glassSet) : glassSet }
     /// 3D to the music
-    var scene = UserDefaults.standard.bool(forKey: "scene") { didSet { defaults.set(scene, forKey: "scene") } }
+    var sceneOn = UserDefaults.standard.bool(forKey: "scene") { didSet { defaults.set(sceneOn, forKey: "scene") } }
+    var scene: Bool { sceneOn && !Economy.shared.noScene }
     var cacheLimit = UserDefaults.standard.object(forKey: "cacheLimit") as? Int ?? 1000 { didSet { defaults.set(cacheLimit, forKey: "cacheLimit") } }
     var autoLiked = UserDefaults.standard.bool(forKey: "autoLiked") { didSet { defaults.set(autoLiked, forKey: "autoLiked"); syncLiked() } }
     var wifiOnly = UserDefaults.standard.object(forKey: "wifiOnly") as? Bool ?? true { didSet { defaults.set(wifiOnly, forKey: "wifiOnly"); syncLiked() } }
@@ -240,6 +243,7 @@ import SwiftUI
         let free = (try? Store.music.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? .max
         guard free > 300 << 20 else { throw APIError(message: "Память телефона почти заполнена") }
         if let ready = Store.file(t.id, in: Player.cache) { try FileManager.default.copyItem(at: ready, to: Store.music.appending(path: ready.lastPathComponent)) }
+        else if let s = Player.shared.arriving(t) { let f = try await s.file(); try FileManager.default.copyItem(at: f, to: Store.music.appending(path: f.lastPathComponent)) }
         else { _ = try await Engine.shared.download(t, to: Store.music, name: Store.fileName(t.id)) { [weak self] p in self?.loading[t.id] = p } }
         // the cover and the words come along, for the time without internet
         if !t.cover.isEmpty, let image = await Images.shared.load(t.cover, 900) { try? image.jpegData(compressionQuality: 0.85)?.write(to: Covers.saved(t.cover)) }
@@ -256,15 +260,11 @@ import SwiftUI
     }
 
     /// liked tracks download themselves while the app is open or plays
-    @ObservationIgnored private let network = NWPathMonitor()
-    @ObservationIgnored private var watching = false
     private func syncLiked() {
         guard autoLiked, user != nil else { return }
-        if !watching { watching = true; network.start(queue: .main) }
         Task {
             try? await Task.sleep(for: .seconds(2))
-            let path = network.currentPath
-            guard autoLiked, !working, path.status == .satisfied, !wifiOnly || !path.isExpensive else { return }
+            guard autoLiked, !working, !wifiOnly || !Economy.shared.mobile else { return }
             for t in likes.filter({ !isSaved($0) }).prefix(40) { download(t) }
         }
     }
@@ -300,6 +300,8 @@ import SwiftUI
     func clearCache() {
         let playing = Player.shared.track.map { Store.fileName($0.id) }
         for f in (try? FileManager.default.contentsOfDirectory(at: Player.cache, includingPropertiesForKeys: nil)) ?? [] where f.deletingPathExtension().lastPathComponent != playing { try? FileManager.default.removeItem(at: f) }
+        Images.shared.clear()
+        Recall.clear()
         say("Кэш очищен")
     }
     func removeDownload(_ t: Track) {

@@ -16,6 +16,10 @@ final class Stream: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable
     private var requests: [AVAssetResourceLoadingRequest] = []
     private var goal = Goal.start
     private var loop: Task<Void, Never>?
+    private var fetching = 0..<0
+    private var round = 0
+    /// where the listener is: the rest arrives from there on
+    private var cursor = 0
     private var closed = false
     private var waiters: [CheckedContinuation<URL, Error>] = []
     private var wants: [(range: Range<Int>, give: CheckedContinuation<Data, Error>)] = []
@@ -61,7 +65,9 @@ final class Stream: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable
             work.async { [self] in
                 if closed { return c.resume(throwing: CancellationError()) }
                 wants.append((range, c))
+                cursor = range.lowerBound
                 answer()
+                if !wants.isEmpty, loop != nil, !(fetching.lowerBound..<fetching.upperBound + (256 << 10)).contains(range.lowerBound) { loop?.cancel(); loop = nil; round += 1 }
                 run()
             }
         }
@@ -131,9 +137,12 @@ final class Stream: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable
         }
         if goal == .start { return have.contains(integersIn: 0..<min(total, Stream.first)) ? nil : gap(from: 0, size: Stream.first) }
         // a slow network still gets its pieces often, a fast one does not waste time on many small requests
-        return whole ? nil : gap(from: 0, size: min(1 << 20, max(256 << 10, have.count)))
+        if whole { return nil }
+        let size = min(1 << 20, max(256 << 10, have.count))
+        return gap(from: cursor, size: size) ?? gap(from: 0, size: size)
     }
     private func gap(from: Int, size: Int) -> Range<Int>? {
+        guard from < total else { return nil }
         var missing = IndexSet(integersIn: from..<total)
         missing.subtract(have)
         guard let range = missing.rangeView.first else { return nil }
@@ -141,6 +150,8 @@ final class Stream: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable
     }
     private func run() {
         guard loop == nil, !closed, let range = next() else { return }
+        fetching = range
+        let round = round
         loop = Task { [weak self, read] in
             var data: Data?, failure: Error?
             // a tunnel or a lift: about half a minute of patience
@@ -151,7 +162,7 @@ final class Stream: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable
             }
             guard let self else { return }
             let got = data, error = failure
-            self.work.async { self.landed(range, got, error) }
+            self.work.async { if self.round == round { self.landed(range, got, error) } }
         }
     }
     private func landed(_ range: Range<Int>, _ data: Data?, _ failure: Error?) {

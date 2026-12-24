@@ -130,6 +130,13 @@ struct SearchView: View {
     @State private var run = 0
     @AppStorage("searches") private var saved = ""
     private var recent: [String] { saved.split(separator: "\n").map(String.init) }
+    @State private var shown = ""
+    private func show(_ o: JSON) {
+        withAnimation(.smooth(duration: 0.25)) {
+            tracks = Track.list(o["tracks"]); albums = o["albums"].list.compactMap { Album($0) }; artists = o["artists"].list.compactMap { Album($0) }
+        }
+        shown = query.trimmingCharacters(in: .whitespaces)
+    }
     var body: some View {
         ScrollView {
             if query.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -156,16 +163,21 @@ struct SearchView: View {
             let q = query.trimmingCharacters(in: .whitespaces)
             error = nil
             guard !q.isEmpty else { tracks = []; albums = []; artists = []; return }
+            if q != shown { shown = "" }
             do {
-                try await Task.sleep(for: .milliseconds(450))
+                // the same words as before: the old answer at once, the new one after it
+                let key = "search " + q.lowercased()
+                if let old = await Recall.read(key) { show(old) }
+                try await Task.sleep(for: .milliseconds(350))
                 busy = true
                 let o = try await Engine.shared.call("search", [q, true])
                 try Task.checkCancellation()
-                tracks = Track.list(o["tracks"]); albums = o["albums"].list.compactMap { Album($0) }; artists = o["artists"].list.compactMap { Album($0) }
+                show(o)
+                Recall.keep(key, o)
                 busy = false
                 saved = ([q] + recent.filter { $0.lowercased() != q.lowercased() }).prefix(12).joined(separator: "\n")
                 _ = try? await API.shared.post("events/search", ["query": q])
-            } catch is CancellationError {} catch { busy = false; tracks = []; albums = []; self.error = error.localizedDescription }
+            } catch is CancellationError {} catch { busy = false; if tracks.isEmpty && albums.isEmpty { self.error = error.localizedDescription } }
         }
     }
 }
@@ -293,8 +305,8 @@ struct TrackPage: View {
 struct AlbumView: View {
     let id: String, title: String
     var body: some View {
-        Loader(load: { () async throws -> Album in
-            guard let a = Album(try await Engine.shared.call("album", [id])) else { throw APIError(message: "Альбом не найден") }
+        Loader(key: "album " + id, load: { try await Engine.shared.call("album", [id]) }, make: {
+            guard let a = Album($0) else { throw APIError(message: "Альбом не найден") }
             return a
         }) { a in TrackPage(title: a.title, cover: a.cover, note: a.year > 0 ? "\(a.artist), \(a.year)" : a.artist, tracks: a.tracks) }
     }
@@ -306,8 +318,8 @@ struct PlaylistView: View {
     let id: String, title: String
     @State private var gone: Set<String> = []
     var body: some View {
-        Loader(load: { () async throws -> Playlist in
-            guard let p = Playlist(try await API.shared.get("playlists/\(id)")) else { throw APIError(message: "Плейлист не найден") }
+        Loader(key: "playlist " + id, load: { try await API.shared.get("playlists/\(id)") }, make: {
+            guard let p = Playlist($0) else { throw APIError(message: "Плейлист не найден") }
             return p
         }) { p in
             TrackPage(title: p.title, icon: "music.note.list", cover: p.cover, tracks: p.tracks.filter { !gone.contains($0.id) }, remove: p.mine ? { t in
@@ -321,13 +333,13 @@ struct ArtistView: View {
     let id: String, name: String
     @State private var full = false
     var body: some View {
-        Loader(load: { () async throws -> Artist in
+        Loader(key: "artist " + (id.isEmpty ? name : id), load: { () async throws -> JSON in
             var id = id
             // the profile's favourites come with a name only
             if id.isEmpty { id = try await Engine.shared.call("search", [name, true])["artists"].list.first?["id"].str ?? "" }
             if id.isEmpty { throw APIError(message: "Исполнитель не нашёлся") }
-            return Artist(try await Engine.shared.call("artist", [id]))
-        }) { a in
+            return try await Engine.shared.call("artist", [id])
+        }, make: { Artist($0) }) { a in
             ScrollView {
                 VStack(spacing: 12) {
                     Cover(url: a.cover, size: 544, corner: 100).frame(width: 200)

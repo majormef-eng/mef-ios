@@ -83,6 +83,14 @@ final class Script: NSObject, @unchecked Sendable {
         }
         let encode: @convention(block) (String) -> JSValue = { [unowned self] in array(Data($0.utf8)) }
         let decode: @convention(block) (JSValue) -> String = { [unowned self] in String(decoding: bytes($0), as: UTF8.self) }
+        // what the engine wants to find again on the next start
+        let shelf = URL.cachesDirectory.appending(path: "engine")
+        try? FileManager.default.createDirectory(at: shelf, withIntermediateDirectories: true)
+        func place(_ key: String) -> URL { shelf.appending(path: key.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") ? $0 : "_" }.map(String.init).joined()) }
+        let load: @convention(block) (String) -> JSValue = { [unowned self] key in (try? Data(contentsOf: place(key))).map(array) ?? JSValue(nullIn: context) }
+        let save: @convention(block) (String, JSValue) -> Void = { [unowned self] key, v in try? bytes(v).write(to: place(key), options: .atomic) }
+        host.setObject(load, forKeyedSubscript: "load" as NSString)
+        host.setObject(save, forKeyedSubscript: "save" as NSString)
         host.setObject(log, forKeyedSubscript: "log" as NSString)
         host.setObject(timer, forKeyedSubscript: "timer" as NSString)
         host.setObject(random, forKeyedSubscript: "random" as NSString)

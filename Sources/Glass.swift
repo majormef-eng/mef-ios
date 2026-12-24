@@ -93,7 +93,7 @@ private struct Cascade: ViewModifier {
         content.opacity(shown ? 1 : 0).offset(y: shown ? 0 : 22).scaleEffect(shown ? 1 : 0.97)
             .onAppear {
                 guard !shown else { return }
-                if still || Date.now.timeIntervalSince(born) > 0.7 { shown = true }
+                if still || Economy.shared.calm || Date.now.timeIntervalSince(born) > 0.7 { shown = true }
                 else { withAnimation(.spring(duration: 0.5, bounce: 0.18).delay(Double(min(index, 12)) * 0.035)) { shown = true } }
             }
     }

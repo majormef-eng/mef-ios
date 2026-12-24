@@ -167,7 +167,7 @@ private final class Decoder {
 
     init(_ stream: Stream) async throws {
         self.stream = stream
-        let head = try await stream.bytes(0..<8192)
+        let head = try await stream.bytes(0..<min(stream.total, 65536))
         guard let parts = Parts(head: head) else { throw APIError(message: "Другой формат") }
         self.parts = parts
         clock.delaysRateChangeUntilHasSufficientMediaData = false
@@ -204,6 +204,17 @@ private final class Decoder {
         done = false; over = false; ready = to
         hold(true)
         run(from: to)
+    }
+    /// joins the common clock of a room without a break: a little ahead or behind is mended in place
+    func join(_ at: Double) {
+        let ahead = at - time
+        if waiting { return }
+        if ahead > 0, ahead < ready - time - 0.3 { clock.setRate(wanted ? 1 : 0, time: CMTime(seconds: at, preferredTimescale: 44100)) }
+        else if ahead < 0, ahead > -4 {
+            clock.rate = 0
+            again?.cancel()
+            again = Task { try? await Task.sleep(for: .seconds(-ahead)); if !Task.isCancelled, wanted, !waiting { clock.rate = 1 } }
+        } else { seek(ahead > 0 ? at + 0.7 : at) }
     }
     /// the equalizer moved: what is prepared is made again
     func remake() {

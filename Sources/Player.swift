@@ -2,8 +2,8 @@ import AVFoundation
 import MediaPlayer
 import SwiftUI
 
-/// Plays files saved on the phone. The next tracks are fetched ahead, so music goes on with the
-/// screen locked. What plays is told to iOS, which shows it on the lock screen and in the Dynamic Island.
+/// Plays tracks while they download (Flow.swift) and files saved on the phone. The start of the next track
+/// is fetched ahead, so music goes on without a gap, also with the screen locked. What plays is told to iOS, which shows it on the lock screen and in the Dynamic Island.
 @MainActor @Observable final class Player {
     static let shared = Player()
     enum Repeat { case off, all, one }
@@ -19,7 +19,7 @@ import SwiftUI
     var repeating = Repeat.off
     private(set) var sleepAt: Date?
     var track: Track? { queue.indices.contains(index) ? queue[index] : nil }
-    var time: Double { let s = av.currentTime().seconds; return s.isFinite ? s : 0 }
+    var time: Double { if let flow { return flow.time }; let s = av.currentTime().seconds; return s.isFinite ? s : 0 }
 
     static let cache: URL = {
         let u = URL.cachesDirectory.appending(path: "audio")
@@ -28,9 +28,13 @@ import SwiftUI
     }()
 
     @ObservationIgnored private let av = AVPlayer()
+    /// plays the current track while it arrives; nil when a file plays
+    @ObservationIgnored private var flow: Flow?
+    @ObservationIgnored private var streams: [String: Stream] = [:]
+    @ObservationIgnored private var opens: [String: Task<Engine.Sound, Error>] = [:]
+    @ObservationIgnored private var beat = 0
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var aheadTask: Task<Void, Never>?
-    @ObservationIgnored private var fetches: [String: Task<URL, Error>] = [:]
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
     @ObservationIgnored private var failures = 0
     @ObservationIgnored private var listened = 0.0
@@ -40,15 +44,20 @@ import SwiftUI
     @ObservationIgnored private var pass = Pass()
     @ObservationIgnored private var rooms: Rooms { .shared }
     /// the audio of the current track is here and can start at once
-    var ready: Bool { av.currentItem != nil && !buffering }
-    @ObservationIgnored var volume: Float = 1 { didSet { av.volume = volume } }
+    var ready: Bool { loaded && !buffering }
+    private var loaded: Bool { flow != nil || av.currentItem != nil }
+    private var sounding: Bool { flow?.sounding ?? (av.rate > 0) }
+    @ObservationIgnored var volume: Float = 1 { didSet { level(volume) } }
+    private func level(_ v: Float) { av.volume = v; flow?.volume = v }
+    private func start() { if let flow { flow.play() } else { av.play() } }
+    private func halt() { av.pause(); flow?.pause() }
 
     private init() {
         av.automaticallyWaitsToMinimizeStalling = false
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         av.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.av.rate > 0, !self.buffering else { return }
+                guard let self, self.flow == nil, self.av.rate > 0, !self.buffering else { return }
                 self.position = self.time
                 self.listened += 0.25
             }
@@ -57,6 +66,10 @@ import SwiftUI
         center.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] n in
             let item = n.object as? AVPlayerItem
             MainActor.assumeIsolated { if let self, item === self.av.currentItem { self.ended() } }
+        }
+        center.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] n in
+            let item = n.object as? AVPlayerItem, error = n.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+            MainActor.assumeIsolated { if let self, item === self.av.currentItem { self.recover(error ?? APIError(message: "Звук остановился")) } }
         }
         center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
             let began = (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue
@@ -75,6 +88,7 @@ import SwiftUI
         }
         commands()
         restore()
+        Sound.shared.onChange = { [weak self] in self?.flow?.remake() }
         trimCache()
     }
 
@@ -110,13 +124,13 @@ import SwiftUI
     func remove(_ i: Int) { guard i != index, queue.indices.contains(i) else { return }; queue.remove(at: i); if i < index { index -= 1 }; save() }
     func jump(_ i: Int) { guard !rooms.guest, queue.indices.contains(i) else { return }; report(completed: false); index = i; load() }
     func toggle() { rooms.room != nil ? rooms.toggle() : playing ? pause() : resume() }
-    func pause() { playing = false; av.pause(); info(); save() }
+    func pause() { playing = false; halt(); info(); save() }
     func resume() {
         guard track != nil else { playWave(); return }
-        if av.currentItem == nil { load(); return }
+        if !loaded { load(); return }
         try? AVAudioSession.sharedInstance().setActive(true)
         playing = true
-        if !buffering { av.play() }
+        if !buffering { start() }
         info()
     }
     func next() { if rooms.guest { return Store.shared.say("Музыкой управляет ведущий комнаты") }; report(completed: false); step(1) }
@@ -131,6 +145,7 @@ import SwiftUI
         move(s)
     }
     private func move(_ s: Double) {
+        if let flow { flow.seek(s); info(); return }
         av.seek(to: CMTime(seconds: s, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
             Task { @MainActor in self?.info() }
         }
@@ -138,14 +153,14 @@ import SwiftUI
 
     // ---------- a room moves everyone together: its commands skip the buttons above
 
-    func roomPause() { playing = false; av.pause(); info() }
+    func roomPause() { playing = false; halt(); info() }
     /// stands still; `play` says whether the music is about to start
-    func roomHold(_ play: Bool) { playing = play; av.pause(); info() }
-    func roomSeek(_ s: Double) { position = s; move(s) }
+    func roomHold(_ play: Bool) { playing = play; halt(); info() }
+    func roomSeek(_ s: Double) { position = s; if let flow, playing { flow.join(s); info() } else { move(s) } }
     func roomStart() {
         guard ready else { return }
         playing = true
-        if av.rate == 0 { try? AVAudioSession.sharedInstance().setActive(true); av.play(); info() }
+        if !sounding { try? AVAudioSession.sharedInstance().setActive(true); start(); info() }
     }
     func roomLoad(_ t: Track, at: Double, play: Bool) {
         report(completed: false)
@@ -165,9 +180,9 @@ import SwiftUI
         sleepTask = Task {
             try? await Task.sleep(for: .seconds(minutes * 60 - 8))
             // the music fades out over the last seconds
-            for i in 1...16 { if Task.isCancelled { break }; av.volume = volume * (1 - Float(i) / 16); try? await Task.sleep(for: .milliseconds(500)) }
+            for i in 1...16 { if Task.isCancelled { break }; level(volume * (1 - Float(i) / 16)); try? await Task.sleep(for: .milliseconds(500)) }
             if !Task.isCancelled { if rooms.room != nil { rooms.leave() }; pause(); sleepAt = nil }
-            av.volume = volume
+            level(volume)
         }
     }
 
@@ -180,89 +195,178 @@ import SwiftUI
     }
     private func ended() {
         report(completed: true)
-        if rooms.guest { av.pause(); return }
-        if repeating == .one { move(0); position = 0; if rooms.room != nil { rooms.publish(true, at: 0) } else { av.play() } } else { step(1) }
+        if rooms.guest { halt(); return }
+        if repeating == .one { move(0); position = 0; if rooms.room != nil { rooms.publish(true, at: 0) } else { start() } } else { step(1) }
     }
 
-    private func load(at start: Double = 0, play: Bool = true) {
+    /// `whole`: the piece by piece way let us down, the track is taken as one file
+    private func load(at from: Double = 0, play: Bool = true, whole: Bool = false) {
         guard let t = track else { return }
         loadTask?.cancel()
-        av.pause()
+        halt()
+        flow?.close()
+        flow = nil
         av.replaceCurrentItem(with: nil)
         playing = play
         buffering = true
-        position = start
+        position = from
         duration = Double(t.durationMs) / 1000
-        listened = 0
+        if from == 0 { listened = 0 }
         info()
         save()
         // the room hears about the new track at once and waits until everyone has it
-        if rooms.room?.host == true { rooms.publish(true) }
+        if rooms.room?.host == true, from == 0 { rooms.publish(true) }
         // a little time from iOS to find the track when the screen is locked
         pass.renew()
+        let born = Date.now
         loadTask = Task {
             defer { if !Task.isCancelled { pass.end() } }
             do {
-                let file = try await self.file(t)
+                switch whole ? .file(try await file(t)) : try await open(t) {
+                case .file(let f): try await begin(AVURLAsset(url: f), at: from)
+                case .stream(let s) where s.target.pathExtension == "m4a":
+                    do { try await begin(s, at: from) }
+                    catch let e where !(e is CancellationError) && !Task.isCancelled {
+                        Log.add("not in pieces: \(e.localizedDescription)")
+                        flow?.close(); flow = nil
+                        try await begin(AVURLAsset(url: try await s.file()), at: from)
+                    }
+                case .stream(let s):
+                    s.want(.whole)
+                    try await begin(s.item(), at: from, known: true)
+                }
                 if Task.isCancelled { return }
-                let item = AVPlayerItem(url: file)
-                let real = (try? await item.asset.load(.duration))?.seconds ?? 0
-                if Task.isCancelled { return }
-                // some files report twice their length: the catalog knows the right one
-                if duration > 0, real > duration * 1.5 { item.forwardPlaybackEndTime = CMTime(seconds: duration, preferredTimescale: 600) }
-                else if real.isFinite, real > 0 { duration = real }
-                if let sound = try? await item.asset.loadTracks(withMediaType: .audio).first { item.audioMix = Processor.mix(for: sound) }
-                if Task.isCancelled { return }
-                if playing { try AVAudioSession.sharedInstance().setActive(true) }
-                av.replaceCurrentItem(with: item)
-                if start > 0 { move(start) }
+                Log.add("sounds \(t.id) after \(Int(Date.now.timeIntervalSince(born) * 1000)) ms")
                 buffering = false
                 failures = 0
+                if playing { try? AVAudioSession.sharedInstance().setActive(true) }
                 // in a room the common clock starts the music
-                if rooms.room != nil { rooms.align() } else if playing { av.play() }
+                if rooms.room != nil { rooms.align() } else if playing { start() }
                 info()
                 ahead()
                 share(t)
             } catch is CancellationError {
             } catch {
                 if Task.isCancelled { return }
+                Log.add("play \(t.id): \(error.localizedDescription)")
+                if !whole, !t.isLocal, streams[t.id] != nil { streams.removeValue(forKey: t.id)?.close(); return load(at: from, play: playing, whole: true) }
                 buffering = false
                 failures += 1
-                Log.add("play \(t.id): \(error.localizedDescription)")
                 Store.shared.say("Не удалось включить «\(t.title)». \(error.localizedDescription)")
                 // skip a broken track, but do not run through the whole queue
                 if failures < 3, index + 1 < queue.count { step(1) } else { failures = 0; if rooms.room?.host == true { rooms.publish(false) } else { pause() } }
             }
         }
     }
-
-    private func file(_ t: Track) async throws -> URL {
-        if let f = Store.file(t.id, in: Store.music) { return f }
-        if let f = Store.file(t.id, in: Player.cache) {
-            // played now: the cache drops what was not played for long
-            try? FileManager.default.setAttributes([.modificationDate: Date.now], ofItemAtPath: f.path(percentEncoded: false))
-            return f
+    /// iOS's own player: files, and SoundCloud's mp3 while it arrives
+    private func begin(_ asset: AVURLAsset, at from: Double, known: Bool = false) async throws {
+        let item = AVPlayerItem(asset: asset)
+        if let sound = try await asset.loadTracks(withMediaType: .audio).first { item.audioMix = Processor.mix(for: sound) }
+        if !known || duration <= 0 {
+            let real = (try? await asset.load(.duration))?.seconds ?? 0
+            // some files report twice their length: the catalog knows the right one
+            if duration > 0, real > duration * 1.5 { item.forwardPlaybackEndTime = CMTime(seconds: duration, preferredTimescale: 600) }
+            else if real.isFinite, real > 0 { duration = real }
         }
-        if t.isLocal { throw APIError(message: "Файла больше нет на телефоне") }
-        if let running = fetches[t.id] { return try await running.value }
-        let task = Task { try await Engine.shared.download(t, to: Player.cache, name: Store.fileName(t.id)) { _ in } }
-        fetches[t.id] = task
-        defer { fetches[t.id] = nil }
-        return try await task.value
+        try Task.checkCancellation()
+        av.replaceCurrentItem(with: item)
+        if from > 0 { move(from) }
+        for _ in 0..<800 where item.status == .unknown { try await Task.sleep(for: .milliseconds(25)) }
+        if item.status == .failed { throw item.error ?? APIError(message: "Файл не читается") }
+    }
+    /// our own player: sound that is still arriving
+    private func begin(_ s: Stream, at from: Double) async throws {
+        let f = try await Flow(s)
+        try Task.checkCancellation()
+        var failure: Error?
+        f.volume = volume
+        f.onFail = { failure = $0 }
+        flow = f
+        duration = f.parts.seconds
+        f.seek(from)
+        s.want(.whole)
+        for _ in 0..<1600 where f.waiting && failure == nil { try await Task.sleep(for: .milliseconds(25)) }
+        if let failure { throw failure }
+        if f.waiting { throw APIError(message: "Сеть слишком медленная") }
+        f.onFail = { [weak self] e in self?.recover(e) }
+        f.onEnd = { [weak self] in self?.ended() }
+        f.onWait = { [weak self] on in
+            guard let self else { return }
+            buffering = on
+            if !on, rooms.room != nil { rooms.align() }
+            info()
+        }
+        f.onTick = { [weak self] in
+            guard let self, flow === f, f.sounding else { return }
+            listened += 0.1
+            beat += 1
+            if beat % 3 == 0 { position = f.time }
+        }
+    }
+    /// the sound broke off in the middle: the same place again, out of a whole file
+    private func recover(_ error: Error) {
+        guard let t = track else { return }
+        Log.add("recover \(t.id) at \(Int(time)): \(error.localizedDescription)")
+        failures += 1
+        if failures > 2 { failures = 0; pause(); Store.shared.say("Музыка остановилась. \(error.localizedDescription)"); return }
+        let at = time
+        streams.removeValue(forKey: t.id)?.close()
+        load(at: at, play: playing, whole: true)
     }
 
-    /// the next three tracks are saved in advance; a wave gets its next part
+    private static func saved(_ t: Track) -> URL? {
+        if let f = Store.file(t.id, in: Store.music) { return f }
+        guard let f = Store.file(t.id, in: Player.cache) else { return nil }
+        // played now: the cache drops what was not played for long
+        try? FileManager.default.setAttributes([.modificationDate: Date.now], ofItemAtPath: f.path(percentEncoded: false))
+        return f
+    }
+    private func open(_ t: Track) async throws -> Engine.Sound {
+        if let f = Player.saved(t) { return .file(f) }
+        if t.isLocal { throw APIError(message: "Файла больше нет на телефоне") }
+        if let s = streams[t.id] { return .stream(s) }
+        if let running = opens[t.id] { return try await running.value }
+        let task = Task { try await Engine.shared.open(t, to: Player.cache, name: Store.fileName(t.id)) }
+        opens[t.id] = task
+        defer { opens[t.id] = nil }
+        let sound = try await task.value
+        if case .stream(let s) = sound { streams[t.id] = s }
+        return sound
+    }
+    /// the whole track on the phone, whatever way it comes
+    func file(_ t: Track) async throws -> URL {
+        switch try await open(t) {
+        case .file(let f): return f
+        case .stream(let s): return try await s.file()
+        }
+    }
+    #if targetEnvironment(simulator)
+    func inject(_ t: Track, _ s: Stream) { streams[t.id] = s }
+    #endif
+    /// a track that is playing in pieces right now
+    func arriving(_ t: Track) -> Stream? { streams[t.id] }
+    /// everything for the first touch of "play" while the app opens
+    func prepare() {
+        guard !playing, let t = track, !loaded else { return }
+        Task { if case .stream(let s)? = try? await open(t) { s.want(.start) } }
+    }
+
+    /// first the rest of the current track, then the start of the next one; a wave gets its next part
     private func ahead() {
         aheadTask?.cancel()
+        let near = Set(queue.dropFirst(index).prefix(4).map(\.id))
+        for (id, s) in streams where !near.contains(id) { s.close(); streams[id] = nil }
         aheadTask = Task {
             if isWave, !extending, queue.count - index <= 5 {
                 extending = true
                 if let more = try? await Store.shared.wave(excluding: queue.map(\.id)), isWave { queue += more }
                 extending = false
             }
-            for t in queue.dropFirst(index + 1).prefix(3) {
-                if Task.isCancelled { return }
-                _ = try? await file(t)
+            if let t = track { _ = try? await file(t) }
+            let plan = Economy.shared.preload
+            for (i, t) in queue.dropFirst(index + 1).prefix(plan == .three ? 3 : 1).enumerated() {
+                if Task.isCancelled || plan == .nothing { return }
+                if plan == .start, i == 0 { if case .stream(let s)? = try? await open(t) { s.want(.start) } } else { _ = try? await file(t) }
             }
             trimCache()
         }
@@ -276,6 +380,9 @@ import SwiftUI
                 let v = try? url.resourceValues(forKeys: keys)
                 return (url: url, size: v?.fileSize ?? 0, date: v?.contentModificationDate ?? .distantPast)
             }
+            // pieces left by an app that was closed in the middle of a track
+            for f in files where f.url.pathExtension == "part" && f.date < .now - 86400 { try? FileManager.default.removeItem(at: f.url) }
+            files.removeAll { $0.url.pathExtension == "part" }
             files.sort { $0.date > $1.date }
             var sum = 0
             for f in files {
@@ -321,7 +428,7 @@ import SwiftUI
         var i: [String: Any] = [
             MPMediaItemPropertyTitle: t.title, MPMediaItemPropertyArtist: t.artist, MPMediaItemPropertyAlbumTitle: t.albumTitle,
             MPMediaItemPropertyPlaybackDuration: duration, MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
-            MPNowPlayingInfoPropertyPlaybackRate: av.rate > 0 ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: sounding ? 1.0 : 0.0,
         ]
         if let a = artwork, a.0 == t.id { i[MPMediaItemPropertyArtwork] = a.1 }
         else {

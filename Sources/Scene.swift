@@ -26,6 +26,7 @@ struct SceneView: UIViewRepresentable {
         return v
     }
     func updateUIView(_ v: MTKView, context: Context) {
+        v.preferredFramesPerSecond = Economy.shared.frames ? 30 : 60
         context.coordinator?.tint = v.rgb(tint)
         context.coordinator?.brand = v.rgb(brand)
     }
@@ -175,8 +176,8 @@ struct Thump: ViewModifier {
     var strength: CGFloat
     @Environment(\.accessibilityReduceMotion) private var still
     func body(content: Content) -> some View {
-        TimelineView(.animation(minimumInterval: 1 / 60, paused: !Store.shared.scene || !Player.shared.playing || still)) { _ in
-            let l = Store.shared.scene && Player.shared.playing && !still ? Pulse.now : Pulse.Level()
+        TimelineView(.animation(minimumInterval: 1 / 60, paused: !Store.shared.scene || !Player.shared.playing || still || Economy.shared.calm)) { _ in
+            let l = Store.shared.scene && Player.shared.playing && !still && !Economy.shared.calm ? Pulse.now : Pulse.Level()
             content.scaleEffect(1 + strength * CGFloat(l.kick * 0.028 + l.bass * 0.018))
         }
     }
@@ -204,7 +205,7 @@ struct PageBack: View {
                 // the words and the lists above stay readable
                 LinearGradient(colors: [Look.canvas.opacity(0.15), Look.canvas.opacity(0.88)], startPoint: .init(x: 0.5, y: 0.3), endPoint: .init(x: 0.5, y: 0.66))
             }
-            if store.winter { Snow() }
+            if store.winter, !Economy.shared.noSnow { Snow() }
         }
         .ignoresSafeArea()
         .task(id: Player.shared.track?.cover) { if let c = Player.shared.track?.cover { tint = await Images.shared.tint(c) } }

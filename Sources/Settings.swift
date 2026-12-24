@@ -13,8 +13,8 @@ struct SettingsView: View {
                 Pane("Внешний вид") {
                     link(.looks, "Оформление", "paintpalette.fill", "Цвет, стекло, иконка")
                     link(.visual, "Вид «Моей волны»", "eye.fill", Look.visuals[store.shownVisual])
-                    Toggle(isOn: $store.scene.animation(.smooth)) { row("3D под музыку", "cube.fill") }
-                    Toggle(isOn: $store.winter.animation(.smooth)) { row("Зимний режим", "snowflake") }
+                    Toggle(isOn: $store.sceneOn.animation(.smooth)) { row("3D под музыку", "cube.fill") }
+                    Toggle(isOn: $store.winterOn.animation(.smooth)) { row("Зимний режим", "snowflake") }
                 }.cascade(0)
                 Pane("Музыка") {
                     link(.sound, "Звук и наушники", "headphones", sound.now.enabled ? Sound.presets.first { $0.id == sound.now.preset }?.name ?? "Свой" : "Обычный")
@@ -23,6 +23,7 @@ struct SettingsView: View {
                         ForEach([5, 15, 30, 45, 60, 90], id: \.self) { m in Button("\(m) минут") { player.sleep(minutes: m) } }
                         if player.sleepAt != nil { Button("Выключить", role: .destructive) { player.sleep(minutes: 0) } }
                     } label: { row("Таймер сна", "moon.zzz.fill", player.sleepAt.map { $0.formatted(date: .omitted, time: .shortened) } ?? "Выключен") }
+                    link(.economy, "Экономия", "leaf.fill", Economy.shared.active ? "Работает" : ["off": "Выключена", "auto": "Авто", "always": "Всегда"][Economy.shared.set.mode.rawValue]!)
                     link(.importing, "Перенести музыку", "arrow.left.arrow.right")
                 }.cascade(1)
                 if store.user != nil, let privacy {
@@ -105,12 +106,12 @@ struct LooksView: View {
                 Text("Стекло").font(.hero(20))
                 HStack(spacing: 10) {
                     ForEach(Array(["Без стекла", "Среднее", "Максимум"].enumerated()), id: \.offset) { i, name in
-                        Button { withAnimation(.smooth(duration: 0.4)) { store.glass = i } } label: {
-                            VStack(spacing: 10) { sample(i); Text(name).font(.semi(13)).foregroundStyle(store.glass == i ? store.accent : Look.text) }
-                        }.buttonStyle(Press()).accessibilityAddTraits(store.glass == i ? .isSelected : [])
+                        Button { withAnimation(.smooth(duration: 0.4)) { store.glassSet = i } } label: {
+                            VStack(spacing: 10) { sample(i); Text(name).font(.semi(13)).foregroundStyle(store.glassSet == i ? store.accent : Look.text) }
+                        }.buttonStyle(Press()).accessibilityAddTraits(store.glassSet == i ? .isSelected : [])
                     }
-                }.cascade(0).sensoryFeedback(.selection, trigger: store.glass)
-                Text(["Плотные панели без прозрачности.", "Стеклянные только кнопки.", "Стеклянные панели, списки, окна и кнопки, а за ними свет от обложки."][store.glass]).font(.body(14)).foregroundStyle(Look.dim).contentTransition(.opacity)
+                }.cascade(0).sensoryFeedback(.selection, trigger: store.glassSet)
+                Text(["Плотные панели без прозрачности.", "Стеклянные только кнопки.", "Стеклянные панели, списки, окна и кнопки, а за ними свет от обложки."][store.glassSet]).font(.body(14)).foregroundStyle(Look.dim).contentTransition(.opacity)
                 Text("Цвет").font(.hero(20)).padding(.top, 8)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 16) {
                     ForEach(Look.accents, id: \.1) { name, hex in
@@ -141,7 +142,7 @@ struct LooksView: View {
                 RoundedRectangle(cornerRadius: 8).fill(level == 2 ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(Look.surface)).frame(height: 28)
                 Capsule().fill(level == 0 ? AnyShapeStyle(Look.raised) : AnyShapeStyle(.ultraThinMaterial)).frame(width: 46, height: 16)
             }.padding(12)
-        }.frame(height: 84).clipShape(.rect(cornerRadius: 18)).overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(store.glass == level ? store.accent : .white.opacity(0.12), lineWidth: store.glass == level ? 2.5 : 1) }
+        }.frame(height: 84).clipShape(.rect(cornerRadius: 18)).overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(store.glassSet == level ? store.accent : .white.opacity(0.12), lineWidth: store.glassSet == level ? 2.5 : 1) }
     }
     private func icons(_ list: [AppIcon]) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 14) {
@@ -314,7 +315,7 @@ struct StorageView: View {
                         size("Загрузки", used.music, store.accent); size("Кэш", used.cache, store.accent.opacity(0.5)); size("Свободно", used.free, .white.opacity(0.15))
                     }.padding(.vertical, 8)
                 }.cascade(0)
-                Pane("Кэш", note: "Прослушанное остаётся на телефоне: повтор включается сразу, даже без интернета.") {
+                Pane("Кэш", note: "Прослушанные треки, обложки и страницы остаются на телефоне и открываются сразу. Старое удаляется само.") {
                     HStack { Text("Размер кэша"); Spacer(); Picker("Размер кэша", selection: $store.cacheLimit) { Text("500 МБ").tag(500); Text("1 ГБ").tag(1000); Text("2 ГБ").tag(2000); Text("4 ГБ").tag(4000) } }
                     Button { store.clearCache(); measure() } label: { Text("Очистить кэш").foregroundStyle(store.accent).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }.buttonStyle(RowTouch())
                 }.cascade(1)
@@ -326,7 +327,7 @@ struct StorageView: View {
         }
         .font(.body(16)).foregroundStyle(Look.text).navigationTitle("Загрузки и кэш").navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: measure)
-        .onChange(of: store.cacheLimit) { Player.shared.trimCache() }
+        .onChange(of: store.cacheLimit) { Player.shared.trimCache(); Images.shared.limit(store.cacheLimit) }
         .onChange(of: store.downloads.count, measure)
     }
     private func size(_ name: String, _ bytes: Int, _ color: Color) -> some View {
@@ -334,9 +335,10 @@ struct StorageView: View {
     }
     private func measure() {
         Task {
+            let covers = Images.shared.disk
             used = await Task.detached {
                 let v = try? URL.homeDirectory.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey])
-                return (Store.size(Store.music), Store.size(Player.cache), Int(v?.volumeAvailableCapacityForImportantUsage ?? 0), max(1, v?.volumeTotalCapacity ?? 1))
+                return (Store.size(Store.music), Store.size(Player.cache) + covers + Recall.size, Int(v?.volumeAvailableCapacityForImportantUsage ?? 0), max(1, v?.volumeTotalCapacity ?? 1))
             }.value
         }
     }

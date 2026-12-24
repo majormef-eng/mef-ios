@@ -186,8 +186,8 @@ enum NameFont {
     static let all = [("", "Обычный"), ("medeo", "Medeo"), ("pixelify", "Pixelify"), ("playfair", "Playfair"), ("barcode", "Barcode"), ("broken-fax", "Broken Fax"), ("comic", "Comic")]
     static func of(_ id: String, _ size: CGFloat) -> Font {
         switch id {
-        case "medeo-pixel", "pixelify": .custom("PixelifySans-Regular", size: size).weight(.semibold)
-        case "playfair": .custom("Playfair-5ptSemiExpandedLight", size: size).weight(.bold)
+        case "medeo-pixel", "pixelify": .custom("PixelifySans-Regular", size: size)
+        case "playfair": .custom("Playfair-5ptSemiExpandedLight", size: size)
         case "barcode": .custom("LibreBarcode128Text-Regular", size: size * 1.5)
         case "broken-fax": .custom("RubikBrokenFax-Regular", size: size)
         case "comic": .custom("ComicNeue-Bold", size: size)

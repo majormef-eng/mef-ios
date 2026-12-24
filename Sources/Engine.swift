@@ -18,7 +18,11 @@ import Foundation
         guard !started else { return }
         started = true
         run()
-        Task { await update(swap: false) }
+        Task {
+            // YouTube's player and SoundCloud's key are ready before the first song asks for them
+            if let took = try? await call("warm", []) { Log.add("warm: youtube \(took["youtube"].str), soundcloud \(took["soundcloud"].str)") }
+            await update(swap: false)
+        }
     }
     private func run() {
         let (code, build, own) = EngineUpdate.best(), born = Date.now, script = Script()
@@ -83,6 +87,74 @@ import Foundation
     private func finish(_ id: Int, _ result: Result<JSON, Error>) { calls.removeValue(forKey: id)?.resume(with: result) }
 
     // ---------- audio
+
+    enum Sound { case file(URL), stream(Stream) }
+    /// The address of a track that came apart: a new one is asked for when the old one stops working,
+    /// also after a change from Wi-Fi to the mobile network.
+    private final class Address { var url: URL; var renewed = 0; init(_ url: URL) { self.url = url } }
+
+    /// Finds the sound of a track. What can be played piece by piece comes as a stream.
+    func open(_ track: Track, to folder: URL, name: String) async throws -> Sound {
+        let born = Date.now
+        let r = try await call("resolve", [track.body])
+        Log.add("found \(track.id) in \(Int(Date.now.timeIntervalSince(born) * 1000)) ms, \(r["source"].str) \(r["codec"].str)")
+        let codec = r["codec"].str
+        if codec.contains("opus") { throw APIError(message: "У этого трека нет формата для iPhone") }
+        let mp3 = codec == "mp3" || r["mime"].str.contains("mpeg"), target = folder.appending(path: name + (mp3 ? ".mp3" : ".m4a"))
+        if !r["file"].str.isEmpty {
+            guard let d = script.takeFile(r["file"].str), d.count > 16_000 else { throw APIError(message: "Аудио пришло пустым") }
+            try await Engine.save(d, target)
+            return .file(target)
+        }
+        guard let url = URL(string: r["url"].str) else { throw APIError(message: "Нет аудио для этого трека") }
+        let address = Address(url), size = Engine.length(url)
+        if size > 0 {
+            return .stream(try Stream(total: size, target: target) { range in try await Engine.shared.read(track, address, size, range) })
+        }
+        // other sources tell the size with the first piece
+        var q = Net.request(url)
+        q.setValue("bytes=0-\(Stream.first - 1)", forHTTPHeaderField: "Range")
+        let (data, response) = try await Net.session.data(for: q)
+        let http = response as? HTTPURLResponse
+        guard let http, (200..<300).contains(http.statusCode) else { throw APIError(status: http?.statusCode ?? 0, message: "Источник не отдал аудио (\(http?.statusCode ?? 0))") }
+        let total = Int(http.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last ?? "") ?? 0
+        if http.statusCode == 206, total > data.count {
+            return .stream(try Stream(total: total, target: target, seed: data) { range in try await Engine.shared.read(track, address, total, range) })
+        }
+        guard data.count > 16_000 else { throw APIError(message: "Аудио пришло пустым") }
+        try await Engine.save(data, target)
+        return .file(target)
+    }
+    private static func save(_ d: Data, _ to: URL) async throws { try await Task.detached { try d.write(to: to, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }.value }
+    private static func length(_ url: URL) -> Int {
+        url.host()?.hasSuffix("googlevideo.com") == true ? Int(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "clen" }?.value ?? "") ?? 0 : 0
+    }
+    private func read(_ track: Track, _ address: Address, _ total: Int, _ range: Range<Int>) async throws -> Data {
+        do { return try await part(address.url, range) }
+        catch let e as APIError where [401, 403, 404, 410].contains(e.status) && address.renewed < 4 {
+            address.renewed += 1
+            Log.add("address of \(track.id) stopped working (\(e.status)), asking for a new one")
+            let r = try await call("resolve", [track.body])
+            guard let url = URL(string: r["url"].str), Engine.length(url) == total || Engine.length(url) == 0 else { throw e }
+            address.url = url
+            return try await part(url, range)
+        }
+    }
+    private func part(_ url: URL, _ range: Range<Int>) async throws -> Data {
+        var q = Net.request(url)
+        if Engine.length(url) > 0 {
+            // the signed address stays exactly as it came, only the range is added
+            var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)!
+            parts.percentEncodedQuery = (parts.percentEncodedQuery ?? "") + "&range=\(range.lowerBound)-\(range.upperBound - 1)"
+            q.url = parts.url
+        } else { q.setValue("bytes=\(range.lowerBound)-\(range.upperBound - 1)", forHTTPHeaderField: "Range") }
+        q.timeoutInterval = 15
+        let (d, response) = try await Net.session.data(for: q)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else { throw APIError(status: status, message: "Источник не отдал аудио (\(status))") }
+        guard status == 206 || d.count <= range.count else { return d.subdata(in: range.clamped(to: 0..<d.count)) }
+        return d
+    }
 
     /// Finds a track's audio and saves it whole. `folder` gets "<name>.m4a" or "<name>.mp3".
     func download(_ track: Track, to folder: URL, name: String, progress: @escaping @MainActor (Double) -> Void) async throws -> URL {

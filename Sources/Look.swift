@@ -40,12 +40,17 @@ extension Font {
     }()
     private init() { memory.totalCostLimit = 120 << 20 }
 
+    private var store: URLCache? { session.configuration.urlCache }
+    var disk: Int { store?.currentDiskUsage ?? 0 }
+    func clear() { store?.removeAllCachedResponses() }
+    /// the pictures keep to a part of the limit for the cache, the old ones leave first
+    func limit(_ megabytes: Int) { store?.diskCapacity = min(300, max(80, megabytes / 6)) << 20 }
     func ready(_ url: String, _ size: Int) -> UIImage? { memory.object(forKey: "\(size) \(url)" as NSString) }
     func load(_ url: String, _ size: Int) async -> UIImage? {
         if let m = ready(url, size) { return m }
         let key = "\(size) \(url)"
         if let running = loading[key] { return await running.value }
-        guard let u = Covers.url(url, size) else { return nil }
+        guard let u = Covers.url(url, Economy.shared.smallCovers ? min(size, 400) : size) else { return nil }
         let session = session
         let task = Task.detached(priority: .userInitiated) { () -> UIImage? in
             let data = u.isFileURL ? try? Data(contentsOf: u) : try? await session.data(from: u).0
@@ -138,7 +143,7 @@ struct WaveView: View {
     @State private var seen = true
     var body: some View {
         let accent = Store.shared.accent
-        TimelineView(.animation(minimumInterval: 1 / 60, paused: still || !seen || phase != .active)) { c in
+        TimelineView(.animation(minimumInterval: Economy.shared.frames ? 1 / 30 : 1 / 60, paused: still || !seen || phase != .active)) { c in
             let t = c.date.timeIntervalSince(born) + 0.8
             let blink = min(1, abs(t.truncatingRemainder(dividingBy: 5.8) - 2) * 6)
             let glance = Float(sin(t * 0.63) * 0.8), up = Float(cos(t * 0.8) * 0.4)
@@ -320,21 +325,29 @@ struct Notice: View {
 }
 
 /// Loads something for a page: a spinner, the content, or what went wrong with a way to retry.
-struct Loader<Value, Content: View>: View {
-    let load: () async throws -> Value
+/// With a `key` the page seen last time shows at once and is replaced when a fresh one comes.
+struct Loader<Content: View, Value>: View {
+    var key = ""
+    let load: () async throws -> JSON
+    let make: (JSON) throws -> Value
     @ViewBuilder let content: (Value) -> Content
     @State private var value: Value?
     @State private var error: String?
     @State private var run = 0
     var body: some View {
         Group {
-            if let value { content(value) }
+            if let value { content(value).transition(.opacity) }
             else if let error { Notice(icon: "wifi.slash", title: "Не загрузилось", text: error) { self.error = nil; run += 1 } }
             else { ProgressView().controlSize(.large).frame(maxWidth: .infinity, minHeight: 300) }
         }
         .task(id: run) {
             guard value == nil else { return }
-            do { value = try await load() } catch is CancellationError {} catch { self.error = error.localizedDescription }
+            if !key.isEmpty, let old = await Recall.read(key), let v = try? make(old) { value = v }
+            do {
+                let fresh = try await load(), v = try make(fresh)
+                withAnimation(.smooth(duration: 0.3)) { value = v }
+                if !key.isEmpty { Recall.keep(key, fresh) }
+            } catch is CancellationError {} catch { if value == nil { self.error = error.localizedDescription } }
         }
     }
 }
