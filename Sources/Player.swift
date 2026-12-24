@@ -231,7 +231,7 @@ import SwiftUI
                 Log.add("play \(t.id): \(error.localizedDescription)")
                 Store.shared.say("Не удалось включить «\(t.title)». \(error.localizedDescription)")
                 // skip a broken track, but do not run through the whole queue
-                if failures < 3, index + 1 < queue.count { step(1) } else { failures = 0; pause() }
+                if failures < 3, index + 1 < queue.count { step(1) } else { failures = 0; if rooms.room?.host == true { rooms.publish(false) } else { pause() } }
             }
         }
     }
