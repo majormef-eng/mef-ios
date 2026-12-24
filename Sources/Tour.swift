@@ -90,7 +90,7 @@ import SwiftUI
         guard let whole = try? Data(contentsOf: URL(filePath: path)) else { print("TOUR no stream file"); return }
         do {
             let target = Player.cache.appending(path: "tour.m4a"), born = Date.now
-            func ms() -> Int { Int(Date.now.timeIntervalSince(born) * 1000) }
+            let ms: @Sendable () -> Int = { Int(Date.now.timeIntervalSince(born) * 1000) }
             let s = try Stream(total: whole.count, target: target) { r in
                 print("STREAM \(ms()) ms \(r.lowerBound >> 10)..\(r.upperBound >> 10) KB")
                 try await Task.sleep(for: .milliseconds(120 + r.count / 400)); return whole.subdata(in: r)

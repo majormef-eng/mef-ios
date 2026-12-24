@@ -120,28 +120,30 @@ final class Stream: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable
                 do { data = try await read(range); break } catch { failure = error }
             }
             guard let self else { return }
-            work.async { [self] in
-                loop = nil
-                guard !closed else { return }
-                guard let data, !data.isEmpty else {
-                    let error = failure ?? APIError(message: "Загрузка оборвалась")
-                    Log.add("stream at \(range.lowerBound): \(error.localizedDescription)")
-                    requests.forEach { $0.finishLoading(with: error) }
-                    requests = []
-                    waiters.forEach { $0.resume(throwing: error) }
-                    waiters = []
-                    goal = .start
-                    return
-                }
-                do {
-                    try handle?.seek(toOffset: UInt64(range.lowerBound))
-                    try handle?.write(contentsOf: data)
-                } catch { Log.add("stream write: \(error.localizedDescription)"); return }
-                have.insert(integersIn: range.lowerBound..<min(total, range.lowerBound + data.count))
-                answer()
-                if whole { finish() } else { run() }
-            }
+            let got = data, error = failure
+            self.work.async { self.landed(range, got, error) }
         }
+    }
+    private func landed(_ range: Range<Int>, _ data: Data?, _ failure: Error?) {
+        loop = nil
+        guard !closed else { return }
+        guard let data, !data.isEmpty else {
+            let error = failure ?? APIError(message: "Загрузка оборвалась")
+            Log.add("stream at \(range.lowerBound): \(error.localizedDescription)")
+            requests.forEach { $0.finishLoading(with: error) }
+            requests = []
+            waiters.forEach { $0.resume(throwing: error) }
+            waiters = []
+            goal = .start
+            return
+        }
+        do {
+            try handle?.seek(toOffset: UInt64(range.lowerBound))
+            try handle?.write(contentsOf: data)
+        } catch { Log.add("stream write: \(error.localizedDescription)"); return }
+        have.insert(integersIn: range.lowerBound..<min(total, range.lowerBound + data.count))
+        answer()
+        if whole { finish() } else { run() }
     }
     private func finish() {
         // the open file keeps working for the player under its new name
