@@ -46,9 +46,9 @@ fragment float4 backFragment(Quad in [[stage_in]], constant Uniforms& u [[buffer
   float ring=0.0;
   for(int i=0;i<3;i++){
     float r=fract(u.time*0.25+float(i)/3.0)*1.4;
-    ring+=fall(0.0,0.025,abs(d-r))*(1.0-r/1.4)*(0.2+u.kick*1.6);
+    ring+=fall(0.0,0.025,abs(d-r))*(1.0-r/1.4)*(0.1+u.kick*0.6);
   }
-  float3 glow=u.brand.rgb*(0.08+u.bass*0.45)*fall(0.0,0.8,d);
+  float3 glow=u.brand.rgb*(0.06+u.bass*0.2)*fall(0.0,0.8,d);
   return float4(base+glow+u.brand.rgb*ring*0.4,1.0);
 }
 

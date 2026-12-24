@@ -112,9 +112,9 @@ private extension UIView {
         u.time = t; u.bass = l.bass; u.mid = l.mid; u.high = l.high; u.kick = l.kick
         for i in 0..<16 { u.bands0[i] = l.bands[i]; u.bands1[i] = l.bands[16 + i] }
         u.tint = tint; u.brand = brand; u.tint2 = simd_min(tint * 2.2 + 0.1, SIMD4(repeating: 1))
-        u.bloom = 0.9 + l.bass * 1.6 + l.kick * 1.2; u.aberration = 0.004 + l.kick * 0.018; u.flash = l.kick
+        u.bloom = 0.5 + l.bass * 0.6 + l.kick * 0.5; u.aberration = 0.004 + l.kick * 0.018; u.flash = l.kick
         // a slow orbit, punched in by every kick
-        let distance = 4.5 - l.kick * 0.5 - l.bass * 0.25, orbit = t * 0.1, shake = l.kick * 0.035
+        let distance = 6 - l.kick * 0.5 - l.bass * 0.25, orbit = t * 0.1, shake = l.kick * 0.035
         u.view = look(from: [sin(orbit) * distance + shake * sin(t * 61), 0.55 + sin(t * 0.21) * 0.25, cos(orbit) * distance], to: [0, 0.05 + shake * cos(t * 53), 0])
         u.proj = lens((50 - l.kick * 7) * .pi / 180, u.aspect)
 
@@ -193,7 +193,8 @@ struct PageBack: View {
             Look.canvas
             if root && store.scene {
                 SceneView(tint: tint, brand: store.accent)
-                LinearGradient(colors: [.clear, Look.canvas.opacity(0.72)], startPoint: .init(x: 0.5, y: 0.3), endPoint: .init(x: 0.5, y: 0.75))
+                // the words and the lists above stay readable
+                LinearGradient(colors: [Look.canvas.opacity(0.15), Look.canvas.opacity(0.88)], startPoint: .init(x: 0.5, y: 0.3), endPoint: .init(x: 0.5, y: 0.66))
             }
             if store.winter { Snow() }
         }

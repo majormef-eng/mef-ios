@@ -36,7 +36,7 @@ struct HomeView: View {
     private var hero: some View {
         let on = player.isWave && player.playing
         return ZStack(alignment: .bottomLeading) {
-            RadialGradient(colors: [store.accent.opacity(0.24), .clear], center: .init(x: 0.85, y: 0.35), startRadius: 0, endRadius: 320)
+            RadialGradient(colors: [store.accent.opacity(0.24), .clear], center: .init(x: 0.8, y: 0.5), startRadius: 0, endRadius: 215)
             if !store.scene || store.shownVisual == 5 { WaveView(mode: store.shownVisual, playing: on).frame(width: 260, height: 220).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.top, 100) }
             VStack(alignment: .leading, spacing: 0) {
                 Text("Моя").font(.hero(54)).foregroundStyle(Look.text).thump(0.7)

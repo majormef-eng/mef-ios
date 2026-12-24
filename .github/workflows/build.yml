@@ -24,6 +24,11 @@ jobs:
           zip -qry MEF.ipa Payload
       - uses: actions/upload-artifact@v4
         with: { name: MEF-ipa, path: MEF.ipa }
+      # and on a branch of its own, for ci.sh to fetch
+      - run: |
+          mkdir ipa && cp MEF.ipa ipa/ && cd ipa && git init -q -b ipa && echo "$GITHUB_SHA" > commit.txt && git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "MEF.ipa"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" ipa
       # the result as a small text on its own branch, readable with plain git
       - name: Report
         if: always()

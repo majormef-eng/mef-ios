@@ -13,7 +13,11 @@ wait_for() {
   echo "== $1"; git show "origin/$1:log.txt" | sed 's#/Users/runner/work/mef-ios/mef-ios/##g' | grep -E "^commit|^result|error:" | sort -u | cut -c1-260 | head -60
 }
 wait_for ci-log
+if git show origin/ci-log:log.txt | grep -q "^result success"; then
+  git fetch -q origin +ipa:refs/remotes/origin/ipa
+  [ "$(git show origin/ipa:commit.txt)" = "$head" ] && git show origin/ipa:MEF.ipa > MEF.ipa && ls -la MEF.ipa
+fi
 if git log -1 --format=%B | grep -q '\[look\]'; then
   wait_for ci-look
-  rm -rf build/look; mkdir -p build/look; git archive origin/ci-look | tar -x -C build/look
+  mkdir -p build/look; rm -rf build/look/*; git archive origin/ci-look | tar -x -C build/look
 fi
