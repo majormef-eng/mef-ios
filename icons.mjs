@@ -20,8 +20,8 @@ function draw(ink, back) {
   const hex = (c) => rgb(parseInt(c.slice(1), 16)), i = hex(ink), b = back.map(hex), out = Buffer.alloc(1024 * 1024 * 3);
   for (let y = 0, o = 0; y < 1024; y++) for (let x = 0; x < 1024; x++) {
     const t = Math.min(1, Math.hypot(x - 665, y - 287) / 1024) * 2, n = Math.min(1, Math.floor(t)), f = t - n;
-    const on = Math.min(1, Math.max(0, 0.5 - letter((x + 0.5 - 240.6) / 16.4, (y + 0.5 - 223) / 16.4) * 16.4)), noise = Math.random() - 0.5;
-    for (let c = 0; c < 3; c++) { const g = b[n][c] + (b[n + 1][c] - b[n][c]) * f + noise; out[o++] = Math.max(0, Math.min(255, Math.round(g + (i[c] - g) * on))); }
+    const on = Math.min(1, Math.max(0, 0.5 - letter((x + 0.5 - 240.6) / 16.4, (y + 0.5 - 223) / 16.4) * 16.4));
+    for (let c = 0; c < 3; c++) { const g = b[n][c] + (b[n + 1][c] - b[n][c]) * f; out[o++] = Math.max(0, Math.min(255, Math.round(g + (i[c] - g) * on))); }
   }
   return out;
 }
