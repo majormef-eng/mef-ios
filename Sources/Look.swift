@@ -1,3 +1,5 @@
+import CoreImage
+import ImageIO
 import SwiftUI
 
 /// The palette of all three apps: keep in step with Theme.kt (Android) and Mobile.kt (Windows).
@@ -41,17 +43,43 @@ extension Font {
     func ready(_ url: String, _ size: Int) -> UIImage? { memory.object(forKey: "\(size) \(url)" as NSString) }
     func load(_ url: String, _ size: Int) async -> UIImage? {
         if let m = ready(url, size) { return m }
+        let key = "\(size) \(url)"
+        if let running = loading[key] { return await running.value }
         guard let u = Covers.url(url, size) else { return nil }
-        var data = u.isFileURL ? try? Data(contentsOf: u) : try? await session.data(from: u).0
-        if data.flatMap(UIImage.init(data:)) == nil { data = try? Data(contentsOf: Covers.saved(url)) }
-        guard let data, let full = UIImage(data: data) else { return nil }
-        let side = CGFloat(size)
-        var image = full
-        if min(full.size.width, full.size.height) > side {
-            let target = CGSize(width: side * full.size.width / full.size.height, height: side)
-            if let small = await full.byPreparingThumbnail(ofSize: target) { image = small }
-        } else if let decoded = await full.byPreparingForDisplay() { image = decoded }
-        memory.setObject(image, forKey: "\(size) \(url)" as NSString, cost: Int(image.size.width * image.size.height * 4))
+        let session = session
+        let task = Task.detached(priority: .userInitiated) { () -> UIImage? in
+            let data = u.isFileURL ? try? Data(contentsOf: u) : try? await session.data(from: u).0
+            return data.flatMap { Images.decode($0, size) } ?? (try? Data(contentsOf: Covers.saved(url))).flatMap { Images.decode($0, size) }
+        }
+        loading[key] = task
+        let image = await task.value
+        loading[key] = nil
+        if let image { memory.setObject(image, forKey: key as NSString, cost: Int(image.size.width * image.size.height * 4)) }
+        return image
+    }
+    private var loading: [String: Task<UIImage?, Never>] = [:]
+    /// reads the picture at the size it is shown, ready to draw, away from the screen's thread
+    nonisolated private static func decode(_ data: Data, _ size: Int) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = info[kCGImagePropertyPixelWidth] as? Double, let h = info[kCGImagePropertyPixelHeight] as? Double, min(w, h) > 0 else { return nil }
+        let long = max(w, h), side = min(long, Double(size) * long / min(w, h))
+        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                       kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: Int(side.rounded())] as CFDictionary
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options).map { UIImage(cgImage: $0) }
+    }
+    /// the cover blurred once into a soft picture for the background, so nothing is blurred while it moves
+    func backdrop(_ url: String) async -> UIImage? {
+        let key = "blur " + url
+        if let m = memory.object(forKey: key as NSString) { return m }
+        guard let small = await load(url, 120) else { return nil }
+        let image = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            guard let input = CIImage(image: small) else { return nil }
+            let out = input.clampedToExtent().applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1.35, kCIInputBrightnessKey: -0.04])
+                .applyingGaussianBlur(sigma: 16).cropped(to: input.extent)
+            return CIContext().createCGImage(out, from: input.extent).map { UIImage(cgImage: $0) }
+        }.value
+        if let image { memory.setObject(image, forKey: key as NSString, cost: 120 * 120 * 4) }
         return image
     }
     /// a dark tone of the cover for the player
@@ -107,9 +135,10 @@ struct WaveView: View {
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.scenePhase) private var phase
     @State private var born = Date.now
+    @State private var seen = true
     var body: some View {
         let accent = Store.shared.accent
-        TimelineView(.animation(minimumInterval: 1 / 60, paused: still || phase != .active)) { c in
+        TimelineView(.animation(minimumInterval: 1 / 60, paused: still || !seen || phase != .active)) { c in
             let t = c.date.timeIntervalSince(born) + 0.8
             let blink = min(1, abs(t.truncatingRemainder(dividingBy: 5.8) - 2) * 6)
             let glance = Float(sin(t * 0.63) * 0.8), up = Float(cos(t * 0.8) * 0.4)
@@ -118,18 +147,27 @@ struct WaveView: View {
             Rectangle().fill(.white).colorEffect(ShaderLibrary.wave(.boundingRect, .float(Float(t)), .float2(glance, up), .float(Float(max(0.04, blink))),
                 .float(bass), .float(playing ? 1 : 0), .color(accent), .float(Float(mode))))
         }
+        // nothing is drawn for a picture nobody sees
+        .onScrollVisibilityChange(threshold: 0.02) { seen = $0 }
+        .onAppear { seen = true }.onDisappear { seen = false }
         .accessibilityHidden(true)
     }
 }
 
-// ---------- parts
+// ---------- pages that grow out of their covers
 
-struct Press: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .animation(.spring(duration: 0.25, bounce: 0.2), value: configuration.isPressed)
+private struct PageSpace: EnvironmentKey { static let defaultValue: Namespace.ID? = nil }
+extension EnvironmentValues { var pageSpace: Namespace.ID? { get { self[PageSpace.self] } set { self[PageSpace.self] = newValue } } }
+struct PageLink<Label: View>: View {
+    let value: Page
+    @ViewBuilder let label: () -> Label
+    @Environment(\.pageSpace) private var space
+    var body: some View {
+        if let space { NavigationLink(value: value, label: label).matchedTransitionSource(id: value, in: space) } else { NavigationLink(value: value, label: label) }
     }
 }
+
+// ---------- parts
 
 struct Heading: View {
     let text: String
@@ -157,32 +195,40 @@ struct TrackRow: View {
     private let player = Player.shared
     var body: some View {
         let on = player.track?.id == track.id
-        HStack(spacing: 13) {
-            if let rank { Text("\(rank)").font(.semi(17)).foregroundStyle(rank < 4 ? store.accent : Look.dim).frame(width: 28) }
-            Cover(url: track.cover).frame(width: 52, height: 52).overlay {
-                if on { RoundedRectangle(cornerRadius: 10).fill(.black.opacity(0.55)); Bars(moving: player.playing) }
-            }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(track.title).font(.semi(15)).foregroundStyle(on ? store.accent : Look.text)
-                HStack(spacing: 4) {
-                    if store.isSaved(track) { Image(systemName: "arrow.down.circle.fill").font(.caption).foregroundStyle(store.accent) }
-                    Text(track.artist).font(.body(13)).foregroundStyle(Look.dim)
-                }
-            }.lineLimit(1)
-            Spacer(minLength: 4)
-            if let p = store.loading[track.id] { ProgressView(value: p).progressViewStyle(.circular).controlSize(.small) }
-            else if track.durationMs > 0 { Text(clock(Double(track.durationMs) / 1000)).font(.body(12)).foregroundStyle(Look.dim).monospacedDigit() }
+        HStack(spacing: 0) {
+            Button(action: play) {
+                HStack(spacing: 13) {
+                    if let rank { Text("\(rank)").font(.semi(17)).foregroundStyle(rank < 4 ? store.accent : Look.dim).frame(width: 28) }
+                    Cover(url: track.cover).frame(width: 52, height: 52).overlay {
+                        if on { RoundedRectangle(cornerRadius: 10).fill(.black.opacity(0.55)); Bars(moving: player.playing) }
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(track.title).font(.semi(15)).foregroundStyle(on ? store.accent : Look.text)
+                        HStack(spacing: 4) {
+                            if store.isSaved(track) { Image(systemName: "arrow.down.circle.fill").font(.caption).foregroundStyle(store.accent) }
+                            Text(track.artist).font(.body(13)).foregroundStyle(Look.dim)
+                        }
+                    }.lineLimit(1)
+                    Spacer(minLength: 4)
+                    if let p = store.loading[track.id] { ProgressView(value: p).progressViewStyle(.circular).controlSize(.small) }
+                    else if track.durationMs > 0 { Text(clock(Double(track.durationMs) / 1000)).font(.body(12)).foregroundStyle(Look.dim).monospacedDigit() }
+                }.padding(.leading, 10).padding(.vertical, 6).contentShape(.rect)
+            }.buttonStyle(RowPress())
             Menu { TrackMenu(track: track, remove: remove) } label: {
-                Image(systemName: "ellipsis").foregroundStyle(Look.dim).frame(width: 40, height: 44).contentShape(.rect)
+                Image(systemName: "ellipsis").foregroundStyle(Look.dim).frame(width: 44, height: 48).contentShape(.rect)
             }.accessibilityLabel("Действия с треком")
         }
-        .padding(.leading, 10).padding(.vertical, 6)
-        .background(on ? store.accent.opacity(0.12) : .clear, in: .rect(cornerRadius: 16))
-        .contentShape(.rect)
-        .onTapGesture(perform: play)
-        .accessibilityAddTraits(.isButton)
+        .sheet(16, tint: on ? store.accent.opacity(0.16) : nil)
+        .animation(.smooth(duration: 0.3), value: on)
         .contextMenu { TrackMenu(track: track, remove: remove) }
         .padding(.horizontal, 10)
+    }
+}
+
+struct RowPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.background(.white.opacity(configuration.isPressed ? 0.08 : 0), in: .rect(cornerRadius: 16))
+            .scaleEffect(configuration.isPressed ? 0.98 : 1).animation(.spring(duration: 0.25), value: configuration.isPressed)
     }
 }
 
@@ -224,9 +270,11 @@ struct TrackList: View {
     var ranked = false
     var remove: ((Track) -> Void)?
     var body: some View {
-        LazyVStack(spacing: 2) {
-            ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
-                TrackRow(track: t, rank: ranked ? i + 1 : nil, remove: remove) { Player.shared.play(tracks, at: i) }
+        Fresh {
+            LazyVStack(spacing: Store.shared.glass == 2 ? 6 : 2) {
+                ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
+                    TrackRow(track: t, rank: ranked ? i + 1 : nil, remove: remove) { Player.shared.play(tracks, at: i) }.cascade(i)
+                }
             }
         }
     }
@@ -237,7 +285,11 @@ struct Shelf<Item: Identifiable, Card: View>: View {
     @ViewBuilder let card: (Item) -> Card
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: .top, spacing: 14) { ForEach(items) { card($0) } }.scrollTargetLayout()
+            LazyHStack(alignment: .top, spacing: 14) {
+                ForEach(items) { item in
+                    card(item).scrollTransition(axis: .horizontal) { v, p in v.scaleEffect(p.isIdentity ? 1 : 0.93).opacity(p.isIdentity ? 1 : 0.55) }
+                }
+            }.scrollTargetLayout()
         }
         .contentMargins(.horizontal, 20, for: .scrollContent).scrollTargetBehavior(.viewAligned)
     }
@@ -262,7 +314,7 @@ struct Notice: View {
         ContentUnavailableView {
             Label { Text(title).font(.bold(18)) } icon: { Image(systemName: icon).foregroundStyle(Store.shared.accent) }
         } description: { Text(text).font(.body(14)) } actions: {
-            if let retry { Button("Повторить", action: retry).buttonStyle(.glassProminent).foregroundStyle(Look.onAccent) }
+            if let retry { Button("Повторить", action: retry).main().foregroundStyle(Look.onAccent) }
         }
     }
 }

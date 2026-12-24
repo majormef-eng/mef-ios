@@ -11,51 +11,64 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                if store.winter { NewYear().padding(.top, 60) }
+                header
+                if store.winter { NewYear().padding(.top, 10) }
                 hero
+                if let new = store.release { NewVersion(release: new).padding(.horizontal, 20).padding(.bottom, 6) }
                 Picker("Что показать", selection: $others) { Text("Для тебя").tag(false); Text("Слушают другие").tag(true) }
-                    .pickerStyle(.segmented).padding(.horizontal, 20).padding(.vertical, 14)
+                    .pickerStyle(.segmented).padding(.horizontal, 20).padding(.vertical, 14).cascade(3)
                 if store.homeFailed && store.forYou.isEmpty && store.chart.isEmpty {
                     Notice(icon: "wifi.slash", title: "Нет связи с сервером", text: "Скачанная музыка есть в медиатеке.") { Task { await store.loadHome() } }
-                } else if others { chart } else { picks }
-            }.padding(.bottom, 24)
+                } else {
+                    Group { if others { VStack(spacing: 0) { chart } } else { VStack(spacing: 0) { picks } } }.transition(.opacity)
+                }
+            }.padding(.bottom, 24).animation(.smooth(duration: 0.3), value: others).animation(.smooth(duration: 0.3), value: period)
         }
-        .ignoresSafeArea(edges: .top)
+        .toolbar(.hidden, for: .navigationBar)
+        // the list melts away under the clock
+        .overlay(alignment: .top) { LinearGradient(colors: [Look.canvas.opacity(0.85), .clear], startPoint: .top, endPoint: .bottom).frame(height: 14).ignoresSafeArea(edges: .top).allowsHitTesting(false) }
         .refreshable { await store.loadHome() }
-        .sheet(isPresented: $tuning) { WaveSettings().presentationDetents([.medium, .large]) }
-        .sheet(isPresented: $room) { RoomView().presentationDetents([.medium, .large]) }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { if store.user == nil { store.showAuth = true } else { Router.shared.open(.profile("me")) } } label: {
-                    if let u = store.user { Avatar(url: u.avatar, name: u.name, side: 32, hat: true) }
-                    else { Image(systemName: "person.fill") }
-                }.accessibilityLabel(store.user == nil ? "Войти" : "Профиль")
-            }
-        }
+        .sheet(isPresented: $tuning) { WaveSettings().presentationDetents([.medium, .large]).sheetBack() }
+        .sheet(isPresented: $room) { RoomView().presentationDetents([.medium, .large]).sheetBack() }
+    }
+    private var header: some View {
+        HStack {
+            BrandMark(icon: .mark(store.accent)).frame(width: 34, height: 34).accessibilityHidden(true)
+            Spacer()
+            Button { if store.user == nil { store.showAuth = true } else { Router.shared.open(.profile("me")) } } label: {
+                if let u = store.user { Avatar(url: u.avatar, name: u.name, side: 40, hat: true) }
+                else { Image(systemName: "person.fill").font(.system(size: 17)).foregroundStyle(Look.text).frame(width: 40, height: 40).pane(20, touch: true) }
+            }.buttonStyle(Press()).accessibilityLabel(store.user == nil ? "Войти" : "Профиль")
+        }.padding(.horizontal, 20).padding(.top, 10).zIndex(1)
     }
     private var hero: some View {
         let on = player.isWave && player.playing
-        return ZStack(alignment: .bottomLeading) {
-            RadialGradient(colors: [store.accent.opacity(0.24), .clear], center: .init(x: 0.8, y: 0.5), startRadius: 0, endRadius: 215)
-            if !store.scene || store.shownVisual == 5 { WaveView(mode: store.shownVisual, playing: on).frame(width: 260, height: 220).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.top, 100) }
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Моя").font(.hero(54)).foregroundStyle(Look.text).thump(0.7)
-                Text("Волна").font(.hero(54)).foregroundStyle(store.accent).thump(1.2)
-                GlassEffectContainer(spacing: 10) {
-                    HStack(spacing: 10) {
-                        Button { player.isWave ? player.toggle() : player.playWave() } label: {
-                            Label(on ? "Пауза" : "Слушать", systemImage: on ? "pause.fill" : "play.fill").font(.semi(16)).foregroundStyle(Look.onAccent).lineLimit(1).fixedSize().padding(.horizontal, 6).padding(.vertical, 5)
-                        }.buttonStyle(.glassProminent)
-                        Button { tuning = true } label: { Image(systemName: "slider.horizontal.3").frame(width: 26, height: 30) }.buttonStyle(.glass).accessibilityLabel("Настроить волну")
-                        Button { room = true } label: {
-                            HStack(spacing: 6) { Image(systemName: "person.2.wave.2.fill"); if let r = Rooms.shared.room { Text("\(r.count)").font(.semi(15)).monospacedDigit() } }
-                                .foregroundStyle(Rooms.shared.room == nil ? Look.text : store.accent).frame(minWidth: 26, minHeight: 30)
-                        }.buttonStyle(.glass).accessibilityLabel("Слушать вместе")
-                        Button { player.playWave() } label: { Image(systemName: "arrow.clockwise").frame(width: 26, height: 30) }.buttonStyle(.glass).accessibilityLabel("Новая волна")
-                    }
-                }.padding(.top, 20)
-            }.font(.system(size: 17, weight: .semibold)).padding(20)
-        }.frame(height: 440)
+        return VStack(alignment: .leading, spacing: 0) {
+            Text("Моя").font(.hero(54)).foregroundStyle(Look.text).thump(0.7).cascade(0)
+            Text("Волна").font(.hero(54)).foregroundStyle(store.accent).thump(1.2).cascade(1)
+            GlassEffectContainer(spacing: 10) {
+                HStack(spacing: 10) {
+                    Button { player.isWave ? player.toggle() : player.playWave() } label: {
+                        Label(on ? "Пауза" : "Слушать", systemImage: on ? "pause.fill" : "play.fill").font(.semi(16)).foregroundStyle(Look.onAccent).lineLimit(1).fixedSize().padding(.horizontal, 6).padding(.vertical, 5)
+                            .contentTransition(.symbolEffect(.replace))
+                    }.main()
+                    Button { tuning = true } label: { Image(systemName: "slider.horizontal.3").frame(width: 26, height: 30) }.soft().accessibilityLabel("Настроить волну")
+                    Button { room = true } label: {
+                        HStack(spacing: 6) { Image(systemName: "person.2.wave.2.fill"); if let r = Rooms.shared.room { Text("\(r.count)").font(.semi(15)).monospacedDigit().contentTransition(.numericText()) } }
+                            .foregroundStyle(Rooms.shared.room == nil ? Look.text : store.accent).frame(minWidth: 26, minHeight: 30)
+                    }.soft().accessibilityLabel("Слушать вместе")
+                    Button { player.playWave() } label: { Image(systemName: "arrow.clockwise").frame(width: 26, height: 30) }.soft().accessibilityLabel("Новая волна")
+                }
+            }.padding(.top, 18).cascade(2)
+        }
+        .font(.system(size: 17, weight: .semibold)).padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(alignment: .topTrailing) {
+            ZStack {
+                RadialGradient(colors: [store.accent.opacity(0.22), .clear], center: .center, startRadius: 0, endRadius: 170).frame(width: 340, height: 340)
+                if !store.scene || store.shownVisual == 5 { WaveView(mode: store.shownVisual, playing: on).frame(width: 236, height: 200) }
+            }.frame(width: 236, height: 200).offset(x: 14, y: -32)
+        }
     }
     @ViewBuilder private var picks: some View {
         let list = store.forYou.isEmpty ? Array(store.chart.prefix(20)) : store.forYou
@@ -79,7 +92,7 @@ struct HomeView: View {
             }
         if !store.albums.isEmpty {
             Heading("Популярные альбомы")
-            Shelf(items: store.albums) { a in NavigationLink(value: Page.album(a.id, a.title)) { Card(title: a.title, note: a.artist, cover: a.cover) }.buttonStyle(Press()) }
+            Shelf(items: store.albums) { a in PageLink(value: Page.album(a.id, a.title)) { Card(title: a.title, note: a.artist, cover: a.cover) }.buttonStyle(Press()) }
         }
     }
 }
@@ -131,8 +144,8 @@ struct SearchView: View {
             else if let error { Notice(icon: "wifi.slash", title: "Поиск не ответил", text: error) { run += 1 } }
             else if tracks.isEmpty && albums.isEmpty { Notice(icon: "magnifyingglass", title: "Ничего не нашлось", text: "Попробуй написать иначе.") }
             else {
-                if !artists.isEmpty { Heading("Исполнители"); Shelf(items: artists) { a in NavigationLink(value: Page.artist(a.id, a.title)) { Card(title: a.title, note: "Исполнитель", cover: a.cover, side: 104) }.buttonStyle(Press()) } }
-                if !albums.isEmpty { Heading("Альбомы"); Shelf(items: albums) { a in NavigationLink(value: Page.album(a.id, a.title)) { Card(title: a.title, note: a.artist, cover: a.cover, side: 130) }.buttonStyle(Press()) } }
+                if !artists.isEmpty { Heading("Исполнители"); Shelf(items: artists) { a in PageLink(value: Page.artist(a.id, a.title)) { Card(title: a.title, note: "Исполнитель", cover: a.cover, side: 104) }.buttonStyle(Press()) } }
+                if !albums.isEmpty { Heading("Альбомы"); Shelf(items: albums) { a in PageLink(value: Page.album(a.id, a.title)) { Card(title: a.title, note: a.artist, cover: a.cover, side: 130) }.buttonStyle(Press()) } }
                 Heading("Треки")
                 TrackList(tracks: tracks)
             }
@@ -165,31 +178,31 @@ struct LibraryView: View {
     var body: some View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
-                tile("Любимые", "heart.fill", store.accent, plural(store.likes.count, "трек", "трека", "треков"), .likes, needsUser: true)
-                tile("Загрузки", "arrow.down.circle.fill", Color(hex: 0x81C6DA), plural(store.downloads.count, "трек", "трека", "треков"), .downloads)
-                tile("С телефона", "folder.fill", Color(hex: 0x8BEFA6), plural(store.locals.count, "файл", "файла", "файлов"), .locals)
-                tile("История", "clock.fill", Color(hex: 0xEDA47D), "Что слушал", .history, needsUser: true)
-                tile("Друзья", "person.2.fill", Color(hex: 0xC6A2FF), store.unread > 0 ? "Новых: \(store.unread)" : "Кто что слушает", .friends, needsUser: true)
-                if store.isOwner { tile("Разметка", "crown.fill", Crown.gold, "Слова песен", .owner) }
+                tile("Любимые", "heart.fill", store.accent, plural(store.likes.count, "трек", "трека", "треков"), .likes, needsUser: true).cascade(0)
+                tile("Загрузки", "arrow.down.circle.fill", Color(hex: 0x81C6DA), plural(store.downloads.count, "трек", "трека", "треков"), .downloads).cascade(1)
+                tile("С телефона", "folder.fill", Color(hex: 0x8BEFA6), plural(store.locals.count, "файл", "файла", "файлов"), .locals).cascade(2)
+                tile("История", "clock.fill", Color(hex: 0xEDA47D), "Что слушал", .history, needsUser: true).cascade(3)
+                tile("Друзья", "person.2.fill", Color(hex: 0xC6A2FF), store.unread > 0 ? "Новых: \(store.unread)" : "Кто что слушает", .friends, needsUser: true).cascade(4)
+                if store.isOwner { tile("Разметка", "crown.fill", Crown.gold, "Слова песен", .owner).cascade(5) }
             }.padding(.horizontal, 20).padding(.top, 8)
             HStack {
                 Text("Плейлисты").font(.hero(20))
                 Spacer()
-                Button { store.user == nil ? (store.showAuth = true) : (naming = true) } label: { Image(systemName: "plus") }.buttonStyle(.glass).accessibilityLabel("Новый плейлист")
+                Button { store.user == nil ? (store.showAuth = true) : (naming = true) } label: { Image(systemName: "plus") }.soft().accessibilityLabel("Новый плейлист")
             }.padding(.horizontal, 20).padding(.top, 26)
             LazyVStack(spacing: 4) {
                 ForEach(store.playlists) { p in
-                    NavigationLink(value: Page.playlist(p.id, p.title)) {
+                    PageLink(value: Page.playlist(p.id, p.title)) {
                         HStack(spacing: 13) {
                             Cover(url: p.cover).frame(width: 56)
                             VStack(alignment: .leading, spacing: 3) { Text(p.title).font(.semi(15)).foregroundStyle(Look.text); Text(plural(p.count, "трек", "трека", "треков")).font(.body(13)).foregroundStyle(Look.dim) }
                             Spacer()
-                        }.padding(.horizontal, 20).padding(.vertical, 5)
-                    }
+                        }.padding(8).sheet(18).padding(.horizontal, 12)
+                    }.buttonStyle(Press())
                     .contextMenu { Button("Переименовать", systemImage: "pencil") { name = p.title; renaming = p }; Button("Удалить", systemImage: "trash", role: .destructive) { store.attempt { try await API.shared.call("DELETE", "playlists/\(p.id)"); await store.loadLibrary() } } }
                 }
             }
-            Button { store.user == nil ? (store.showAuth = true) : Router.shared.open(.importing) } label: { Label("Перенести музыку из другого сервиса", systemImage: "arrow.left.arrow.right").font(.semi(14)) }.buttonStyle(.glass).padding(24)
+            Button { store.user == nil ? (store.showAuth = true) : Router.shared.open(.importing) } label: { Label("Перенести музыку из другого сервиса", systemImage: "arrow.left.arrow.right").font(.semi(14)) }.soft().padding(24)
         }
         .navigationTitle("Медиатека")
         .toolbar { ToolbarItem(placement: .topBarTrailing) { NavigationLink(value: Page.settings) { Image(systemName: "gearshape.fill") }.accessibilityLabel("Настройки") } }
@@ -213,8 +226,9 @@ struct LibraryView: View {
                 Text(note).font(.body(13)).foregroundStyle(Look.soft)
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(16)
-            .background(LinearGradient(colors: [color.opacity(0.3), Look.surface], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 20))
-            .overlay(Frost().clipShape(.rect(cornerRadius: 20)))
+            .background(LinearGradient(colors: [color.opacity(0.3), color.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 24))
+            .pane(24, touch: true)
+            .overlay(Frost().clipShape(.rect(cornerRadius: 24)))
         }.buttonStyle(Press())
     }
 }
@@ -240,20 +254,25 @@ struct TrackPage: View {
                             .overlay(Image(systemName: icon).font(.system(size: 64)).foregroundStyle(.white)).frame(width: 170, height: 170)
                     } else { Cover(url: cover, size: 544, corner: 18).frame(width: 220) }
                 }.shadow(color: .black.opacity(0.4), radius: 24, y: 10)
-                if title == LocalFiles.title { Button { picking = true } label: { Label("Добавить файлы", systemImage: "plus").font(.semi(15)).padding(.vertical, 4) }.buttonStyle(.glass) }
+                if title == LocalFiles.title { Button { picking = true } label: { Label("Добавить файлы", systemImage: "plus").font(.semi(15)).padding(.vertical, 4) }.soft() }
                 Text(title).font(.hero(24)).multilineTextAlignment(.center)
                 Text([note, plural(tracks.count, "трек", "трека", "треков")].filter { !$0.isEmpty }.joined(separator: ", ")).font(.body(14)).foregroundStyle(Look.dim)
                 if !tracks.isEmpty {
                     HStack(spacing: 10) {
-                        Button { Player.shared.play(shown) } label: { Label("Слушать", systemImage: "play.fill").font(.semi(16)).foregroundStyle(Look.onAccent).padding(.horizontal, 8).padding(.vertical, 5) }.buttonStyle(.glassProminent)
-                        Button { Player.shared.play(shown.shuffled()) } label: { Image(systemName: "shuffle").frame(width: 26, height: 30) }.buttonStyle(.glass).accessibilityLabel("Перемешать")
-                        if title != LocalFiles.title { Button { tracks.forEach { Store.shared.download($0) } } label: { Image(systemName: "arrow.down").frame(width: 26, height: 30) }.buttonStyle(.glass).accessibilityLabel("Скачать всё") }
+                        Button { Player.shared.play(shown) } label: { Label("Слушать", systemImage: "play.fill").font(.semi(16)).foregroundStyle(Look.onAccent).padding(.horizontal, 8).padding(.vertical, 5) }.main()
+                        Button { Player.shared.play(shown.shuffled()) } label: { Image(systemName: "shuffle").frame(width: 26, height: 30) }.soft().accessibilityLabel("Перемешать")
+                        if title != LocalFiles.title { Button { tracks.forEach { Store.shared.download($0) } } label: { Image(systemName: "arrow.down").frame(width: 26, height: 30) }.soft().accessibilityLabel("Скачать всё") }
                     }
                 }
             }.padding(20).frame(maxWidth: .infinity)
             if tracks.isEmpty { Notice(icon: icon, title: "Здесь пока пусто", text: title == LocalFiles.title ? "Добавь музыку из приложения «Файлы»: MP3, M4A, FLAC или WAV." : "Треки появятся, когда ты их добавишь.") } else { TrackList(tracks: shown, remove: remove) }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.audio], allowsMultipleSelection: true) { r in if let urls = try? r.get() { Task { await Store.shared.importFiles(urls) } } }
+        .background(alignment: .top) {
+            if !cover.isEmpty {
+                Backdrop(url: cover, dim: 0.2).frame(height: 620).mask(LinearGradient(stops: [.init(color: .black, location: 0.25), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)).ignoresSafeArea()
+            }
+        }
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $filter, prompt: "Поиск по трекам")
     }
@@ -303,7 +322,7 @@ struct ArtistView: View {
                     Text(a.name).font(.hero(26)).multilineTextAlignment(.center)
                     if !a.listeners.isEmpty { Text("\(a.listeners) слушателей в месяц").font(.body(14)).foregroundStyle(Look.dim) }
                     if !a.tracks.isEmpty {
-                        Button { Player.shared.play(a.tracks) } label: { Label("Слушать", systemImage: "play.fill").font(.semi(16)).foregroundStyle(Look.onAccent).padding(.horizontal, 8).padding(.vertical, 5) }.buttonStyle(.glassProminent)
+                        Button { Player.shared.play(a.tracks) } label: { Label("Слушать", systemImage: "play.fill").font(.semi(16)).foregroundStyle(Look.onAccent).padding(.horizontal, 8).padding(.vertical, 5) }.main()
                     }
                 }.padding(20)
                 if !a.tracks.isEmpty { Heading("Популярные треки"); TrackList(tracks: Array(a.tracks.prefix(10)), ranked: true) }
@@ -319,7 +338,7 @@ struct ArtistView: View {
     @ViewBuilder private func releases(_ title: String, _ list: [Album]) -> some View {
         if !list.isEmpty {
             Heading(title)
-            Shelf(items: list) { a in NavigationLink(value: Page.album(a.id, a.title)) { Card(title: a.title, note: a.year > 0 ? "\(a.year)" : "", cover: a.cover) }.buttonStyle(Press()) }
+            Shelf(items: list) { a in PageLink(value: Page.album(a.id, a.title)) { Card(title: a.title, note: a.year > 0 ? "\(a.year)" : "", cover: a.cover) }.buttonStyle(Press()) }
         }
     }
 }

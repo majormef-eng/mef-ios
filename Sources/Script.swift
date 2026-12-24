@@ -9,6 +9,7 @@ final class Script: NSObject, @unchecked Sendable {
     var onReady: () -> Void = {}
     var onReply: (Int, String) -> Void = { _, _ in }
     var onProgress: (String) -> Void = { _ in }
+    private var stopped = false
     private var loop: CFRunLoop!
     private var context: JSContext!
     private var tasks: [Int: Task<Void, Never>] = [:]
@@ -25,7 +26,8 @@ final class Script: NSObject, @unchecked Sendable {
             context.exceptionHandler = { _, e in Log.add("js: \(e?.toString() ?? "") \(e?.objectForKeyedSubscript("stack")?.toString().prefix(300) ?? "")") }
             install()
             context.evaluateScript(code, withSourceURL: URL(string: "engine.js"))
-            while true { autoreleasepool { _ = RunLoop.current.run(mode: .default, before: .distantFuture) } }
+            while !stopped { autoreleasepool { _ = RunLoop.current.run(mode: .default, before: .distantFuture) } }
+            context = nil
         }
         // the parser of YouTube's player code goes deep: the usual half a megabyte is not enough
         thread.stackSize = 16 << 20
@@ -35,6 +37,7 @@ final class Script: NSObject, @unchecked Sendable {
         up.wait()
     }
 
+    func stop() { guard loop != nil else { return }; perform { [self] in stopped = true; tasks.values.forEach { $0.cancel() } } }
     private func perform(_ run: @escaping () -> Void) {
         CFRunLoopPerformBlock(loop, CFRunLoopMode.defaultMode.rawValue, run)
         CFRunLoopWakeUp(loop)
@@ -104,6 +107,7 @@ final class Script: NSObject, @unchecked Sendable {
             tasks[id] = Task { [self] in
                 let r = await Net.fetch(url, method, h, b)
                 perform { [self] in
+                    guard !stopped else { return }
                     tasks[id] = nil
                     let result = context.objectForKeyedSubscript("networkResult")
                     if let error = r.error { result?.call(withArguments: [id, error]) }

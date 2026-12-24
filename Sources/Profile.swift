@@ -17,7 +17,7 @@ struct ProfileView: View {
         .refreshable { await load() }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { if ref == "me" { ToolbarItem(placement: .topBarTrailing) { NavigationLink(value: Page.settings) { Image(systemName: "gearshape.fill") }.accessibilityLabel("Настройки") } } }
-        .sheet(isPresented: $editing, onDismiss: { Task { await load() } }) { if let p { ProfileEditor(user: p["user"]) } }
+        .sheet(isPresented: $editing, onDismiss: { Task { await load() } }) { if let p { ProfileEditor(user: p["user"]).sheetBack() } }
     }
     private func load() async { do { p = try await API.shared.get("profiles/" + ref) } catch is CancellationError {} catch { if p == nil { self.error = error.localizedDescription } } }
     private func page(_ p: JSON) -> some View {
@@ -32,8 +32,8 @@ struct ProfileView: View {
                 if !u["telegram"].str.isEmpty, let link = URL(string: "https://t.me/" + u["telegram"].str) { Link(destination: link) { Label("@" + u["telegram"].str, systemImage: "paperplane.fill").font(.semi(14)) }.tint(Color(hex: 0x6CC7F5)) }
                 HStack(spacing: 10) {
                     if p["isOwner"].bool {
-                        Button { Router.shared.open(.friends) } label: { Label(store.unread > 0 ? "Друзья, новых: \(store.unread)" : "Друзья", systemImage: "person.2.fill").font(.semi(15)).foregroundStyle(Look.onAccent).padding(.horizontal, 8).padding(.vertical, 4) }.buttonStyle(.glassProminent)
-                        Button { editing = true } label: { Label("Изменить", systemImage: "pencil").font(.semi(15)).padding(.vertical, 4) }.buttonStyle(.glass)
+                        Button { Router.shared.open(.friends) } label: { Label(store.unread > 0 ? "Друзья, новых: \(store.unread)" : "Друзья", systemImage: "person.2.fill").font(.semi(15)).foregroundStyle(Look.onAccent).padding(.horizontal, 8).padding(.vertical, 4) }.main()
+                        Button { editing = true } label: { Label("Изменить", systemImage: "pencil").font(.semi(15)).padding(.vertical, 4) }.soft()
                     } else { friend(p, u["id"].str) }
                 }.padding(.top, 8)
             }.padding(20).frame(maxWidth: .infinity)
@@ -44,7 +44,7 @@ struct ProfileView: View {
                     stat("\(p["stats"]["monthTracks"].int)", "треков")
                     stat("\(p["stats"]["likes"].int)", "любимых")
                     stat("\(p["friends"].int)", "друзей")
-                }.padding(16).background(Look.surface, in: .rect(cornerRadius: 20)).padding(.horizontal, 20).padding(.top, 14)
+                }.padding(16).pane(20).padding(.horizontal, 20).padding(.top, 14)
             }
             if !p["canSee"].bool { Notice(icon: "lock.fill", title: p["relation"].str == "friend" ? "Статистика скрыта" : "Только для друзей", text: p["relation"].str == "friend" ? "Музыку этого профиля видит только владелец." : "Подружитесь, и здесь появится музыка.") }
             ForEach(Array(p["modules"].list.enumerated()), id: \.offset) { _, m in module(m) }
@@ -86,8 +86,8 @@ struct ProfileView: View {
     }
     @ViewBuilder private func act(_ title: String, _ icon: String, _ run: @escaping () async throws -> JSON) -> some View {
         let label = Label(title, systemImage: icon).font(.semi(15)).padding(.horizontal, 6).padding(.vertical, 4)
-        if title == "В друзьях" { Menu { Button("Удалить из друзей", role: .destructive) { store.attempt { _ = try await run(); await load() } } } label: { label }.buttonStyle(.glass) }
-        else { Button { guard store.user != nil else { store.showAuth = true; return }; store.attempt { _ = try await run(); await load() } } label: { label }.buttonStyle(.glass) }
+        if title == "В друзьях" { Menu { Button("Удалить из друзей", role: .destructive) { store.attempt { _ = try await run(); await load() } } } label: { label }.soft() }
+        else { Button { guard store.user != nil else { store.showAuth = true; return }; store.attempt { _ = try await run(); await load() } } label: { label }.soft() }
     }
     private func stat(_ value: String, _ name: String) -> some View {
         VStack(spacing: 2) { Text(value).font(.bold(20)).foregroundStyle(store.accent); Text(name).font(.body(12)).foregroundStyle(Look.dim) }.frame(maxWidth: .infinity)
@@ -116,33 +116,33 @@ struct ProfileEditor: View {
                         Avatar(url: avatar, name: name.isEmpty ? nick : name, side: 96)
                         Text(name.isEmpty ? nick : name).font(NameFont.of(font, 26)).lineLimit(1)
                         HStack(spacing: 10) {
-                            PhotosPicker(selection: $photo, matching: .images) { Text("Выбрать фото").font(.semi(14)) }.buttonStyle(.glass)
-                            if !avatar.isEmpty { Button("Убрать", role: .destructive) { work { try await API.shared.call("DELETE", "me/avatar"); avatar = ""; await store.refreshUser() } }.font(.semi(14)).buttonStyle(.glass) }
+                            PhotosPicker(selection: $photo, matching: .images) { Text("Выбрать фото").font(.semi(14)) }.soft()
+                            if !avatar.isEmpty { Button("Убрать", role: .destructive) { work { try await API.shared.call("DELETE", "me/avatar"); avatar = ""; await store.refreshUser() } }.font(.semi(14)).soft() }
                         }
                     }.frame(maxWidth: .infinity)
-                }.listRowBackground(Look.raised)
+                }.rowBack()
                 Section("Имя и ник") {
                     TextField("Как тебя показывать", text: $name)
                     TextField("Ник", text: $nick).textInputAutocapitalization(.never).autocorrectionDisabled()
-                }.listRowBackground(Look.raised)
-                Section("О себе") { TextField("Пара слов о себе и своей музыке", text: $bio, axis: .vertical).lineLimit(2...6) }.listRowBackground(Look.raised)
+                }.rowBack()
+                Section("О себе") { TextField("Пара слов о себе и своей музыке", text: $bio, axis: .vertical).lineLimit(2...6) }.rowBack()
                 Section("Шрифт имени") {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 10) {
                             ForEach(NameFont.all, id: \.0) { id, title in
                                 Button { font = id } label: {
                                     VStack(spacing: 6) { Text((name.isEmpty ? nick : name).prefix(10)).font(NameFont.of(id, 18)).lineLimit(1).foregroundStyle(Look.text); Text(title).font(.body(12)).foregroundStyle(font == id ? store.accent : Look.dim) }
-                                        .frame(width: 112, height: 64).background(Look.surface, in: .rect(cornerRadius: 14)).overlay { if font == id { RoundedRectangle(cornerRadius: 14).stroke(store.accent, lineWidth: 2) } }
+                                        .frame(width: 112, height: 64).sheet(14, tint: .white.opacity(0.05)).overlay { if font == id { RoundedRectangle(cornerRadius: 14).stroke(store.accent, lineWidth: 2) } }
                                 }.buttonStyle(.plain)
                             }
                         }.padding(2)
                     }
-                }.listRowBackground(Look.raised)
-                Section("Telegram") { TextField("Ник в Telegram", text: $telegram).textInputAutocapitalization(.never).autocorrectionDisabled() }.listRowBackground(Look.raised)
-                Section { Toggle("Помнить, что я слушаю", isOn: $history) } footer: { Text("Нужно для топов в профиле и подбора волны.") }.listRowBackground(Look.raised)
-                if !error.isEmpty { Text(error).foregroundStyle(Color(hex: 0xFF8A8A)).listRowBackground(Look.raised) }
+                }.rowBack()
+                Section("Telegram") { TextField("Ник в Telegram", text: $telegram).textInputAutocapitalization(.never).autocorrectionDisabled() }.rowBack()
+                Section { Toggle("Помнить, что я слушаю", isOn: $history) } footer: { Text("Нужно для топов в профиле и подбора волны.") }.rowBack()
+                if !error.isEmpty { Text(error).foregroundStyle(Color(hex: 0xFF8A8A)).rowBack() }
             }
-            .font(.body(16)).scrollContentBackground(.hidden).background(Look.surface).foregroundStyle(Look.text)
+            .font(.body(16)).scrollContentBackground(.hidden).foregroundStyle(Look.text)
             .navigationTitle("Профиль").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
@@ -191,7 +191,7 @@ struct FriendsView: View {
     var body: some View {
         List {
             if let found {
-                if found.isEmpty { Text("Никого не нашлось").font(.body(15)).foregroundStyle(Look.dim).listRowBackground(Look.surface) }
+                if found.isEmpty { Text("Никого не нашлось").font(.body(15)).foregroundStyle(Look.dim).rowBack() }
                 ForEach(found) { row($0) }
             } else {
                 ForEach(lists, id: \.0) { title, people in if !people.isEmpty { Section(title) { ForEach(people) { row($0) } } } }
@@ -227,16 +227,16 @@ struct FriendsView: View {
             switch p.relation {
             case "incoming":
                 act("Принять") { try await API.shared.post("friends/requests/\(p.id)/accept") }
-                Button("Отклонить", systemImage: "xmark") { store.attempt { try await API.shared.call("DELETE", "friends/requests/\(p.id)"); await load() } }.labelStyle(.iconOnly).buttonStyle(.glass)
+                Button("Отклонить", systemImage: "xmark") { store.attempt { try await API.shared.call("DELETE", "friends/requests/\(p.id)"); await load() } }.labelStyle(.iconOnly).soft()
             case "outgoing": act("Отменить") { try await API.shared.call("DELETE", "friends/requests/\(p.id)") }
             case "none": act("Добавить") { try await API.shared.post("friends/requests", ["userId": p.id]); store.say("Заявка отправлена") }
-            default: if let t = p.playing { Button("Слушать", systemImage: "play.fill") { Player.shared.play([t]) }.labelStyle(.iconOnly).buttonStyle(.glass) }
+            default: if let t = p.playing { Button("Слушать", systemImage: "play.fill") { Player.shared.play([t]) }.labelStyle(.iconOnly).soft() }
             }
         }
-        .contentShape(.rect).onTapGesture { Router.shared.open(.profile(p.id)) }.listRowBackground(Look.surface)
+        .contentShape(.rect).onTapGesture { Router.shared.open(.profile(p.id)) }.rowBack()
     }
     private func act(_ title: String, _ run: @escaping () async throws -> Void) -> some View {
-        Button(title) { store.attempt { try await run(); query = ""; found = nil; await load() } }.font(.semi(13)).buttonStyle(.glass)
+        Button(title) { store.attempt { try await run(); query = ""; found = nil; await load() } }.font(.semi(13)).soft()
     }
 }
 
@@ -270,7 +270,7 @@ struct ImportView: View {
             HStack(spacing: 8) {
                 ForEach(services.indices, id: \.self) { i in
                     Button { service = i; link = ""; found = [] } label: {
-                        Text(services[i].name).font(.semi(14)).padding(.horizontal, 15).padding(.vertical, 10).background(i == service ? Color(hex: services[i].color).opacity(0.28) : Look.raised, in: .capsule)
+                        Text(services[i].name).font(.semi(14)).padding(.horizontal, 15).padding(.vertical, 10).chip(i == service, Color(hex: services[i].color))
                     }.buttonStyle(Press())
                 }
             }
@@ -284,11 +284,11 @@ struct ImportView: View {
         HStack {
             TextField(s.hint, text: $link).font(.body(16)).textInputAutocapitalization(.never).autocorrectionDisabled()
             PasteButton(payloadType: String.self) { items in Task { @MainActor in link = items.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? link } }.labelStyle(.iconOnly).buttonBorderShape(.capsule)
-        }.padding(12).background(Look.raised, in: .rect(cornerRadius: 16))
+        }.padding(12).pane(16)
         ForEach(found, id: \.1) { name, url in Button { link = url; found = [] } label: { Label(name, systemImage: "cloud.fill").font(.semi(15)).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6) } }
         Toggle("Добавить в «Любимые»", isOn: $like).font(.semi(16))
         if !error.isEmpty { Text(error).font(.body(15)).foregroundStyle(Color(hex: 0xFF8A8A)) }
-        Button(action: run) { Text("Перенести").font(.semi(17)).foregroundStyle(Look.onAccent).frame(maxWidth: .infinity).padding(.vertical, 8) }.buttonStyle(.glassProminent).disabled(!direct)
+        Button(action: run) { Text("Перенести").font(.semi(17)).foregroundStyle(Look.onAccent).frame(maxWidth: .infinity).padding(.vertical, 8) }.main().disabled(!direct)
             .task(id: link) {
                 guard s.id == "soundcloud", !direct, link.count > 1 else { return }
                 try? await Task.sleep(for: .milliseconds(500))
@@ -308,7 +308,7 @@ struct ImportView: View {
         Text("\(d.moved)").font(.hero(64)).foregroundStyle(store.accent)
         Text("перенесено из \(d.total). Плейлист «\(d.title)» в медиатеке.").font(.semi(17))
         if !d.missing.isEmpty { Text("Не нашлись в каталоге").font(.semi(16)).padding(.top, 8); ForEach(d.missing.prefix(200), id: \.self) { Text($0).font(.body(14)).foregroundStyle(Look.dim) } }
-        Button("Перенести ещё") { done = nil; link = "" }.buttonStyle(.glass)
+        Button("Перенести ещё") { done = nil; link = "" }.soft()
     }
     private func run() {
         error = ""; progress = JSON(nil)

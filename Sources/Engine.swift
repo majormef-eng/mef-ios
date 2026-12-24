@@ -6,18 +6,31 @@ import Foundation
     static let shared = Engine()
     /// what the import of a playlist is doing
     var onProgress: (JSON) -> Void = { _ in }
-    private let script = Script()
+    private(set) var build = 0
+    private var script = Script()
     private var started = false
     private var ready = false
     private var calls: [Int: CheckedContinuation<JSON, Error>] = [:]
     private var serial = 0
+    private var checked = Date.distantPast
 
     func start() {
-        guard !started, let file = Bundle.main.url(forResource: "engine", withExtension: "js"),
-              let code = try? String(contentsOf: file, encoding: .utf8) else { return }
+        guard !started else { return }
         started = true
-        let born = Date.now
-        script.onReady = { Task { @MainActor in Engine.shared.ready = true; Log.add("engine ready in \(Int(Date.now.timeIntervalSince(born) * 1000)) ms") } }
+        run()
+        Task { await update(swap: false) }
+    }
+    private func run() {
+        let (code, build, own) = EngineUpdate.best(), born = Date.now, script = Script()
+        self.build = build
+        self.script.stop()
+        self.script = script
+        ready = false
+        script.onReady = { Task { @MainActor in
+            guard Engine.shared.script === script else { return }
+            Engine.shared.ready = true
+            Log.add("engine \(build) ready in \(Int(Date.now.timeIntervalSince(born) * 1000)) ms")
+        } }
         script.onReply = { id, json in
             let r = JSON.parse(Data(json.utf8))
             Task { @MainActor in
@@ -26,6 +39,18 @@ import Foundation
         }
         script.onProgress = { json in let p = JSON.parse(Data(json.utf8)); Task { @MainActor in Engine.shared.onProgress(p) } }
         script.start(code)
+        if own { return }
+        // downloaded code that does not start gives way to the code from the app
+        Task {
+            try? await Task.sleep(for: .seconds(12))
+            if self.script === script, !ready { EngineUpdate.reject(build); run() }
+        }
+    }
+    /// `swap`: something just failed, so new code starts at once, not on the next launch
+    private func update(swap: Bool) async {
+        guard Date.now.timeIntervalSince(checked) > 600 else { return }
+        checked = .now
+        if await EngineUpdate.fetch(newerThan: build), swap, calls.isEmpty { run() }
     }
 
     func call(_ name: String, _ args: [Any], timeout: Double = 90) async throws -> JSON {
@@ -49,7 +74,11 @@ import Foundation
                 calls[id] = c
                 script.call(id, name, argv)
             }
-        } catch { Log.add("\(name): \(error.localizedDescription)"); throw error }
+        } catch {
+            Log.add("\(name): \(error.localizedDescription)")
+            Task { await update(swap: true) }
+            throw error
+        }
     }
     private func finish(_ id: Int, _ result: Result<JSON, Error>) { calls.removeValue(forKey: id)?.resume(with: result) }
 

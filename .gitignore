@@ -5,3 +5,5 @@ Payload/
 *.ipa
 .DS_Store
 node_modules/
+keys/engine.pem
+__pycache__/

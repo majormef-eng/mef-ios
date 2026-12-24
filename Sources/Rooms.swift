@@ -214,16 +214,16 @@ struct RoomView: View {
                 Text("Комната").font(.hero(26)).padding(.top, 30)
                 if let r = rooms.room { active(r) } else { entry }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(24)
-        }.foregroundStyle(Look.text).background(Look.surface).presentationDragIndicator(.visible)
+        }.foregroundStyle(Look.text).presentationDragIndicator(.visible).toasts()
     }
     @ViewBuilder private var entry: some View {
         Text("Слушайте вместе с телефона и компьютера, до 100 человек. Аккаунт не нужен, музыкой управляет тот, кто создал комнату.").font(.body(15)).foregroundStyle(Look.soft)
-        Button { rooms.enter() } label: { Text("Создать комнату").font(.semi(17)).foregroundStyle(Look.onAccent).frame(maxWidth: .infinity).padding(.vertical, 8) }.buttonStyle(.glassProminent)
+        Button { rooms.enter() } label: { Text("Создать комнату").font(.semi(17)).foregroundStyle(Look.onAccent).frame(maxWidth: .infinity).padding(.vertical, 8) }.main()
         Text("или войди по коду").font(.body(13)).foregroundStyle(Look.dim).frame(maxWidth: .infinity)
-        TextField("8 цифр", text: $code).keyboardType(.numberPad).font(.bold(24)).multilineTextAlignment(.center).padding(16).background(Look.raised, in: .rect(cornerRadius: 16))
+        TextField("8 цифр", text: $code).keyboardType(.numberPad).font(.bold(24)).multilineTextAlignment(.center).padding(16).pane(16)
             .onChange(of: code) { code = String(code.filter { ("0"..."9").contains($0) }.prefix(8)) }
         Button { rooms.enter(code) } label: { Group { if rooms.busy { ProgressView() } else { Text("Подключиться").font(.semi(17)) } }.frame(maxWidth: .infinity).padding(.vertical, 8) }
-            .buttonStyle(.glass).disabled(code.count != 8 || rooms.busy)
+            .soft().disabled(code.count != 8 || rooms.busy)
         if !rooms.error.isEmpty { Text(rooms.error).font(.body(14)).foregroundStyle(Color(hex: 0xFF8A8A)) }
     }
     @ViewBuilder private func active(_ r: Rooms.Room) -> some View {
@@ -231,9 +231,9 @@ struct RoomView: View {
         HStack {
             Text(r.code).font(.system(size: 34, weight: .bold, design: .monospaced)).foregroundStyle(store.accent)
             Spacer()
-            Button("Скопировать", systemImage: "doc.on.doc") { UIPasteboard.general.string = r.code; store.say("Код скопирован") }.labelStyle(.iconOnly).buttonStyle(.glass)
-            ShareLink(item: "Слушаем вместе в MEF Music. Код комнаты: \(r.code)") { Image(systemName: "square.and.arrow.up") }.buttonStyle(.glass)
-        }.padding(16).background(Look.raised, in: .rect(cornerRadius: 18))
+            Button("Скопировать", systemImage: "doc.on.doc") { UIPasteboard.general.string = r.code; store.say("Код скопирован") }.labelStyle(.iconOnly).soft()
+            ShareLink(item: "Слушаем вместе в MEF Music. Код комнаты: \(r.code)") { Image(systemName: "square.and.arrow.up") }.soft()
+        }.padding(16).pane(18)
         HStack(spacing: 12) {
             if let t = player.track { Cover(url: t.cover).frame(width: 52); VStack(alignment: .leading, spacing: 3) { Text(t.title).font(.semi(16)); Text(r.status).font(.body(13)).foregroundStyle(Look.dim) }.lineLimit(1) }
             else { Text(r.status).font(.body(15)) }
@@ -246,6 +246,6 @@ struct RoomView: View {
             Slider(value: Binding(get: { drag ?? Double(r.volume) }, set: { drag = $0 }), in: 0...100) { editing in if !editing, let d = drag { rooms.volume(Int(d)); drag = nil } }
                 .accessibilityLabel("Громкость комнаты")
         }
-        Button(role: .destructive) { rooms.leave(); dismiss() } label: { Text(r.host ? "Закрыть комнату" : "Выйти из комнаты").font(.semi(16)).frame(maxWidth: .infinity).padding(.vertical, 6) }.buttonStyle(.glass)
+        Button(role: .destructive) { rooms.leave(); dismiss() } label: { Text(r.host ? "Закрыть комнату" : "Выйти из комнаты").font(.semi(16)).frame(maxWidth: .infinity).padding(.vertical, 6) }.soft()
     }
 }

@@ -1,31 +1,49 @@
 import SwiftUI
 
-/// Quiet snow behind the lists (Winter.kt).
-struct Snow: View {
-    @Environment(\.accessibilityReduceMotion) private var still
-    @Environment(\.scenePhase) private var phase
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: still || phase != .active)) { c in
-            let p = c.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 60) / 60
-            Canvas { g, size in
-                let time = p * 2 * .pi
-                for i in 1...94 {
-                    let n = Double(i), layer = Double(i % 4)
-                    let y = (p * (2 + layer) + n * 0.7548777).truncatingRemainder(dividingBy: 1) * (size.height + 24) - 12
-                    let wind = sin(time * 2 + n * 0.07) * 19 + sin(time * (3 + layer) + n) * 9 + sin(time * 7 + n * 1.9) * 4
-                    let x = size.width * (n * 0.5698403).truncatingRemainder(dividingBy: 1) + wind, r = 0.55 + layer * 0.42
-                    let color = Color.white.opacity(0.18 + layer * 0.084)
-                    if i % 11 == 0 {
-                        var flake = Path()
-                        for arm in 0..<3 {
-                            let a = Double(arm) * 1.047198 + time * 2 + n, v = CGSize(width: cos(a) * r * 2.4, height: sin(a) * r * 2.4)
-                            flake.move(to: CGPoint(x: x - v.width, y: y - v.height)); flake.addLine(to: CGPoint(x: x + v.width, y: y + v.height))
-                        }
-                        g.stroke(flake, with: .color(color), style: StrokeStyle(lineWidth: 0.7, lineCap: .round))
-                    } else { g.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)), with: .color(color)) }
-                }
+/// Quiet snow behind the lists. Core Animation moves it, so the app spends nothing on it.
+struct Snow: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView { Field() }
+    func updateUIView(_ view: UIView, context: Context) {}
+    private final class Field: UIView {
+        override class var layerClass: AnyClass { CAEmitterLayer.self }
+        init() {
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+            guard let emitter = layer as? CAEmitterLayer else { return }
+            emitter.emitterShape = .line
+            emitter.emitterCells = UIAccessibility.isReduceMotionEnabled ? [] : (0..<4).map { layer in
+                let c = CAEmitterCell(), near = CGFloat(layer), flake = layer == 3
+                c.contents = Field.picture(flake)
+                c.birthRate = flake ? 0.5 : 3.2
+                c.lifetime = 40
+                c.velocity = 26 + near * 11; c.velocityRange = 9
+                c.emissionLongitude = .pi; c.emissionRange = 0.35
+                c.xAcceleration = near.truncatingRemainder(dividingBy: 2) == 0 ? 0.7 : -0.6
+                c.scale = flake ? 0.5 : 0.17 + near * 0.09; c.scaleRange = 0.06
+                c.color = UIColor.white.withAlphaComponent(flake ? 0.42 : 0.2 + near * 0.1).cgColor
+                c.spin = flake ? 0.5 : 0; c.spinRange = flake ? 0.9 : 0
+                return c
             }
-        }.allowsHitTesting(false).accessibilityHidden(true)
+            // the sky is already full when the page opens
+            emitter.beginTime = CACurrentMediaTime()
+            emitter.timeOffset = 38
+        }
+        required init?(coder: NSCoder) { nil }
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard let emitter = layer as? CAEmitterLayer else { return }
+            emitter.emitterPosition = CGPoint(x: bounds.midX, y: -12)
+            emitter.emitterSize = CGSize(width: bounds.width * 1.15, height: 1)
+        }
+        private static func picture(_ flake: Bool) -> CGImage? {
+            UIGraphicsImageRenderer(size: CGSize(width: 14, height: 14)).image { c in
+                UIColor.white.set()
+                guard flake else { c.cgContext.fillEllipse(in: CGRect(x: 1, y: 1, width: 12, height: 12)); return }
+                let p = UIBezierPath()
+                for i in 0..<3 { let a = CGFloat(i) * .pi / 3, v = CGPoint(x: cos(a) * 6, y: sin(a) * 6); p.move(to: CGPoint(x: 7 - v.x, y: 7 - v.y)); p.addLine(to: CGPoint(x: 7 + v.x, y: 7 + v.y)) }
+                p.lineWidth = 1.3; p.lineCapStyle = .round; p.stroke()
+            }.cgImage
+        }
     }
 }
 
@@ -54,20 +72,24 @@ struct Avatar: View {
     let url: String, name: String
     var side: CGFloat
     var hat = false
+    @State private var image: UIImage?
     var body: some View {
-        ZStack {
-            Circle().fill(LinearGradient(colors: [Store.shared.accent, Store.shared.accent.mix(with: Look.canvas, by: 0.45)], startPoint: .topLeading, endPoint: .bottomTrailing))
-            if url.isEmpty { Text(name.prefix(1).uppercased()).font(.hero(side * 0.38)).foregroundStyle(Look.onAccent) }
-            else { Cover(url: url, size: side > 60 ? 400 : 160, corner: side / 2) }
-        }.frame(width: side, height: side).overlay { if hat && Store.shared.winter { Hat() } }
+        let size = side > 60 ? 400 : 160
+        Circle().fill(LinearGradient(colors: [Store.shared.accent, Store.shared.accent.mix(with: Look.canvas, by: 0.45)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay { Text(name.prefix(1).uppercased()).font(.hero(side * 0.38)).foregroundStyle(Look.onAccent) }
+            .overlay { if let image = image ?? Images.shared.ready(url, size) { Image(uiImage: image).resizable().scaledToFill().frame(width: side, height: side).clipShape(.circle) } }
+            .overlay { Circle().strokeBorder(.white.opacity(0.16), lineWidth: max(1, side / 60)) }
+            .frame(width: side, height: side)
+            .overlay(alignment: .topLeading) { if hat && Store.shared.winter { Hat(side: side) } }
+            .task(id: url) { image = url.isEmpty ? nil : await Images.shared.load(url, size) }
     }
+    /// Santa's hat: (0, 0) is the avatar's top left corner and 1 is its side, as on Android
     private struct Hat: View {
+        let side: CGFloat
         var body: some View {
-            Canvas { g, size in
-                // the picture is drawn around the circle, so the canvas is wider than it
-                let w = size.width / 1.6
-                func p(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: (x + 0.3) * w, y: (y + 0.45) * w) }
-                func ball(_ x: Double, _ y: Double, _ r: Double, _ c: Color) { let o = p(x, y); g.fill(Path(ellipseIn: CGRect(x: o.x - r * w, y: o.y - r * w, width: 2 * r * w, height: 2 * r * w)), with: .color(c)) }
+            Canvas { g, _ in
+                func p(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: (x + 0.2) * side, y: (y + 0.4) * side) }
+                func ball(_ x: Double, _ y: Double, _ r: Double, _ c: Color) { let o = p(x, y); g.fill(Path(ellipseIn: CGRect(x: o.x - r * side, y: o.y - r * side, width: 2 * r * side, height: 2 * r * side)), with: .color(c)) }
                 var hat = Path()
                 hat.move(to: p(0.08, 0.22)); hat.addCurve(to: p(1.11, 0.03), control1: p(0.32, -0.32), control2: p(0.53, -0.39))
                 hat.addQuadCurve(to: p(0.78, 0.15), control: p(0.81, -0.06)); hat.closeSubpath()
@@ -77,11 +99,9 @@ struct Avatar: View {
                     ball(x, y, 0.087, Color(hex: 0xCFDFEC)); ball(x, y - 0.019, 0.079, .white)
                 }
                 ball(1.04, 0.045, 0.104, Color(hex: 0xDCEAF6)); ball(1.03, 0.023, 0.09, .white)
-            }.scaleEffect(1.6, anchor: .init(x: 0.5, y: 0.5)).offset(x: 0, y: 0).modifier(HatPlace()).allowsHitTesting(false).accessibilityHidden(true)
-        }
-        /// moves the drawing so that its (0.3, 0.45) falls on the corner of the avatar
-        private struct HatPlace: ViewModifier {
-            func body(content: Content) -> some View { GeometryReader { g in content.frame(width: g.size.width, height: g.size.width).offset(x: 0, y: -0.15 * g.size.width) } }
+            }
+            .frame(width: side * 1.5, height: side * 0.8).offset(x: -0.2 * side, y: -0.4 * side)
+            .allowsHitTesting(false).accessibilityHidden(true)
         }
     }
 }
@@ -142,6 +162,8 @@ struct AppIcon: Identifiable, Hashable {
                 : AppIcon(id: key == "pink" ? nil : key, name: accent.0, ink: c, back: [c.mix(with: Look.canvas, by: 0.72), Color(hex: 0x1B1122), Look.canvas])
         }
     }
+    /// the letter alone in the colour of the app, for the corner of the home page
+    static func mark(_ c: Color) -> AppIcon { AppIcon(id: nil, name: "", ink: c, back: [.clear, .clear]) }
     static let festive = [
         AppIcon(id: "santa", name: "Санта", ink: Color(hex: 0xFFF4F4), back: [Color(hex: 0xD92B45), Color(hex: 0x8E1231), Color(hex: 0x4A0A1E)]),
         AppIcon(id: "ice", name: "Лёд", ink: Color(hex: 0xC7F7FF), back: [Color(hex: 0x2B6C8F), Color(hex: 0x123A57), Color(hex: 0x0A1D33)]),

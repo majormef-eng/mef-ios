@@ -13,6 +13,9 @@ import SwiftUI
         await shot("01-welcome", 4)
         store.onboarded = true
         await shot("02-home", 5)
+        store.user = User(JSON(["id": "tour", "username": "mef", "displayName": "MEF", "avatar": store.chart.first?.cover ?? ""]))
+        await shot("02b-user", 2)
+        store.glass = 0; await shot("02c-flat", 1); store.glass = 1; await shot("02d-middle", 1); store.glass = 2
         do {
             let born = Date.now
             let found = try await Engine.shared.call("search", ["queen", true])
@@ -33,7 +36,7 @@ import SwiftUI
         await importTone()
         player.play(store.locals)
         await shot("03-playing", 4)
-        print("TOUR local time=\(player.time) bass=\(Pulse.now.bass) bands=\(Pulse.now.bands.prefix(8))")
+        print("TOUR local time=\(player.time) engine=\(Engine.shared.build) bass=\(Pulse.now.bass) bands=\(Pulse.now.bands.prefix(8))")
         for t in store.chart.prefix(25) {
             guard let o = try? await API.shared.get("lyrics", Store.lyricsQuery(t)), !o["words"].list.isEmpty else { continue }
             words.track = t
@@ -53,6 +56,7 @@ import SwiftUI
             await shot(name)
         }
         router.home = []
+        store.user = nil
         router.tab = .library; await shot("13-library")
         router.tab = .search; await shot("14-search")
         router.tab = .home

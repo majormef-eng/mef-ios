@@ -51,6 +51,7 @@ struct Root: View {
     @Bindable private var router = Router.shared
     @Bindable private var store = Store.shared
     @Environment(\.scenePhase) private var phase
+    @Namespace private var space
     var body: some View {
         TabView(selection: $router.tab) {
             Tab("Главная", systemImage: "house.fill", value: Router.Tab.home) { Stack(path: $router.home) { HomeView() } }
@@ -58,28 +59,22 @@ struct Root: View {
             Tab("Поиск", systemImage: "magnifyingglass", value: Router.Tab.search, role: .search) { Stack(path: $router.search) { SearchView() } }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
-        .tabViewBottomAccessory { MiniPlayer() }
-        .sheet(isPresented: $router.player) { PlayerView().presentationDragIndicator(.visible) }
-        .sheet(isPresented: $store.showAuth) { AuthView().presentationDetents([.large]) }
-        .overlay(alignment: .top) {
-            if let text = store.toast {
-                Text(text).font(.semi(14)).foregroundStyle(Look.text).multilineTextAlignment(.center)
-                    .padding(.horizontal, 18).padding(.vertical, 11).glassEffect(.regular, in: .capsule)
-                    .padding(.horizontal, 24).transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .animation(.spring(duration: 0.4), value: store.toast)
-        .onChange(of: phase) { Pulse.watched = phase != .background; if phase == .active { Task { await store.loadLibrary() } } }
+        .tabViewBottomAccessory { MiniPlayer().matchedTransitionSource(id: "player", in: space) }
+        .fullScreenCover(isPresented: $router.player) { PlayerView().navigationTransition(.zoom(sourceID: "player", in: space)) }
+        .sheet(isPresented: $store.showAuth) { AuthView().presentationDetents([.large]).sheetBack() }
+        .toasts()
+        .onChange(of: phase) { Pulse.watched = phase != .background; if phase == .active { Task { await store.resync() } } }
     }
 }
 
 struct Stack<Content: View>: View {
     @Binding var path: [Page]
     @ViewBuilder let content: () -> Content
+    @Namespace private var space
     var body: some View {
         NavigationStack(path: $path) {
-            content().scrollContentBackground(.hidden).background { PageBack(root: true) }.navigationDestination(for: Page.self) { page in
-                Group {
+            Fresh { content() }.scrollContentBackground(.hidden).background { PageBack(root: true) }.navigationDestination(for: Page.self) { page in
+                Fresh {
                     switch page {
                     case .album(let id, let title): AlbumView(id: id, title: title)
                     case .artist(let id, let name): ArtistView(id: id, name: name)
@@ -98,8 +93,20 @@ struct Stack<Content: View>: View {
                     case .profile(let ref): ProfileView(ref: ref)
                     case .importing: ImportView()
                     }
-                }.background { PageBack() }
+                }.background { PageBack() }.modifier(Grow(page: page, space: space)).environment(\.pageSpace, space)
             }
+        }
+        .environment(\.pageSpace, space)
+    }
+}
+
+/// A page with a cover opens out of the card that was touched.
+private struct Grow: ViewModifier {
+    let page: Page, space: Namespace.ID
+    func body(content: Content) -> some View {
+        switch page {
+        case .album, .artist, .playlist: content.navigationTransition(.zoom(sourceID: page, in: space))
+        default: content
         }
     }
 }

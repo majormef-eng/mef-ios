@@ -61,7 +61,8 @@ enum Keychain {
         do { (data, response) = try await URLSession.shared.data(for: r) }
         catch let e as URLError where e.code == .cancelled { throw CancellationError() }
         catch { throw APIError(message: "Нет соединения с сервером") }
-        let json = JSON.parse(data)
+        // thousands of likes are read away from the screen's thread
+        let json = data.count > 20_000 ? await Task.detached(priority: .userInitiated) { JSON.parse(data) }.value : JSON.parse(data)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             let text = json["error"]["message"].str

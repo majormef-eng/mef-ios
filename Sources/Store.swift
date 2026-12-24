@@ -28,6 +28,8 @@ import SwiftUI
     var style = UserDefaults.standard.string(forKey: "style") ?? "" { didSet { defaults.set(style, forKey: "style") } }
     /// snow and the holiday look: on in December and January until you decide
     var winter = UserDefaults.standard.object(forKey: "winter") as? Bool ?? [12, 1].contains(Calendar.current.component(.month, from: .now)) { didSet { defaults.set(winter, forKey: "winter") } }
+    /// 0 no glass, 1 on the buttons, 2 everywhere (Glass.swift)
+    var glass = UserDefaults.standard.object(forKey: "glass") as? Int ?? 2 { didSet { defaults.set(glass, forKey: "glass") } }
     /// 3D to the music
     var scene = UserDefaults.standard.bool(forKey: "scene") { didSet { defaults.set(scene, forKey: "scene") } }
     var cacheLimit = UserDefaults.standard.object(forKey: "cacheLimit") as? Int ?? 1000 { didSet { defaults.set(cacheLimit, forKey: "cacheLimit") } }
@@ -59,6 +61,7 @@ import SwiftUI
             catch let e as APIError where e.status == 401 { forget() }
             catch {}
         }
+        Task { release = await EngineUpdate.release() }
         async let home: () = loadHome()
         async let library: () = loadLibrary()
         _ = await (home, library)
@@ -67,8 +70,9 @@ import SwiftUI
     func loadHome() async {
         do {
             let o = try await api.get("home")
-            forYou = Track.list(o["forYou"])
-            chart = o["chart"].list.compactMap { Track($0["track"]) }
+            let new = (Track.list(o["forYou"]), o["chart"].list.compactMap { Track($0["track"]) })
+            if new.0 != forYou { forYou = new.0 }
+            if new.1 != chart { chart = new.1 }
             albums = o["albums"].list.compactMap { Album($0["album"]) }
             homeFailed = false
             keep("home", o)
@@ -76,18 +80,31 @@ import SwiftUI
     }
     func loadLibrary() async {
         guard api.token != nil else { likes = []; playlists = []; history = []; return }
-        if let o = try? await api.get("me/likes") { likes = Track.list(o); keep("likes", o) }
-        if let o = try? await api.get("me/playlists") { playlists = o.list.compactMap { Playlist($0) }; keep("playlists", o) }
-        if let o = try? await api.get("me/history") { history = Track.list(o); keep("history", o) }
+        synced = .now
+        if let o = try? await api.get("me/likes") {
+            let new = await Task.detached(priority: .userInitiated) { Track.list(o) }.value
+            // the same list again would redraw every row for nothing
+            if new != likes { likes = new; keep("likes", o) }
+        }
+        if let o = try? await api.get("me/playlists") { let new = o.list.compactMap { Playlist($0) }; if new != playlists { playlists = new; keep("playlists", o) } }
+        if let o = try? await api.get("me/history") { let new = Track.list(o); if new != history { history = new; keep("history", o) } }
         if let o = try? await api.get("notifications") { unread = o["unread"].int }
         syncLiked()
     }
+    @ObservationIgnored private var synced = Date.distantPast
+    /// on every return to the app, but not more often than once in two minutes
+    func resync() async { if Date.now.timeIntervalSince(synced) > 120 { await loadLibrary() } }
+    /// a newer version of the app, if there is one
+    var release: EngineUpdate.Release?
     func refreshUser() async { if let me = try? await api.get("me") { user = User(me); keep("me", me) } }
 
     private func page(_ name: String) -> URL { URL.applicationSupportDirectory.appending(path: "page-\(name).json") }
     private func keep(_ name: String, _ o: JSON) {
-        guard let raw = o.raw, let d = try? JSONSerialization.data(withJSONObject: raw) else { return }
-        try? d.write(to: page(name), options: .atomic)
+        let file = page(name)
+        Task.detached(priority: .utility) {
+            guard let raw = o.raw, let d = try? JSONSerialization.data(withJSONObject: raw) else { return }
+            try? d.write(to: file, options: .atomic)
+        }
     }
     private func recall(_ name: String) -> JSON { (try? Data(contentsOf: page(name))).map(JSON.parse) ?? JSON(nil) }
     private func forget() {

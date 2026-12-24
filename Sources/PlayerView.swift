@@ -23,90 +23,151 @@ struct PlayerView: View {
     private let player = Player.shared
     private let store = Store.shared
     @State private var pane = Pane.cover
-    @State private var tint = Look.raised
-    @State private var drag: Double?
     @State private var room = false
     @State private var sound = false
+    @Environment(\.dismiss) private var dismiss
     var body: some View {
         if let t = player.track {
             VStack(spacing: 0) {
-                HStack {
-                    Button { room = true } label: { HStack(spacing: 5) { Image(systemName: "person.2.wave.2.fill"); if let r = Rooms.shared.room { Text("\(r.count)").font(.semi(13)) } } }.foregroundStyle(Rooms.shared.room == nil ? Look.soft : store.accent).frame(minWidth: 44, minHeight: 44).accessibilityLabel("Слушать вместе")
-                    Text(Rooms.shared.room?.status ?? (player.isWave ? "Моя волна" : t.albumTitle)).font(.semi(13)).foregroundStyle(Look.soft).lineLimit(1).frame(maxWidth: .infinity)
-                    RoutePicker().frame(width: 44, height: 44).accessibilityLabel("Наушники и колонки")
-                }.padding(.horizontal, 16).padding(.top, 18)
+                top(t)
                 Group {
                     switch pane {
-                    case .cover:
-                        Cover(url: t.cover, size: 900, corner: 20).shadow(color: .black.opacity(0.45), radius: 30, y: 14).padding(.horizontal, 28)
-                            .thump(1.4).scaleEffect(player.playing ? 1 : 0.9).animation(.spring(duration: 0.45, bounce: 0.25), value: player.playing)
-                            .gesture(DragGesture(minimumDistance: 30).onEnded { g in if g.translation.width < -70 { player.next() } else if g.translation.width > 70 { player.previous() } })
+                    case .cover: Art(track: t)
                     case .lyrics: LyricsView(track: t).id(t.id)
                     case .queue: QueueView()
                     }
-                }.frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity)
-                HStack {
+                }.frame(maxWidth: .infinity, maxHeight: .infinity).transition(.blurReplace)
+                HStack(spacing: 4) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(t.title).font(.bold(23)).onTapGesture { if !t.albumId.isEmpty { Router.shared.open(.album(t.albumId, t.albumTitle)) } }
                         Text(t.artist).font(.semi(16)).foregroundStyle(Look.soft).onTapGesture { if !t.artistId.isEmpty { Router.shared.open(.artist(t.artistId, t.artist)) } }
-                    }.lineLimit(1)
-                    Spacer()
-                    Button { store.toggleLike(t) } label: {
-                        Image(systemName: store.likedIds.contains(t.id) ? "heart.fill" : "heart").font(.title2).foregroundStyle(store.likedIds.contains(t.id) ? store.accent : Look.text)
-                            .symbolEffect(.bounce, value: store.likedIds.contains(t.id)).frame(width: 44, height: 44)
-                    }.accessibilityLabel("Мне нравится").sensoryFeedback(.impact(weight: .light), trigger: store.likedIds.contains(t.id))
-                    Menu { TrackMenu(track: t) } label: { Image(systemName: "ellipsis").font(.title3).foregroundStyle(Look.text).frame(width: 40, height: 44) }.accessibilityLabel("Действия с треком")
-                }.padding(.horizontal, 26).padding(.top, 12)
-                VStack(spacing: 2) {
-                    Slider(value: Binding(get: { min(drag ?? player.position, max(player.duration, 1)) }, set: { drag = $0 }), in: 0...max(player.duration, 1)) { editing in
-                        if !editing, let d = drag { player.seek(d); drag = nil }
-                    }.tint(Look.text).accessibilityLabel("Перемотка")
-                    HStack { Text(clock(drag ?? player.position)); Spacer(); Text(clock(player.duration)) }.font(.body(12)).monospacedDigit().foregroundStyle(Look.soft)
-                }.padding(.horizontal, 26).padding(.top, 8)
-                controls.padding(.top, 6)
-                HStack {
-                    paneButton("quote.bubble", "Текст", .lyrics)
-                    Spacer()
-                    Button { store.isSaved(t) ? store.say("Трек уже скачан") : store.download(t) } label: {
-                        Group { if let p = store.loading[t.id] { ProgressView(value: p).progressViewStyle(.circular) } else { Image(systemName: store.isSaved(t) ? "checkmark.circle.fill" : "arrow.down") } }.frame(width: 24, height: 24)
-                    }.buttonStyle(.glass).accessibilityLabel("Скачать")
-                    Button { sound = true } label: { Image(systemName: "slider.vertical.3").foregroundStyle(Sound.shared.now.enabled ? store.accent : Look.text).frame(width: 24, height: 24) }.buttonStyle(.glass).accessibilityLabel("Звук")
-                    Spacer()
-                    paneButton("list.bullet", "Очередь", .queue)
-                }.padding(.horizontal, 26).padding(.vertical, 18)
+                    }.lineLimit(1).id(t.id).transition(.blurReplace)
+                    Spacer(minLength: 8)
+                    if !t.isLocal {
+                        Button { store.toggleLike(t) } label: {
+                            Image(systemName: store.likedIds.contains(t.id) ? "heart.fill" : "heart").font(.title2).foregroundStyle(store.likedIds.contains(t.id) ? store.accent : Look.text)
+                                .contentTransition(.symbolEffect(.replace)).symbolEffect(.bounce, value: store.likedIds.contains(t.id)).frame(width: 44, height: 44)
+                        }.buttonStyle(Press()).accessibilityLabel("Мне нравится").sensoryFeedback(.impact(weight: .light), trigger: store.likedIds.contains(t.id))
+                    }
+                    Menu { TrackMenu(track: t) } label: { Image(systemName: "ellipsis").font(.title3).foregroundStyle(Look.text).frame(width: 44, height: 44).contentShape(.rect) }.accessibilityLabel("Действия с треком")
+                }.padding(.leading, 28).padding(.trailing, 16).padding(.top, 8)
+                Progress().padding(.horizontal, 28).padding(.top, 8)
+                controls.padding(.top, 4)
+                bottom(t).padding(.horizontal, 28).padding(.top, 14).padding(.bottom, 12)
             }
+            .animation(.smooth(duration: 0.35), value: t.id)
             .foregroundStyle(Look.text)
-            .background { LinearGradient(colors: [tint, Look.canvas], startPoint: .top, endPoint: .bottom).ignoresSafeArea() }
-            .presentationBackground(Look.canvas)
-            .sheet(isPresented: $room) { RoomView().presentationDetents([.medium, .large]) }
-            .sheet(isPresented: $sound) { NavigationStack { SoundView().background(Look.surface).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { sound = false } } } } }
-            .task(id: t.cover) { let c = await Images.shared.tint(t.cover); withAnimation(.easeInOut(duration: 0.7)) { tint = c } }
+            .background { Light(cover: t.cover) }
+            .toasts()
+            .sheet(isPresented: $room) { RoomView().presentationDetents([.medium, .large]).sheetBack() }
+            .sheet(isPresented: $sound) { NavigationStack { SoundView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { sound = false } } } }.sheetBack() }
+        } else { Color.clear.onAppear { dismiss() } }
+    }
+    private func top(_ t: Track) -> some View {
+        HStack {
+            Button { dismiss() } label: { Image(systemName: "chevron.down").font(.system(size: 18, weight: .semibold)).frame(width: 44, height: 44).contentShape(.rect) }.buttonStyle(Press()).accessibilityLabel("Свернуть плеер")
+            Text(Rooms.shared.room?.status ?? (player.isWave ? "Моя волна" : t.albumTitle)).font(.semi(14)).foregroundStyle(Look.soft).lineLimit(1).frame(maxWidth: .infinity).contentTransition(.opacity)
+            Button { room = true } label: {
+                Image(systemName: "person.2.wave.2.fill").font(.system(size: 17)).frame(width: 44, height: 44).contentShape(.rect)
+                    .overlay(alignment: .topTrailing) { if let r = Rooms.shared.room { Text("\(r.count)").font(.semi(11)).foregroundStyle(Look.onAccent).padding(.horizontal, 5).padding(.vertical, 1).background(store.accent, in: .capsule) } }
+            }.buttonStyle(Press()).foregroundStyle(Rooms.shared.room == nil ? Look.soft : store.accent).accessibilityLabel("Слушать вместе")
+        }.padding(.horizontal, 16).padding(.top, 4)
+    }
+    private func bottom(_ t: Track) -> some View {
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 0) {
+                paneButton("quote.bubble", "Текст", .lyrics)
+                Spacer(minLength: 0)
+                Button { sound = true } label: { Image(systemName: "slider.vertical.3").foregroundStyle(Sound.shared.now.enabled ? store.accent : Look.text).frame(width: 26, height: 28) }.soft().accessibilityLabel("Звук")
+                Spacer(minLength: 0)
+                RoutePicker().frame(width: 34, height: 34).padding(4).accessibilityLabel("Наушники и колонки")
+                Spacer(minLength: 0)
+                Button { store.isSaved(t) ? store.say("Трек уже скачан") : store.download(t) } label: {
+                    Group { if let p = store.loading[t.id] { ProgressView(value: p).progressViewStyle(.circular) } else { Image(systemName: store.isSaved(t) ? "checkmark" : "arrow.down").contentTransition(.symbolEffect(.replace)) } }.frame(width: 26, height: 28)
+                }.soft().accessibilityLabel("Скачать")
+                Spacer(minLength: 0)
+                paneButton("list.bullet", "Очередь", .queue)
+            }
         }
     }
     private var controls: some View {
-        HStack {
+        HStack(spacing: 0) {
             small("shuffle", player.shuffle, "Перемешать") { player.toggleShuffle() }
-            Spacer()
-            Button { player.previous() } label: { Image(systemName: "backward.fill").font(.system(size: 28)).frame(width: 60, height: 60) }.accessibilityLabel("Предыдущий трек")
+            Spacer(minLength: 0)
+            Button { player.previous() } label: { Image(systemName: "backward.fill").font(.system(size: 28)).frame(width: 64, height: 64).contentShape(.rect) }.buttonStyle(Press()).accessibilityLabel("Предыдущий трек")
+            Spacer(minLength: 0)
             Button { player.toggle() } label: {
                 ZStack {
                     Circle().fill(store.accent)
                     if player.buffering { ProgressView().tint(Look.onAccent) }
                     else { Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 32)).foregroundStyle(Look.onAccent).contentTransition(.symbolEffect(.replace)) }
                 }.frame(width: 76, height: 76)
-            }.buttonStyle(Press()).accessibilityLabel(player.playing ? "Пауза" : "Играть")
-            Button { player.next() } label: { Image(systemName: "forward.fill").font(.system(size: 28)).frame(width: 60, height: 60) }.accessibilityLabel("Следующий трек")
-            Spacer()
+            }.buttonStyle(Press()).accessibilityLabel(player.playing ? "Пауза" : "Играть").sensoryFeedback(.impact(weight: .medium), trigger: player.playing)
+            Spacer(minLength: 0)
+            Button { player.next() } label: { Image(systemName: "forward.fill").font(.system(size: 28)).frame(width: 64, height: 64).contentShape(.rect) }.buttonStyle(Press()).accessibilityLabel("Следующий трек")
+            Spacer(minLength: 0)
             small(player.repeating == .one ? "repeat.1" : "repeat", player.repeating != .off, "Повтор") { player.cycleRepeat() }
-        }.padding(.horizontal, 22)
+        }.padding(.horizontal, 20)
     }
     private func small(_ icon: String, _ on: Bool, _ name: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) { Image(systemName: icon).font(.title3).foregroundStyle(on ? store.accent : Look.soft).frame(width: 44, height: 44) }.accessibilityLabel(name)
+        Button(action: run) { Image(systemName: icon).font(.title3).foregroundStyle(on ? store.accent : Look.soft).contentTransition(.symbolEffect(.replace)).frame(width: 44, height: 44).contentShape(.rect) }.buttonStyle(Press()).sensoryFeedback(.selection, trigger: on).accessibilityLabel(name)
     }
     private func paneButton(_ icon: String, _ title: String, _ target: Pane) -> some View {
-        Button { withAnimation(.easeInOut(duration: 0.28)) { pane = pane == target ? .cover : target } } label: {
-            Label(title, systemImage: icon).font(.semi(13)).foregroundStyle(pane == target ? store.accent : Look.text)
-        }.buttonStyle(.glass)
+        Button { withAnimation(.smooth(duration: 0.38)) { pane = pane == target ? .cover : target } } label: {
+            Image(systemName: icon).foregroundStyle(pane == target ? store.accent : Look.text).frame(width: 26, height: 28)
+        }.soft().accessibilityLabel(title)
+    }
+}
+
+/// The cover; a swipe changes the track and the cover follows the finger.
+private struct Art: View {
+    let track: Track
+    private let player = Player.shared
+    @State private var drag: CGFloat = 0
+    var body: some View {
+        GeometryReader { g in
+            let side = max(120, min(g.size.width - 56, g.size.height - 28))
+            Cover(url: track.cover, size: 900, corner: 24).frame(width: side, height: side).shadow(color: .black.opacity(0.4), radius: 28, y: 14)
+                .id(track.id).transition(.blurReplace)
+                .thump(1.4).scaleEffect(player.playing ? 1 : 0.9).animation(.spring(duration: 0.5, bounce: 0.28), value: player.playing)
+                .offset(x: drag).rotationEffect(.degrees(drag / 28)).opacity(1 - abs(drag) / 600)
+                .position(x: g.size.width / 2, y: g.size.height / 2)
+        }
+        .contentShape(.rect)
+        .gesture(DragGesture(minimumDistance: 18)
+            .onChanged { v in if abs(v.translation.width) > abs(v.translation.height) || drag != 0 { drag = v.translation.width * 0.7 } }
+            .onEnded { v in
+                let far = v.predictedEndTranslation.width
+                if drag != 0, far < -140 { player.next() } else if drag != 0, far > 140 { player.previous() }
+                withAnimation(.spring(duration: 0.45, bounce: 0.3)) { drag = 0 }
+            })
+    }
+}
+
+/// The time line alone: it moves four times a second and must not redraw the whole player.
+private struct Progress: View {
+    private let player = Player.shared
+    @State private var drag: Double?
+    var body: some View {
+        VStack(spacing: 2) {
+            Slider(value: Binding(get: { min(drag ?? player.position, max(player.duration, 1)) }, set: { drag = $0 }), in: 0...max(player.duration, 1)) { editing in
+                if !editing, let d = drag { player.seek(d); drag = nil }
+            }.tint(Look.text).accessibilityLabel("Перемотка")
+            HStack { Text(clock(drag ?? player.position)); Spacer(); Text(clock(player.duration)) }.font(.body(12)).monospacedDigit().foregroundStyle(Look.soft)
+        }
+    }
+}
+
+/// The light of the cover behind the player.
+private struct Light: View {
+    let cover: String
+    @State private var tint = Look.raised
+    var body: some View {
+        ZStack {
+            if Store.shared.glass == 0 || cover.isEmpty { LinearGradient(colors: [tint, Look.canvas], startPoint: .top, endPoint: .bottom) }
+            else { Backdrop(url: cover, dim: 0.22); LinearGradient(colors: [.clear, Look.canvas.opacity(0.6)], startPoint: .center, endPoint: .bottom) }
+        }.ignoresSafeArea()
+        .task(id: cover) { let c = await Images.shared.tint(cover); withAnimation(.smooth(duration: 0.7)) { tint = c } }
     }
 }
 
@@ -115,7 +176,7 @@ struct QueueView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 2) {
+                LazyVStack(spacing: 6) {
                     ForEach(Array(player.queue.enumerated()), id: \.offset) { i, t in
                         TrackRow(track: t, remove: i == player.index ? nil : { _ in player.remove(i) }) { player.jump(i) }.opacity(i < player.index ? 0.45 : 1).id(i)
                     }
@@ -146,7 +207,7 @@ struct LyricsView: View {
                                 Button("Текст позже", systemImage: "forward") { move(-500) }
                                 if shift != 0 { Button("Сбросить") { move(-shift) } }
                             }
-                        } label: { Image(systemName: "textformat.size").frame(width: 24, height: 26) }.buttonStyle(.glass).padding(.trailing, 18).accessibilityLabel("Настройки текста")
+                        } label: { Image(systemName: "textformat.size").frame(width: 24, height: 26) }.soft().padding(.trailing, 18).accessibilityLabel("Настройки текста")
                     }
                 }
                 else if !l.plain.isEmpty { ScrollView { Text(l.plain).font(.bold(21)).lineSpacing(8).frame(maxWidth: .infinity, alignment: .leading).padding(26) } }
@@ -187,51 +248,90 @@ struct LyricsView: View {
             try await Task.sleep(for: .seconds(5))
         }
     }
-    private func synced(_ lines: [LyricLine]) -> some View {
-        TimelineView(.animation(minimumInterval: 1 / 60, paused: !player.playing)) { _ in
-            let now = Int(player.time * 1000) + shift
-            Rows(lines: lines, active: lines.lastIndex { $0.start <= now + 150 } ?? -1, now: now, touched: $touched)
-        }
-    }
+    private func synced(_ lines: [LyricLine]) -> some View { Rows(lines: lines, shift: shift, touched: $touched).id(lines.count) }
+
+    /// The page is built once. Only the number of the sung line changes it, and only that line follows the clock.
     private struct Rows: View {
-        let lines: [LyricLine], active: Int, now: Int
+        let lines: [LyricLine], shift: Int
         @Binding var touched: Date
+        @State private var active = -1
+        @State private var place = ScrollPosition(idType: Int.self)
+        private let player = Player.shared
+        private func current() -> Int {
+            let now = Int(player.time * 1000) + shift + 120
+            // the lines are in order: half of them drops out at every step
+            var low = 0, high = lines.count
+            while low < high { let mid = (low + high) / 2; if lines[mid].start <= now { low = mid + 1 } else { high = mid } }
+            return low - 1
+        }
         var body: some View {
-            ScrollViewReader { proxy in
+            GeometryReader { g in
                 ScrollView(showsIndicators: false) {
-                    LazyVStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 22) {
+                        if let first = lines.first, first.start > 2500 { Dots(until: first.start, shift: shift, on: active < 0) }
                         ForEach(lines) { l in
-                            Line(line: l, on: l.id == active, now: l.id == active ? now : 0).equatable()
-                                .contentShape(.rect).onTapGesture { Player.shared.seek(Double(l.start) / 1000) }.id(l.id)
+                            Line(line: l, distance: active < 0 ? 2 : abs(l.id - active), shift: shift).equatable()
+                                .contentShape(.rect).onTapGesture { touched = .distantPast; player.seek(Double(l.start - shift) / 1000) }.id(l.id)
                         }
-                    }.padding(.horizontal, 26).padding(.vertical, 160)
+                    }.scrollTargetLayout().padding(.horizontal, 28).padding(.top, g.size.height * 0.36).padding(.bottom, g.size.height * 0.6)
                 }
-                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12), .init(color: .black, location: 0.86), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-                .simultaneousGesture(DragGesture().onChanged { _ in touched = .now })
-                .onChange(of: active, initial: true) {
-                    // after a swipe the reader keeps control for a few seconds
-                    if active >= 0, Date.now.timeIntervalSince(touched) > 3 { withAnimation(.spring(duration: 0.6)) { proxy.scrollTo(active, anchor: UnitPoint(x: 0.5, y: 0.36)) } }
+                .scrollPosition($place, anchor: UnitPoint(x: 0.5, y: 0.38))
+                .onScrollPhaseChange { _, phase in if phase == .interacting { touched = .now } }
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.14), .init(color: .black, location: 0.82), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+            }
+            .background {
+                TimelineView(.animation(minimumInterval: 1 / 30, paused: !player.playing)) { _ in
+                    let now = current()
+                    Color.clear.onChange(of: now, initial: true) { move(now) }
                 }
             }
+            .onChange(of: player.position) { if !player.playing { move(current()) } }
+        }
+        private func move(_ to: Int) {
+            guard to != active else { return }
+            let far = active < 0 || abs(to - active) > 6
+            withAnimation(.smooth(duration: 0.45)) { active = to }
+            // after a swipe the reader keeps control for a few seconds
+            guard to >= 0, Date.now.timeIntervalSince(touched) > 3 else { return }
+            withAnimation(far ? .smooth(duration: 0.4) : .spring(duration: 0.75, bounce: 0.08)) { place.scrollTo(id: to, anchor: UnitPoint(x: 0.5, y: 0.38)) }
         }
     }
-    /// only the sung line is drawn again on every frame
     private struct Line: View, Equatable {
-        let line: LyricLine, on: Bool, now: Int
-        nonisolated static func == (a: Line, b: Line) -> Bool { a.line.id == b.line.id && a.on == b.on && a.now == b.now }
+        let line: LyricLine, distance: Int, shift: Int
+        private var on: Bool { distance == 0 }
+        nonisolated static func == (a: Line, b: Line) -> Bool { a.line == b.line && min(a.distance, 4) == min(b.distance, 4) && a.shift == b.shift }
         var body: some View {
             Group {
-                if on, !line.words.isEmpty { text.textRenderer(Karaoke(now: now, tint: Store.shared.accent)) }
-                else { Text(line.text).opacity(on ? 1 : 0.34) }
+                if line.words.isEmpty { Text(line.text) }
+                else {
+                    // the same text always, so nothing jumps when a line's turn comes
+                    TimelineView(.animation(paused: !on || !Player.shared.playing)) { _ in
+                        text.textRenderer(Karaoke(now: on ? Int(Player.shared.time * 1000) + shift : .max, tint: Store.shared.accent))
+                    }
+                }
             }
-            .font(.bold(26)).foregroundStyle(Look.text).frame(maxWidth: .infinity, alignment: .leading)
-            .scaleEffect(on ? 1 : 0.96, anchor: .leading).animation(.spring(duration: 0.4), value: on)
+            .font(.bold(27)).foregroundStyle(Look.text).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+            .scaleEffect(on ? 1 : 0.94, anchor: .leading).opacity(on ? 1 : distance == 1 ? 0.42 : distance == 2 ? 0.32 : 0.24)
         }
         private var text: Text {
             line.words.enumerated().reduce(Text("")) { sum, w in
                 let word = w.element.text.trimmingCharacters(in: .whitespaces)
                 return sum + Text(word).customAttribute(Sung(start: w.element.start, end: w.element.end)) + Text(w.offset + 1 < line.words.count ? " " : "")
             }
+        }
+    }
+    /// three dots breathe while the song has not reached its first words
+    private struct Dots: View {
+        let until: Int, shift: Int, on: Bool
+        var body: some View {
+            TimelineView(.animation(paused: !on || !Player.shared.playing)) { c in
+                let t = c.date.timeIntervalSinceReferenceDate, part = min(1, max(0, (Player.shared.time * 1000 + Double(shift)) / Double(until)))
+                HStack(spacing: 10) {
+                    ForEach(0..<3, id: \.self) { i in
+                        Circle().fill(Look.text).frame(width: 13, height: 13).opacity(0.25 + 0.75 * min(1, max(0, part * 3 - Double(i)))).scaleEffect(0.9 + 0.14 * sin(t * 2.6 + Double(i) * 0.5))
+                    }
+                }
+            }.frame(height: on ? 30 : 0).opacity(on ? 1 : 0)
         }
     }
 }
@@ -246,7 +346,7 @@ struct Karaoke: TextRenderer {
         for line in layout {
             for run in line {
                 guard let w = run[Sung.self], now < w.end + 450 else { ctx.draw(run); continue }
-                let part = min(1, max(0, Double(now - w.start) / Double(max(80, w.end - w.start))))
+                let raw = min(1, max(0, Double(now - w.start) / Double(max(80, w.end - w.start)))), part = raw * raw * (3 - 2 * raw) * 0.35 + raw * 0.65
                 let box = run.typographicBounds.rect.insetBy(dx: -10, dy: -10)
                 if part < 1 { var dim = ctx; dim.opacity = 0.34; dim.draw(run) }
                 guard part > 0 else { continue }
@@ -256,7 +356,7 @@ struct Karaoke: TextRenderer {
                 if part < 1 {
                     let x = box.minX + 10 + (box.width - 20) * part
                     lit.clipToLayer { mask in
-                        mask.fill(Path(box), with: .linearGradient(Gradient(colors: [.white, .clear]), startPoint: CGPoint(x: x - 8, y: 0), endPoint: CGPoint(x: x + 8, y: 0)))
+                        mask.fill(Path(box), with: .linearGradient(Gradient(colors: [.white, .clear]), startPoint: CGPoint(x: x - 13, y: 0), endPoint: CGPoint(x: x + 13, y: 0)))
                     }
                 }
                 lit.draw(run)

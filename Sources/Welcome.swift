@@ -59,12 +59,12 @@ struct Onboarding: View {
                 }
             }.padding(.horizontal, 24).padding(.bottom, 12)
         }
-        .sheet(isPresented: Binding(get: { auth != nil }, set: { if !$0 { auth = nil } })) { AuthView(register: auth ?? false) }
+        .sheet(isPresented: Binding(get: { auth != nil }, set: { if !$0 { auth = nil } })) { AuthView(register: auth ?? false).sheetBack() }
     }
     @ViewBuilder private func wide(_ title: String, prominent: Bool, _ run: @escaping () -> Void) -> some View {
         let label = Text(title).font(.semi(17)).frame(maxWidth: .infinity).padding(.vertical, 8)
-        if prominent { Button(action: run) { label.foregroundStyle(Look.onAccent) }.buttonStyle(.glassProminent) }
-        else { Button(action: run) { label.foregroundStyle(.white) }.buttonStyle(.glass) }
+        if prominent { Button(action: run) { label.foregroundStyle(Look.onAccent) }.main() }
+        else { Button(action: run) { label.foregroundStyle(.white) }.soft() }
     }
 }
 
@@ -85,14 +85,14 @@ struct AuthView: View {
             VStack(spacing: 14) {
                 Text(register ? "Аккаунт mef" : "С возвращением").font(.hero(26)).padding(.top, 34).padding(.bottom, 8)
                 Picker("Вход или регистрация", selection: $register.animation(.spring(duration: 0.35))) { Text("Вход").tag(false); Text("Регистрация").tag(true) }.pickerStyle(.segmented)
-                Button { run { try await store.google(web) } } label: { Text("Продолжить с Google").font(.semi(16)).frame(maxWidth: .infinity).padding(.vertical, 7) }.buttonStyle(.glass)
+                Button { run { try await store.google(web) } } label: { Text("Продолжить с Google").font(.semi(16)).frame(maxWidth: .infinity).padding(.vertical, 7) }.soft()
                 Text(register ? "или с почтой" : "или по почте и паролю").font(.body(13)).foregroundStyle(Look.dim)
                 if register {
                     field("Имя", $name).textContentType(.name)
                     field("Ник: латиница, цифры, точка и _", $nick).textInputAutocapitalization(.never)
                 }
                 field(register ? "Почта" : "Почта или ник", $login).keyboardType(.emailAddress).textInputAutocapitalization(.never).textContentType(.username)
-                SecureField(register ? "Пароль, от 8 символов" : "Пароль", text: $password).textContentType(register ? .newPassword : .password).font(.body(16)).padding(16).background(Look.raised, in: .rect(cornerRadius: 16))
+                SecureField(register ? "Пароль, от 8 символов" : "Пароль", text: $password).textContentType(register ? .newPassword : .password).font(.body(16)).padding(16).pane(16)
                 if !error.isEmpty { Text(error).font(.body(14)).foregroundStyle(Color(hex: 0xFF8A8A)).multilineTextAlignment(.center) }
                 Button {
                     run {
@@ -100,13 +100,13 @@ struct AuthView: View {
                         else { try await store.login(login, password) }
                     }
                 } label: { Group { if busy { ProgressView() } else { Text(register ? "Создать аккаунт" : "Войти").font(.semi(17)).foregroundStyle(Look.onAccent) } }.frame(maxWidth: .infinity).padding(.vertical, 8) }
-                    .buttonStyle(.glassProminent).disabled(!ready || busy)
+                    .main().disabled(!ready || busy)
             }.padding(24)
         }
-        .foregroundStyle(Look.text).background(Look.surface).presentationDragIndicator(.visible)
+        .foregroundStyle(Look.text).presentationDragIndicator(.visible).toasts()
     }
     private func field(_ hint: String, _ text: Binding<String>) -> some View {
-        TextField(hint, text: text).font(.body(16)).autocorrectionDisabled().padding(16).background(Look.raised, in: .rect(cornerRadius: 16))
+        TextField(hint, text: text).font(.body(16)).autocorrectionDisabled().padding(16).pane(16)
     }
     private func run(_ work: @escaping () async throws -> Void) {
         busy = true; error = ""

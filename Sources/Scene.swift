@@ -191,6 +191,14 @@ struct PageBack: View {
     var body: some View {
         ZStack {
             Look.canvas
+            if store.glass == 2, !(root && store.scene) {
+                // glass needs light behind it: the cover that plays, or the accent colour
+                if let cover = Player.shared.track?.cover, !cover.isEmpty { Backdrop(url: cover, dim: 0.62) }
+                else {
+                    RadialGradient(colors: [store.accent.opacity(0.3), .clear], center: .init(x: 0.9, y: 0.12), startRadius: 0, endRadius: 420)
+                    RadialGradient(colors: [Color(hex: 0x6A5BD6).opacity(0.24), .clear], center: .init(x: 0.05, y: 0.7), startRadius: 0, endRadius: 460)
+                }
+            }
             if root && store.scene {
                 SceneView(tint: tint, brand: store.accent)
                 // the words and the lists above stay readable
