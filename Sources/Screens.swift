@@ -137,7 +137,7 @@ struct SearchView: View {
                 else {
                     HStack { Text("Ты искал").font(.bold(18)); Spacer(); Button("Очистить") { saved = "" }.font(.semi(14)) }.padding(20)
                     ForEach(recent, id: \.self) { q in
-                        Button { query = q } label: { Label(q, systemImage: "clock").font(.semi(15)).foregroundStyle(Look.text).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 11) }
+                        Button { query = q } label: { Label(q, systemImage: "clock").font(.semi(15)).foregroundStyle(Look.text).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 13).sheet(16).contentShape(.rect).rowEdge() }.buttonStyle(Press()).cascade(recent.firstIndex(of: q) ?? 0)
                     }
                 }
             } else if busy && tracks.isEmpty { ProgressView().controlSize(.large).frame(height: 300) }
@@ -209,7 +209,7 @@ struct LibraryView: View {
                             Cover(url: p.cover).frame(width: 56)
                             VStack(alignment: .leading, spacing: 3) { Text(p.title).font(.semi(15)).foregroundStyle(Look.text); Text(plural(p.count, "трек", "трека", "треков")).font(.body(13)).foregroundStyle(Look.dim) }
                             Spacer()
-                        }.padding(8).sheet(18).rowEdge()
+                        }.padding(8).sheet(18).rowEdge().cascade(7)
                     }.buttonStyle(Press())
                     .contextMenu { Button("Переименовать", systemImage: "pencil") { name = p.title; renaming = p }; Button("Удалить", systemImage: "trash", role: .destructive) { store.attempt { try await API.shared.call("DELETE", "playlists/\(p.id)"); await store.loadLibrary() } } }
                 }
@@ -280,9 +280,9 @@ struct TrackPage: View {
             if tracks.isEmpty { Notice(icon: icon, title: "Здесь пока пусто", text: title == LocalFiles.title ? "Добавь музыку из приложения «Файлы»: MP3, M4A, FLAC или WAV." : "Треки появятся, когда ты их добавишь.") } else { TrackList(tracks: shown, remove: remove) }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.audio], allowsMultipleSelection: true) { r in if let urls = try? r.get() { Task { await Store.shared.importFiles(urls) } } }
-        .background(alignment: .top) {
+        .background {
             if !cover.isEmpty {
-                Backdrop(url: cover, dim: 0.2).frame(height: 620).mask(LinearGradient(stops: [.init(color: .black, location: 0.25), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)).ignoresSafeArea()
+                VStack(spacing: 0) { Backdrop(url: cover, dim: 0.2).frame(height: 620); Spacer(minLength: 0) }.mask(LinearGradient(stops: [.init(color: .black, location: 0.16), .init(color: .clear, location: 0.66)], startPoint: .top, endPoint: .bottom)).ignoresSafeArea()
             }
         }
         .navigationBarTitleDisplayMode(.inline)

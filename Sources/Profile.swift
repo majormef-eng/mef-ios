@@ -24,7 +24,7 @@ struct ProfileView: View {
         let u = p["user"], name = u["displayName"].str.isEmpty ? u["username"].str : u["displayName"].str
         return ScrollView {
             VStack(spacing: 8) {
-                Avatar(url: u["avatar"].str, name: name, side: 120, hat: true).thump(1.4).padding(.top, 24)
+                Avatar(url: u["avatar"].str, name: name, side: 120, hat: true).thump(1.4).padding(.top, 24).cascade(0)
                 Text(name).font(NameFont.of(u["nameFont"].str, 28)).multilineTextAlignment(.center).padding(.top, 6)
                 Text("@" + u["username"].str).font(.body(15)).foregroundStyle(Look.dim)
                 if u["id"].str == Person.projectOwner { HStack(spacing: 6) { Crown(side: 15); Text("Владелец проекта").font(.semi(14)).foregroundStyle(Crown.gold) }.padding(.horizontal, 14).padding(.vertical, 7).background(Crown.gold.opacity(0.12), in: .capsule) }
@@ -44,10 +44,10 @@ struct ProfileView: View {
                     stat("\(p["stats"]["monthTracks"].int)", "треков")
                     stat("\(p["stats"]["likes"].int)", "любимых")
                     stat("\(p["friends"].int)", "друзей")
-                }.padding(16).pane(20).padding(.horizontal, 20).padding(.top, 14)
+                }.padding(16).pane(24).padding(.horizontal, 20).padding(.top, 14).cascade(3)
             }
             if !p["canSee"].bool { Notice(icon: "lock.fill", title: p["relation"].str == "friend" ? "Статистика скрыта" : "Только для друзей", text: p["relation"].str == "friend" ? "Музыку этого профиля видит только владелец." : "Подружитесь, и здесь появится музыка.") }
-            ForEach(Array(p["modules"].list.enumerated()), id: \.offset) { _, m in module(m) }
+            ForEach(Array(p["modules"].list.enumerated()), id: \.offset) { i, m in VStack(spacing: 0) { module(m) }.cascade(i + 4) }
             Color.clear.frame(height: 24)
         }
     }
@@ -279,7 +279,7 @@ struct ImportView: View {
             HStack(alignment: .top, spacing: 12) {
                 Text("\(i + 1)").font(.semi(13)).foregroundStyle(Color(hex: s.color)).frame(width: 26, height: 26).background(Color(hex: s.color).opacity(0.2), in: .circle)
                 Text(text).font(.body(15)).foregroundStyle(Look.soft).padding(.top, 3)
-            }
+            }.cascade(i + 1)
         }
         HStack {
             TextField(s.hint, text: $link).font(.body(16)).textInputAutocapitalization(.never).autocorrectionDisabled()

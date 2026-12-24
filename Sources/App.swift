@@ -25,7 +25,10 @@ enum Page: Hashable {
 
 @main struct MEFApp: App {
     private let store = Store.shared
-    init() { Engine.shared.start() }
+    init() {
+        Engine.shared.start()
+        if let font = UIFont(name: "MefHero", size: 28) { UINavigationBar.appearance().largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: font)] }
+    }
     var body: some Scene {
         WindowGroup {
             ZStack {

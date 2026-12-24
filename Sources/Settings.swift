@@ -211,8 +211,8 @@ struct SoundView: View {
                     VStack(alignment: .leading, spacing: 2) { Text("Сейчас играет на").font(.body(13)).foregroundStyle(Look.dim); Text(output).font(.semi(17)) }
                     Spacer()
                     RoutePicker().frame(width: 44, height: 44).accessibilityLabel("Выбрать наушники или колонку")
-                }.padding(16).background(store.accent.opacity(0.14), in: .rect(cornerRadius: 20))
-                Toggle(isOn: $sound.now.enabled) { VStack(alignment: .leading, spacing: 2) { Text("Обработка звука").font(.semi(17)); Text("Эквалайзер, бас и усиление").font(.body(14)).foregroundStyle(Look.dim) } }
+                }.padding(16).background(store.accent.opacity(0.14), in: .rect(cornerRadius: 24)).cascade(0)
+                Toggle(isOn: $sound.now.enabled) { VStack(alignment: .leading, spacing: 2) { Text("Обработка звука").font(.semi(17)); Text("Эквалайзер, бас и усиление").font(.body(14)).foregroundStyle(Look.dim) } }.cascade(1)
                 VStack(alignment: .leading, spacing: 22) {
                     slider("Громкость", "\(Int((sound.now.boost * 100).rounded())) %", $sound.now.boost, 1...2, loud: sound.now.boost > 1.5)
                     if sound.now.boost > 1.5 { Text("Выше 150 % громкие места могут искажаться.").font(.body(13)).foregroundStyle(Color(hex: 0xFFB199)) }
@@ -229,7 +229,7 @@ struct SoundView: View {
                         }
                     }.scrollClipDisabled()
                     Equalizer(bands: sound.now.bands) { i, db in sound.now.bands[i] = db; sound.now.preset = "custom" }
-                }.opacity(sound.now.enabled ? 1 : 0.4).disabled(!sound.now.enabled)
+                }.cascade(2).animation(.smooth, value: sound.now.enabled).opacity(sound.now.enabled ? 1 : 0.4).disabled(!sound.now.enabled)
             }.padding(20)
         }
         .foregroundStyle(Look.text).navigationTitle("Звук и наушники").navigationBarTitleDisplayMode(.inline)
