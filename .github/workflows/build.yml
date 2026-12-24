@@ -57,7 +57,7 @@ jobs:
           xcrun simctl install "$id" sim/Build/Products/Release-iphonesimulator/MEF.app
           mkdir -p shots
           # the first launch fetches newer search code, the second one runs it
-          xcrun simctl launch "$id" win.mefmajor.mef.ios && sleep 14 && xcrun simctl terminate "$id" win.mefmajor.mef.ios
+          xcrun simctl launch "$id" win.mefmajor.mef.ios && sleep 26 && xcrun simctl terminate "$id" win.mefmajor.mef.ios
           # like on the phone: no compiler inside JavaScriptCore
           (SIMCTL_CHILD_MEF_STREAM="$PWD/test/stream.m4a" SIMCTL_CHILD_MEF_TOUR=${{ contains(github.event.head_commit.message, '[stream]') && 'stream' || '1' }} SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl launch --console-pty "$id" win.mefmajor.mef.ios 2>&1 || true) | while IFS= read -r line; do
             echo "$line" | tee -a shots/tour.txt
