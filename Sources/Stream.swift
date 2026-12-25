@@ -86,6 +86,8 @@ final class Stream: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable
             }
         }
     }
+    /// how much is here, 0...1
+    func share() async -> Double { await withCheckedContinuation { c in work.async { [self] in c.resume(returning: Double(have.count) / Double(max(1, total))) } } }
     private var whole: Bool { have.contains(integersIn: 0..<total) }
 
     // ---------- what the player asks

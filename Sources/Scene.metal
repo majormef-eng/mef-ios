@@ -117,3 +117,35 @@ fragment float4 finalFragment(Quad in [[stage_in]], texture2d<float> scene [[tex
   c=c/(1.0+c*0.28);
   return float4(c*(0.5+0.5*fall(0.35,0.95,length(d*float2(1.0,1.25)))),1.0);
 }
+
+// ---------- silk behind the player (AlbumWave.kt on Windows)
+struct SilkUniforms { float2 size; float clock; float blend; };
+static float2 silkBend(float2 p, float t) {
+  p+=0.34*float2(sin(p.y*2.1+t*0.9),cos(p.x*1.9-t*0.7));
+  p+=0.21*float2(sin(p.y*3.7-t*0.6+1.7),cos(p.x*3.1+t*0.8+0.4));
+  p+=0.09*float2(sin(p.y*6.3+t*1.1),cos(p.x*5.7-t));
+  return p;
+}
+static float silkFold(float2 p, float t) {
+  float2 q=silkBend(p,t);
+  return 0.5*sin(q.x*2.3+q.y*2.9+t*0.5)+0.3*sin(q.x*4.1-q.y*2.2-t*0.4);
+}
+fragment float4 silkFragment(Quad in [[stage_in]], constant SilkUniforms& u [[buffer(0)]], texture2d<float> old [[texture(0)]], texture2d<float> cover [[texture(1)]]) {
+  float2 uv=in.uv;
+  // a phone is tall: the folds keep the size they have across the screen
+  float2 p=(uv-0.5)*float2(1.0,u.size.y/u.size.x)*1.25;
+  float h=silkFold(p,u.clock);
+  float2 d=float2(silkFold(p+float2(0.02,0.0),u.clock)-h,silkFold(p+float2(0.0,0.02),u.clock)-h)/0.02;
+  float3 n=normalize(float3(-0.34*d,1.0));
+  float2 at=silkBend(p*0.62,u.clock*0.8)*0.62+0.10*n.xy;
+  at=clamp(0.5+0.47*sin(at*2.35),0.02,0.98);
+  float3 rgb=mix(old.sample(lin,at).rgb,cover.sample(lin,at).rgb,smoothstep(0.0,1.0,u.blend));
+  float3 sun=normalize(float3(-0.45,-0.6,0.9));
+  float light=0.60+0.40*dot(n,sun);
+  float sheen=pow(max(0.0,dot(n,normalize(sun+float3(0.0,0.0,1.0)))),26.0);
+  rgb=rgb*light+rgb*sheen*0.13;
+  float2 v=uv-0.5;
+  rgb*=0.92-0.42*dot(v,v);
+  float grain=fract(sin(dot(in.pos.xy,float2(12.9898,78.233)))*43758.5453)-0.5;
+  return float4(rgb+grain/200.0,1.0);
+}

@@ -88,23 +88,47 @@ float planetField(float2 c){
   return clamp(0.04+light*(0.2+0.8*land)+rim*0.6,0.0,1.0);
 }
 
-// 2: an ocean of dots rolling toward you
-float seaField(float2 c){
-  float3 ro=float3(0.0,0.7,-2.2);
-  float3 rd=normalize(float3(c.x,c.y-0.05,1.5));
-  if(rd.y>-0.03){
-    float s=hash(floor(c*26.0));
-    return step(0.975,s)*(0.35+0.4*(0.5+0.5*sin(uTime*3.0+s*60.0)));
+// 2: an ocean of lights. Every row of dots lies on the water: it is lifted by the waves, comes toward
+// you and grows smaller and denser up to the horizon.
+float swell(float x, float z){
+  return 0.5*sin(x*1.7+uTime*0.9+z*0.6)+0.3*sin(z*2.3-x*0.8+uTime*1.35)+0.2*sin(x*3.9-z*1.6-uTime*1.9);
+}
+float4 ocean(float2 uv){
+  float px=2.25/uRes.y, horizon=0.36, f=1.5, r=1.078;
+  float amp=0.15+0.10*uBass;
+  float y=uv.y-horizon;
+  float3 light=mix(uBrand,float3(1.0),0.3);
+  // the glow behind the edge of the water, and its path on the waves
+  float glow=exp(-abs(y)*(y>0.0?3.4:8.0))*exp(-uv.x*uv.x*0.9)*(0.30+0.22*uBass);
+  float3 c=uBrand*glow+light*exp(-abs(y)*46.0)*exp(-uv.x*uv.x*1.5)*0.34;
+  if(y>0.03){
+    float2 g=uv*17.0, cell=floor(g);
+    float s=hash(cell);
+    float2 at=float2(hash(cell+7.0),hash(cell+13.0))*0.6+0.2;
+    c+=light*step(0.93,s)*(1.0-smoothstep(0.0,0.09,length(fract(g)-at)))*(0.3+0.5*(0.5+0.5*sin(uTime*1.7+s*90.0)));
   }
-  float t=-ro.y/rd.y;
-  float3 p=ro+rd*t;
-  float w=sin(p.x*2.6+uTime*1.2)*cos(p.z*2.1-uTime*1.5)*0.5+sin((p.x+p.z)*4.3-uTime*2.1)*0.25;
-  w*=0.8+uBass*1.2;
-  float crest=clamp(w*0.5+0.5,0.0,1.0);
-  crest=crest*crest;
-  float fog=exp(-t*0.16);
-  float edge=smoothstep(0.03,0.16,-rd.y);
-  return clamp((0.06+1.05*crest)*fog*edge,0.0,1.0);
+  if(y<0.22){
+    float shift=uTime*(0.55+0.5*uPlaying), lr=log(r);
+    float row=floor(log(f/max(-y,0.05))/lr+shift+0.5);
+    for(int k=-5;k<=5;k++){
+      float i=row+float(k);
+      float z=exp((i-shift)*lr);
+      if(z<0.62 || z>24.0) continue;
+      float dx=0.085, half_=glmod(i,2.0)*0.5;
+      float x=(floor(uv.x*z/f/dx+half_)+0.5-half_)*dx;
+      float h=swell(x,z+uTime*0.25);
+      float2 q=float2(x*f/z,horizon+(h*amp-1.0)*f/z);
+      float crest=clamp(h*0.62+0.5,0.0,1.0); crest*=crest;
+      float gap=dx*f/z, rad=gap*(0.11+0.17*crest);
+      float seen=min(1.0,rad/(0.55*px));
+      float d=length(uv-q), edge=max(rad,0.55*px);
+      float ink=(1.0-smoothstep(edge-0.4*px,edge+0.6*px,d))*seen+0.32*crest*exp(-d*d/(gap*gap*0.10));
+      float far=exp(-z*0.10)*(1.0-smoothstep(13.0,24.0,z))*smoothstep(0.62,0.85,z);
+      c+=mix(uBrand,float3(1.0),0.65*crest)*ink*far*(0.20+0.95*crest);
+    }
+  }
+  c=c/(1.0+c*0.25);
+  return float4(c,clamp(max(c.r,max(c.g,c.b)),0.0,1.0));
 }
 
 // Polar coordinates fold the gold band into eight identical jewelled points.
@@ -203,16 +227,16 @@ float4 run(float2 at){
     uv*=uRes.y/min(uRes.x,uRes.y);
     return uMode==5?firTree(uv):royal(uv);
   }
+  if(uMode==2) return ocean(uv);
   float ink;
   float2 local;
-  float spacing;
-  if(uMode==1 || uMode==2){
-    // these two are true 3D scenes: a halftone grid on the screen, each dot sampling the scene
+  if(uMode==1){
+    // a true 3D scene: a halftone grid on the screen, each dot sampling the scene
     float density=20.0;
     float2 cell=floor(uv*density);
     local=fract(uv*density)-0.5;
     float2 c=(cell+0.5)/density;
-    ink=(uMode==1)?planetField(c/1.12):seaField(c/1.12);
+    ink=planetField(c/1.12);
   } else {
     // the others live on a plane that turns in 3D toward where it looks
     float ax=uGaze.y*0.35, ay=-uGaze.x*0.45;

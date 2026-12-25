@@ -143,6 +143,8 @@ enum Recall {
 
 /// The first second: the letter draws itself while the catalog and YouTube's player get ready behind it.
 struct Splash: View {
+    /// stays, to be looked at in the simulator
+    var hold = false
     let done: () -> Void
     @State private var part = 0.0
     @State private var gone = false
@@ -154,8 +156,8 @@ struct Splash: View {
             RadialGradient(colors: [accent.opacity(0.26 * part), .clear], center: .center, startRadius: 0, endRadius: 280).ignoresSafeArea()
             ZStack {
                 Letter().trim(from: 0, to: part).stroke(accent, style: StrokeStyle(lineWidth: 17, lineCap: .round, lineJoin: .round))
-                Ellipse().fill(accent).frame(width: 41, height: 29).rotationEffect(.degrees(-24)).position(x: 83, y: 97).scaleEffect(part > 0.96 ? 1 : 0, anchor: .init(x: 0.79, y: 0.9)).animation(.spring(duration: 0.4, bounce: 0.5), value: part > 0.96)
-            }.frame(width: 105, height: 108).scaleEffect(gone ? 1.5 : 1)
+                Ellipse().fill(accent).frame(width: 41, height: 29).rotationEffect(.degrees(-24)).position(x: 91.9, y: 91.4).scaleEffect(part > 0.96 ? 1 : 0, anchor: .init(x: 0.82, y: 0.846)).animation(.spring(duration: 0.4, bounce: 0.5), value: part > 0.96)
+            }.frame(width: 112, height: 108).scaleEffect(gone ? 1.5 : 1)
         }
         .opacity(gone ? 0 : 1).accessibilityHidden(true)
         .task {
@@ -164,6 +166,7 @@ struct Splash: View {
             try? await Task.sleep(for: .seconds(still ? 0.2 : 0.95))
             // the home page is worth a moment more, but nobody waits for the network
             while Store.shared.chart.isEmpty, Store.shared.forYou.isEmpty, Date.now.timeIntervalSince(born) < 1.8 { try? await Task.sleep(for: .milliseconds(50)) }
+            if hold { return }
             withAnimation(.easeIn(duration: 0.32)) { gone = true }
             try? await Task.sleep(for: .milliseconds(330))
             done()
@@ -171,7 +174,7 @@ struct Splash: View {
     }
     private struct Letter: Shape {
         func path(in r: CGRect) -> Path {
-            let s = 3.7, x = { (v: Double) in (v - 1.2) * s }, y = { (v: Double) in (v - 4.1) * s + 6 }
+            let s = 3.7, x = { (v: Double) in (v - 1.2) * s }, y = { (v: Double) in (v - 4.1) * s }
             var p = Path()
             p.move(to: CGPoint(x: x(3.5), y: y(28.5))); p.addLine(to: CGPoint(x: x(3.5), y: y(12.8)))
             p.addArc(center: CGPoint(x: x(9.9), y: y(12.8)), radius: 6.4 * s, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)

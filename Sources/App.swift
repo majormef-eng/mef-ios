@@ -36,6 +36,7 @@ enum Page: Hashable {
                 Root()
                 #if targetEnvironment(simulator)
                 if let t = Tour.words.track { LyricsView(track: t).background(Look.canvas) }
+                if Tour.words.splash { Splash(hold: true) {}.zIndex(3) }
                 #endif
                 if !opened { Splash { opened = true }.zIndex(2) }
                 if !store.onboarded { Onboarding().transition(.opacity) }
@@ -68,7 +69,19 @@ struct Root: View {
         .fullScreenCover(isPresented: $router.player) { PlayerView().navigationTransition(.zoom(sourceID: "player", in: space)) }
         .sheet(isPresented: $store.showAuth) { AuthView().presentationDetents([.large]).sheetBack() }
         .toasts()
-        .onChange(of: phase) { Pulse.watched = phase != .background; if phase == .active { Task { await store.resync() } } }
+        .onChange(of: phase) { old, new in back(old, new); Pulse.watched = phase != .background; if phase == .active { Task { await store.resync() } } }
+    }
+}
+
+private extension Root {
+    /// A touch on the Dynamic Island only opens the app, iOS does not say more. So whoever comes back to playing music finds the player open.
+    func back(_ old: ScenePhase, _ new: ScenePhase) {
+        guard old == .background, new != .background, store.openPlayer, store.onboarded, Player.shared.playing, !router.player else { return }
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        guard window?.rootViewController?.presentedViewController == nil else { return }
+        var now = Transaction()
+        now.disablesAnimations = true
+        withTransaction(now) { router.player = true }
     }
 }
 

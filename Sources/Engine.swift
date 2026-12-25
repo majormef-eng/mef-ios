@@ -137,7 +137,9 @@ import Foundation
             let r = try await call("resolve", [track.body])
             guard let url = URL(string: r["url"].str), Engine.length(url) == total || Engine.length(url) == 0 else { throw e }
             address.url = url
-            return try await part(url, range)
+            let data = try await part(url, range)
+            address.renewed = 0
+            return data
         }
     }
     private func part(_ url: URL, _ range: Range<Int>) async throws -> Data {

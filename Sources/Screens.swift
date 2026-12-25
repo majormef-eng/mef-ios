@@ -63,11 +63,19 @@ struct HomeView: View {
         }
         .font(.system(size: 17, weight: .semibold)).padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            // the ocean is the whole place, not a picture in its corner: from the top of the screen down to the list
+            if store.shownVisual == 2, !store.scene {
+                WaveView(mode: 2, playing: on).padding(.top, -124).padding(.bottom, -56)
+                    .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2), .init(color: .black, location: 0.66), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom).padding(.top, -124).padding(.bottom, -56) }
+                    .allowsHitTesting(false)
+            }
+        }
         .background(alignment: .topTrailing) {
-            ZStack {
+            if store.shownVisual != 2 || store.scene { ZStack {
                 RadialGradient(colors: [store.accent.opacity(0.22), .clear], center: .center, startRadius: 0, endRadius: 170).frame(width: 340, height: 340)
                 if !store.scene || store.shownVisual == 5 { WaveView(mode: store.shownVisual, playing: on).frame(width: 236, height: 200) }
-            }.frame(width: 236, height: 200).offset(x: 14, y: -32)
+            }.frame(width: 236, height: 200).offset(x: 14, y: -32) }
         }
     }
     @ViewBuilder private var picks: some View {

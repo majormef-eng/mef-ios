@@ -222,7 +222,7 @@ import SwiftUI
         loadTask = Task {
             defer { if !Task.isCancelled { pass.end() } }
             do {
-                switch whole ? .file(try await file(t)) : try await open(t) {
+                switch whole ? .file(try await entire(t)) : try await open(t) {
                 case .file(let f): try await begin(AVURLAsset(url: f), at: from)
                 case .stream(let s) where s.target.pathExtension == "m4a":
                     do { try await begin(s, at: from) }
@@ -339,6 +339,12 @@ import SwiftUI
         case .file(let f): return f
         case .stream(let s): return try await s.file()
         }
+    }
+    /// a source that does not give pieces: first the whole file, then the music
+    private func entire(_ t: Track) async throws -> URL {
+        if let f = Player.saved(t) { return f }
+        if t.isLocal { throw APIError(message: "Файла больше нет на телефоне") }
+        return try await Engine.shared.download(t, to: Player.cache, name: Store.fileName(t.id)) { _ in }
     }
     #if targetEnvironment(simulator)
     func inject(_ t: Track, _ s: Stream) { streams[t.id] = s }

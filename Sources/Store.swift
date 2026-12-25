@@ -35,6 +35,11 @@ import SwiftUI
     /// 3D to the music
     var sceneOn = UserDefaults.standard.bool(forKey: "scene") { didSet { defaults.set(sceneOn, forKey: "scene") } }
     var scene: Bool { sceneOn && !Economy.shared.noScene }
+    /// the player: folds of silk in the colours of the cover, and a cover that stands in space
+    var silk = UserDefaults.standard.object(forKey: "silk") as? Bool ?? true { didSet { defaults.set(silk, forKey: "silk") } }
+    var depth = UserDefaults.standard.object(forKey: "depth") as? Bool ?? true { didSet { defaults.set(depth, forKey: "depth") } }
+    /// back in the app while music plays, also from the Dynamic Island: the player is already open
+    var openPlayer = UserDefaults.standard.object(forKey: "openPlayer") as? Bool ?? true { didSet { defaults.set(openPlayer, forKey: "openPlayer") } }
     var cacheLimit = UserDefaults.standard.object(forKey: "cacheLimit") as? Int ?? 1000 { didSet { defaults.set(cacheLimit, forKey: "cacheLimit") } }
     var autoLiked = UserDefaults.standard.bool(forKey: "autoLiked") { didSet { defaults.set(autoLiked, forKey: "autoLiked"); syncLiked() } }
     var wifiOnly = UserDefaults.standard.object(forKey: "wifiOnly") as? Bool ?? true { didSet { defaults.set(wifiOnly, forKey: "wifiOnly"); syncLiked() } }
@@ -243,13 +248,19 @@ import SwiftUI
         let free = (try? Store.music.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? .max
         guard free > 300 << 20 else { throw APIError(message: "Память телефона почти заполнена") }
         if let ready = Store.file(t.id, in: Player.cache) { try FileManager.default.copyItem(at: ready, to: Store.music.appending(path: ready.lastPathComponent)) }
-        else if let s = Player.shared.arriving(t) { let f = try await s.file(); try FileManager.default.copyItem(at: f, to: Store.music.appending(path: f.lastPathComponent)) }
+        else if let s = Player.shared.arriving(t), let f = await rest(s, t) { try FileManager.default.copyItem(at: f, to: Store.music.appending(path: f.lastPathComponent)) }
         else { _ = try await Engine.shared.download(t, to: Store.music, name: Store.fileName(t.id)) { [weak self] p in self?.loading[t.id] = p } }
         // the cover and the words come along, for the time without internet
         if !t.cover.isEmpty, let image = await Images.shared.load(t.cover, 900) { try? image.jpegData(compressionQuality: 0.85)?.write(to: Covers.saved(t.cover)) }
         if let o = try? await api.get("lyrics", Store.lyricsQuery(t)), let raw = o.raw { try? JSONSerialization.data(withJSONObject: raw).write(to: Store.lyricsFile(t)) }
         downloads.insert(t, at: 0)
         saveDownloads()
+    }
+    /// a track that plays right now is already on its way: its rest is taken without a pause; if that fails, the file is taken anew
+    private func rest(_ s: Stream, _ t: Track) async -> URL? {
+        let watch = Task { while !Task.isCancelled { loading[t.id] = await s.share(); try? await Task.sleep(for: .milliseconds(200)) } }
+        defer { watch.cancel() }
+        do { return try await s.file() } catch { Log.add("rest of \(t.id): \(error.localizedDescription)"); return nil }
     }
     static func lyricsQuery(_ t: Track) -> [String: String] { ["id": t.id, "title": t.title, "artist": t.artist, "album": t.albumTitle, "duration": "\(t.durationMs)"] }
     static func lyricsFile(_ t: Track) -> URL { music.appending(path: fileName(t.id) + ".lyrics") }

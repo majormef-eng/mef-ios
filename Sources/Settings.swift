@@ -112,6 +112,11 @@ struct LooksView: View {
                     }
                 }.cascade(0).sensoryFeedback(.selection, trigger: store.glassSet)
                 Text(["Плотные панели без прозрачности.", "Стеклянные только кнопки.", "Стеклянные панели, списки, окна и кнопки, а за ними свет от обложки."][store.glassSet]).font(.body(14)).foregroundStyle(Look.dim).contentTransition(.opacity)
+                Pane("Плеер", note: "Переливы берут цвета обложки. Плеер открывается сразу и при нажатии на Dynamic Island.") {
+                    Toggle("Переливы на фоне", isOn: Bindable(store).silk)
+                    Toggle("Объёмная 3D-обложка", isOn: Bindable(store).depth)
+                    Toggle("Открывать плеер, если играет музыка", isOn: Bindable(store).openPlayer)
+                }.font(.body(16)).padding(.top, 8).cascade(1)
                 Text("Цвет").font(.hero(20)).padding(.top, 8)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 16) {
                     ForEach(Look.accents, id: \.1) { name, hex in

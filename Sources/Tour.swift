@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Walks through the app in the cloud's simulator, which takes a picture at every "SHOT". Not in the phone's build.
 @MainActor enum Tour {
-    @Observable final class Words { var track: Track? }
+    @Observable final class Words { var track: Track?; var splash = false; var lyrics = false }
     static let words = Words()
     static func run() async {
         if ProcessInfo.processInfo.environment["MEF_TOUR"] == "note" { return await note() }
@@ -87,25 +87,34 @@ import SwiftUI
         try? (head + pcm).write(to: url)
         await Store.shared.importFiles([url])
     }
-    /// only the note that fills up while nobody sings
+    /// what changed last: the splash, the ocean, the player and its words, with a song that has them
     private static func note() async {
-        Store.shared.onboarded = true
-        await importTone()
-        Player.shared.play(Store.shared.locals)
-        for _ in 0..<60 where Store.shared.chart.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
-        for t in Store.shared.chart.prefix(40) {
-            guard let o = try? await API.shared.get("lyrics", Store.lyricsQuery(t)) else { continue }
+        func shot(_ name: String, _ wait: Double) async { try? await Task.sleep(for: .seconds(wait)); print("SHOT \(name)"); fflush(stdout); try? await Task.sleep(for: .seconds(3.5)) }
+        let store = Store.shared, player = Player.shared
+        store.onboarded = true
+        words.splash = true; await shot("20-splash", 2.5); words.splash = false
+        for _ in 0..<60 where store.chart.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
+        guard let path = ProcessInfo.processInfo.environment["MEF_STREAM"], let data = try? Data(contentsOf: URL(filePath: path)) else { return }
+        for t in store.chart.prefix(40) {
+            guard let o = try? await API.shared.get("lyrics", Store.lyricsQuery(t)), !o["words"].list.isEmpty else { continue }
             let lines = LyricLine.staged(Lyrics(o).lines)
-            guard let n = lines.first(where: { $0.note && $0.end - $0.start > 9000 && $0.end < 36000 }) else { continue }
-            print("TOUR note in \(t.title): \(n.start)-\(n.end), notes: \(lines.filter(\.note).count)")
-            words.track = t
-            try? await Task.sleep(for: .seconds(2))
-            Player.shared.seek(Double(n.start) / 1000 + Double(n.end - n.start) / 1000 * 0.55)
-            try? await Task.sleep(for: .seconds(0.8))
-            Player.shared.pause()
-            try? await Task.sleep(for: .seconds(1))
-            print("SHOT 19-note"); fflush(stdout)
-            try? await Task.sleep(for: .seconds(9))
+            guard lines.count > 14, let s = try? Stream(total: data.count, target: Player.cache.appending(path: Store.fileName(t.id) + ".m4a"), read: { r in data.subdata(in: r) }) else { continue }
+            print("TOUR words of \(t.title), first line at \(lines[0].start), notes \(lines.filter(\.note).count)")
+            player.inject(t, s)
+            player.play([t])
+            store.visual = 2
+            await shot("21-ocean", 4)
+            store.visual = 5; Router.shared.player = true
+            await shot("22-player", 3)
+            player.seek(max(0, Double(lines[1].start) / 1000 - 0.3)); words.lyrics = true
+            await shot("23-words-start", 1.6)
+            player.seek(Double(lines[9].start) / 1000 - 1)
+            await shot("24-words-middle", 2.5)
+            if let n = lines.first(where: { $0.note }) { player.seek(Double(n.start) / 1000 + Double(n.end - n.start) / 1000 * 0.4); await shot("25-note", 1) }
+            player.pause(); words.lyrics = false; await shot("26-paused", 1.5)
+            print("TOUR time \(player.time) playing \(player.playing)")
+            Router.shared.player = false
+            Router.shared.home = [.looks]; await shot("27-looks", 1.5)
             break
         }
         print("TOUR DONE"); fflush(stdout)

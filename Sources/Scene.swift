@@ -30,23 +30,25 @@ struct SceneView: UIViewRepresentable {
         context.coordinator?.tint = v.rgb(tint)
         context.coordinator?.brand = v.rgb(brand)
     }
-    private final class Still: MTKView {
-        private var watch: [NSObjectProtocol] = []
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            isPaused = window == nil
-            watch.forEach(NotificationCenter.default.removeObserver)
-            watch = window == nil ? [] : [
-                NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.isPaused = true } },
-                NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.isPaused = false } },
-            ]
-        }
-        override func layoutSubviews() {
-            super.layoutSubviews()
-            // the points and the bloom look the same at a lower resolution and cost far less
-            let s = contentScaleFactor * 0.6
-            drawableSize = CGSize(width: max(1, bounds.width * s), height: max(1, bounds.height * s))
-        }
+}
+/// A picture that moves only while somebody can see it, at a part of the screen's resolution.
+final class Still: MTKView {
+    /// the points and the bloom look the same at a lower resolution and cost far less
+    var part = 0.6
+    private var watch: [NSObjectProtocol] = []
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        isPaused = window == nil
+        watch.forEach(NotificationCenter.default.removeObserver)
+        watch = window == nil ? [] : [
+            NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.isPaused = true } },
+            NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.isPaused = false } },
+        ]
+    }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let s = contentScaleFactor * part
+        drawableSize = CGSize(width: max(1, bounds.width * s), height: max(1, bounds.height * s))
     }
 }
 private extension UIView {
