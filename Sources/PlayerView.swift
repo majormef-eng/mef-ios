@@ -207,7 +207,7 @@ private struct Progress: View {
         .accessibilityAdjustableAction { player.seek(min(long, max(0, player.position + ($0 == .increment ? 15 : -15)))) }
     }
     private struct Ripple: Shape {
-        var at: CGFloat, phase: Double, swell: Double, life: Double
+        var at: Double, phase: Double, swell: Double, life: Double
         var animatableData: Double { get { life } set { life = newValue } }
         func path(in r: CGRect) -> Path {
             var p = Path()
@@ -215,8 +215,9 @@ private struct Progress: View {
             p.move(to: CGPoint(x: start, y: r.midY))
             // it grows out of the beginning and lies down again where the music is
             for x in stride(from: start, through: end, by: 1.5) {
-                let edge = min(1, (x - start) / 22) * min(1, (end - x) / 16)
-                p.addLine(to: CGPoint(x: x, y: r.midY + life * swell * edge * sin(x * 0.23 - phase)))
+                let edge: Double = min(1, (x - start) / 22) * min(1, (end - x) / 16)
+                let lift: Double = life * swell * edge * sin(x * 0.23 - phase)
+                p.addLine(to: CGPoint(x: x, y: r.midY + lift))
             }
             p.addLine(to: CGPoint(x: end, y: r.midY))
             return p

@@ -318,12 +318,17 @@ struct Karaoke: TextRenderer {
     static func curve(_ t: [Double], _ v: [Double], _ now: Double) -> Double {
         guard let first = t.first, now > first else { return 0 }
         guard now < t[t.count - 1] else { return v[v.count - 1] + 40 }
-        let d: [Double] = (0..<t.count - 1).map { (v[$0 + 1] - v[$0]) / (t[$0 + 1] - t[$0]) }
+        var d: [Double] = []
+        for k in 1..<t.count {
+            let rise: Double = v[k] - v[k - 1], run: Double = t[k] - t[k - 1]
+            d.append(rise / run)
+        }
         func slope(_ i: Int) -> Double {
             if i == 0 { return d[0] }
             if i == d.count { return d[i - 1] }
-            let a = d[i - 1], b = d[i]
-            return a * b <= 0 ? 0 : 2 * a * b / (a + b)
+            let a: Double = d[i - 1], b: Double = d[i]
+            if a * b <= 0 { return 0 }
+            return 2 * a * b / (a + b)
         }
         var i = 0
         while now > t[i + 1] { i += 1 }
