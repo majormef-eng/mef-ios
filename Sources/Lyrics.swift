@@ -318,11 +318,22 @@ struct Karaoke: TextRenderer {
     static func curve(_ t: [Double], _ v: [Double], _ now: Double) -> Double {
         guard let first = t.first, now > first else { return 0 }
         guard now < t[t.count - 1] else { return v[v.count - 1] + 40 }
-        let d = (0..<t.count - 1).map { (v[$0 + 1] - v[$0]) / (t[$0 + 1] - t[$0]) }
-        func slope(_ i: Int) -> Double { i == 0 ? d[0] : i == d.count ? d[i - 1] : d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]) }
+        let d: [Double] = (0..<t.count - 1).map { (v[$0 + 1] - v[$0]) / (t[$0 + 1] - t[$0]) }
+        func slope(_ i: Int) -> Double {
+            if i == 0 { return d[0] }
+            if i == d.count { return d[i - 1] }
+            let a = d[i - 1], b = d[i]
+            return a * b <= 0 ? 0 : 2 * a * b / (a + b)
+        }
         var i = 0
         while now > t[i + 1] { i += 1 }
-        let h = t[i + 1] - t[i], x = (now - t[i]) / h, x2 = x * x, x3 = x2 * x
-        return (2 * x3 - 3 * x2 + 1) * v[i] + (x3 - 2 * x2 + x) * h * slope(i) + (3 * x2 - 2 * x3) * v[i + 1] + (x3 - x2) * h * slope(i + 1)
+        let h: Double = t[i + 1] - t[i]
+        let x: Double = (now - t[i]) / h
+        let x2: Double = x * x, x3: Double = x2 * x
+        let a: Double = (2 * x3 - 3 * x2 + 1) * v[i]
+        let b: Double = (x3 - 2 * x2 + x) * h * slope(i)
+        let c: Double = (3 * x2 - 2 * x3) * v[i + 1]
+        let e: Double = (x3 - x2) * h * slope(i + 1)
+        return a + b + c + e
     }
 }
