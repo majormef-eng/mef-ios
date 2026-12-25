@@ -38,7 +38,7 @@ struct PlayerView: View {
                 Group {
                     switch pane {
                     case .cover: Art(track: t)
-                    case .lyrics: LyricsView(track: t) { wake() }.id(t.id)
+                    case .lyrics: LyricsView(track: t, touch: wake, bare: quiet).id(t.id)
                     case .queue: QueueView()
                     }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity).transition(.blurReplace)

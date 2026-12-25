@@ -105,7 +105,7 @@ import SwiftUI
             store.visual = 2
             await shot("21-ocean", 4)
             store.visual = 5; Router.shared.player = true
-            await shot("22-player", 3)
+            player.seek(110); await shot("22-player", 3)
             player.seek(max(0, Double(lines[1].start) / 1000 - 0.3)); words.lyrics = true
             await shot("23-words-start", 1.6)
             player.seek(Double(lines[9].start) / 1000 - 1)

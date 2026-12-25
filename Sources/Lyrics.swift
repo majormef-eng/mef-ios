@@ -6,6 +6,8 @@ struct LyricsView: View {
     let track: Track
     /// the finger is on the text
     var touch: () -> Void = {}
+    /// nothing but the words
+    var bare = false
     @State private var lyrics: Lyrics?
     @State private var failed: String?
     @State private var shift = 0
@@ -26,7 +28,7 @@ struct LyricsView: View {
                                     Button("Текст позже", systemImage: "forward") { move(-500) }
                                     if shift != 0 { Button("Сбросить") { move(-shift) } }
                                 }
-                            } label: { Image(systemName: "textformat.size").frame(width: 24, height: 26) }.soft().padding(.trailing, 18).accessibilityLabel("Настройки текста")
+                            } label: { Image(systemName: "textformat.size").frame(width: 24, height: 26) }.soft().padding(.trailing, 18).accessibilityLabel("Настройки текста").opacity(bare ? 0 : 1).allowsHitTesting(!bare)
                         }
                 }
                 else if !l.plain.isEmpty { ScrollView { Text(l.plain).font(.bold(21)).lineSpacing(8).frame(maxWidth: .infinity, alignment: .leading).padding(26) } }
