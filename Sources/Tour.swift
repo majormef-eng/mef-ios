@@ -57,6 +57,8 @@ import SwiftUI
             let at = Double(lines[9].start) / 1000
             player.seek(at - 1); await shot("18-words", 1.35)
             player.seek(at - 1); await shot("19-words-later", 1.9)
+            player.seek(at - 2); try? await Task.sleep(for: .seconds(2))
+            let meter = Meter(); meter.start(); try? await Task.sleep(for: .seconds(14)); meter.stop(); print(meter.report); fflush(stdout)
             if let n = lines.first(where: { $0.note }) { player.seek(Double(n.start) / 1000 + Double(n.end - n.start) / 1000 * 0.4); await shot("20-note", 1) }
             player.pause(); await shot("21-words-paused", 1.5); words.lyrics = false; words.queue = true; await shot("22-queue", 1.5)
             words.queue = false; await shot("23-paused", 1.2)
