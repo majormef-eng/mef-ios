@@ -130,7 +130,8 @@ import SwiftUI
         if !loaded { load(); return }
         try? AVAudioSession.sharedInstance().setActive(true)
         playing = true
-        if !buffering { start() }
+        // still gathering sound after a jump on pause: it must know that it is wanted, or it stays silent when it has enough
+        if let flow { flow.play() } else if !buffering { start() }
         info()
     }
     func next() { if rooms.guest { return Store.shared.say("Музыкой управляет ведущий комнаты") }; report(completed: false); step(1) }
