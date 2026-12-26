@@ -7,7 +7,7 @@ import SwiftUI
     enum Mode: String, Codable { case off, auto, always }
     enum Preload: String, Codable, CaseIterable {
         case nothing, start, next, three
-        var name: String { ["nothing": "Ничего", "start": "Начало следующего", "next": "Следующий целиком", "three": "Три следующих"][rawValue]! }
+        var name: String { ["nothing": "Ничего", "start": "Начало трека", "next": "Один трек", "three": "Три трека"][rawValue]! }
     }
     struct Settings: Codable, Equatable {
         var mode = Mode.auto

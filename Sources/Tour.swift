@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Walks through the app in the cloud's simulator, which takes a picture at every "SHOT". Not in the phone's build.
 @MainActor enum Tour {
-    @Observable final class Words { var track: Track?; var splash = false; var lyrics = false; var queue = false; var low = false; var query = "" }
+    @Observable final class Words { var track: Track?; var splash = false; var lyrics = false; var queue = false; var low = false; var query = ""; var quick: [LyricLine] = [] }
     static let words = Words()
     static func run() async {
         guard let kind = ProcessInfo.processInfo.environment["MEF_TOUR"] else { return }
@@ -95,6 +95,16 @@ import SwiftUI
             try? await Task.sleep(for: .seconds(2))
             let meter = Meter(); meter.start(); try? await Task.sleep(for: .seconds(14)); meter.stop()
             print(meter.report); fflush(stdout)
+            words.lyrics = false; Router.shared.player = false
+            // a very quick song: a line every 0.7 s, three words a second and more
+            let quick = (0..<60).map { i -> LyricLine in
+                let from = 400 + i * 700, text = ["Раз два три четыре пять", "Быстро бежит строка", "Ещё быстрее слова летят вперёд", "Не отставай"][i % 4].split(separator: " ").map(String.init)
+                return LyricLine(id: i, start: from, end: from + 680, text: text.joined(separator: " "), words: text.enumerated().map { LyricWord(start: from + $0.offset * 130 + ($0.offset % 2) * 45, end: from + $0.offset * 130 + 120, text: $0.element) })
+            }
+            words.quick = quick; player.seek(2)
+            try? await Task.sleep(for: .seconds(3))
+            let second = Meter(); second.start(); try? await Task.sleep(for: .seconds(12)); second.stop(); print("QUICK " + second.report); fflush(stdout)
+            for i in 0..<3 { print("SHOT quick-\(i)"); fflush(stdout); try? await Task.sleep(for: .seconds(1.6)) }
             print("SHOT sung-9"); fflush(stdout); try? await Task.sleep(for: .seconds(2))
             return
         }
@@ -103,12 +113,13 @@ import SwiftUI
         private var link: CADisplayLink?, seen: [(t: Double, y: Double)] = []
         func start() { let l = CADisplayLink(target: self, selector: #selector(tick(_:))); l.add(to: .main, forMode: .common); link = l }
         func stop() { link?.invalidate(); link = nil }
-        @objc private func tick(_ l: CADisplayLink) { if let p = LyricPage.now { seen.append((l.targetTimestamp, p.probe)) } }
+        @objc private func tick(_ l: CADisplayLink) { if let p = LyricPage.now { let y = p.probe; seen.append((CACurrentMediaTime(), y)) } }
         var report: String {
-            var speed: [Double] = [], change = 0.0, back = 0
+            var speed: [Double] = [], change = 0.0, back = 0, slow = 0
+            for i in seen.indices.dropFirst() where seen[i].t - seen[i - 1].t > 0.03 { slow += 1 }
             for i in seen.indices.dropFirst() where seen[i].t - seen[i - 1].t > 0.001 { speed.append((seen[i].y - seen[i - 1].y) / (seen[i].t - seen[i - 1].t)) }
             for i in speed.indices.dropFirst() { change = max(change, abs(speed[i] - speed[i - 1])); if speed[i] > 2 { back += 1 } }
-            return "SMOOTH frames=\(seen.count) way=\(Int((seen.first?.y ?? 0) - (seen.last?.y ?? 0))) fastest=\(Int(speed.map(abs).max() ?? 0)) pt/s largest change between frames=\(Int(change)) pt/s backwards=\(back)"
+            return "SMOOTH frames=\(seen.count) way=\(Int((seen.first?.y ?? 0) - (seen.last?.y ?? 0))) fastest=\(Int(speed.map(abs).max() ?? 0)) pt/s largest change between frames=\(Int(change)) pt/s backwards=\(back) rough=\(zip(speed, speed.dropFirst()).filter { abs($0 - $1) > 40 }.count) late frames=\(slow) clock moved=\(LyricPage.now?.moved ?? 0)"
         }
     }
     private final class Net2: @unchecked Sendable { var down = false; var asked = 0 }

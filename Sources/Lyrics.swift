@@ -78,7 +78,7 @@ struct LyricsView: View {
 // Animation plays them outside of the app. Nothing starts when a line begins, so nothing can jerk there, however fast
 // the song is: quick lines simply melt into one even glide.
 
-private struct LyricStage: UIViewRepresentable {
+struct LyricStage: UIViewRepresentable {
     let lines: [LyricLine], shift: Int, touch: () -> Void
     func makeUIView(context: Context) -> LyricPage { LyricPage(lines) }
     func updateUIView(_ v: LyricPage, context: Context) { v.shift = shift; v.touch = touch }
@@ -128,6 +128,7 @@ final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
     private static let quiet: [String: CAAction] = ["contents": NSNull(), "position": NSNull(), "transform": NSNull(), "sublayers": NSNull(), "bounds": NSNull(), "opacity": NSNull()]
     #if targetEnvironment(simulator)
     static weak var now: LyricPage?
+    private(set) var moved = 0
     var probe: Double { Double(holder.presentation()?.position.y ?? 0) + Double(camera.presentation()?.position.y ?? 0) }
     #endif
 
@@ -202,7 +203,12 @@ final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
             } else if abs(error) > 0.045 {
                 // the sound card's clock wanders a little: it is believed when it says the same several times
                 off += 1
-                if off > 8 { set(time - error * 0.4, run) }
+                if off > 8 {
+                    set(time - error * 0.4, run)
+                    #if targetEnvironment(simulator)
+                    moved += 1
+                    #endif
+                }
             } else { off = 0 }
             care(all: jumped)
         }

@@ -43,6 +43,7 @@ enum Page: Hashable {
                 Root()
                 #if targetEnvironment(simulator)
                 if let t = Tour.words.track { LyricsView(track: t).background(Look.canvas) }
+                if !Tour.words.quick.isEmpty { LyricStage(lines: Tour.words.quick, shift: 0, touch: {}).background(.black).zIndex(4) }
                 if Tour.words.splash { Splash(hold: true) {}.zIndex(3) }
                 #endif
                 if !opened { Splash { opened = true }.zIndex(2) }

@@ -52,8 +52,10 @@ vertex Whole wholeVertex(uint i [[vertex_id]]) {
 static float swell(float x, float z, float t){ return 0.5*sin(x*1.7+t*0.9+z*0.6)+0.3*sin(z*2.3-x*0.8+t*1.35)+0.2*sin(x*3.9-z*1.6-t*1.9); }
 static float speck(float2 p){ return fract(sin(dot(p,float2(127.1,311.7)))*43758.5453); }
 fragment float4 oceanFragment(Whole in [[stage_in]], constant FieldUniforms& u [[buffer(0)]]) {
-  float2 uv=float2(in.uv.x*u.size.x/u.size.y,in.uv.y)*1.125;
-  float px=2.25/u.size.y, horizon=0.36, f=1.5, r=1.078;
+  // on a whole tall page the water keeps the size it has behind the title and simply goes on below it
+  float whole=u.size.y>u.size.x*1.6?1.0:0.0, ref=mix(u.size.y,u.size.x*1.25,whole);
+  float2 uv=float2(in.uv.x*u.size.x/ref*1.125,1.125-(1.0-in.uv.y)*0.5*u.size.y/ref*2.25);
+  float px=2.25/ref, horizon=0.36, f=1.5, r=1.078;
   float amp=0.15+0.10*u.bass, y=uv.y-horizon;
   float3 brand=u.brand.rgb, light=mix(brand,float3(1.0),0.3);
   float glow=exp(-abs(y)*(y>0.0?3.4:8.0))*exp(-uv.x*uv.x*0.9)*(0.30+0.22*u.bass);
@@ -73,7 +75,7 @@ fragment float4 oceanFragment(Whole in [[stage_in]], constant FieldUniforms& u [
       float crest=clamp(h*0.62+0.5,0.0,1.0); crest*=crest;
       float gap=dx*f/z, rad=gap*(0.11+0.17*crest), seen=min(1.0,rad/(0.55*px)), d=length(uv-q), edge=max(rad,0.55*px);
       float ink=(1.0-smoothstep(edge-0.4*px,edge+0.6*px,d))*seen+0.32*crest*exp(-d*d/(gap*gap*0.10));
-      float far=exp(-z*0.10)*(1.0-smoothstep(13.0,24.0,z))*smoothstep(0.62,0.85,z);
+      float far=exp(-z*0.10)*(1.0-smoothstep(13.0,24.0,z))*smoothstep(0.62,mix(0.85,1.55,whole),z);
       c+=mix(brand,float3(1.0),0.65*crest)*ink*far*(0.20+0.95*crest);
     }
   }

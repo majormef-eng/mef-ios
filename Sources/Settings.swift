@@ -313,7 +313,7 @@ struct StorageView: View {
         .onChange(of: store.downloads.count, measure)
     }
     private func choice<Value: Hashable, Options: View>(_ title: String, _ value: Binding<Value>, @ViewBuilder _ options: () -> Options) -> some View {
-        HStack { Text(title); Spacer(); Picker(title, selection: value, content: options).labelsHidden().tint(Look.dim) }
+        HStack { Text(title); Spacer(); Picker(title, selection: value, content: options).labelsHidden().fixedSize().tint(Look.dim) }
     }
     private func size(_ name: String, _ bytes: Int, _ color: Color) -> some View {
         HStack(spacing: 10) { Circle().fill(color).frame(width: 10, height: 10); Text(name); Spacer(); Text(sizeText(bytes)).foregroundStyle(Look.dim).monospacedDigit() }

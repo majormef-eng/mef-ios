@@ -117,7 +117,7 @@ struct HomeView: View {
                             if q.icon.isEmpty { Cover(url: q.cover, corner: 0).frame(width: 56) } else { Shelfmark(icon: q.icon, cover: q.cover).frame(width: 56) }
                             Text(q.title).font(.semi(13.5)).foregroundStyle(.white).lineLimit(2).multilineTextAlignment(.leading).padding(.trailing, 6)
                             Spacer(minLength: 0)
-                        }.frame(height: 56).background(.white.opacity(0.1)).clipShape(.rect(cornerRadius: 6)).contentShape(.rect)
+                        }.frame(height: 56).background(store.scene ? AnyShapeStyle(Color(hex: 0x19191B).opacity(0.9)) : AnyShapeStyle(.white.opacity(0.1))).clipShape(.rect(cornerRadius: 6)).contentShape(.rect)
                     }.buttonStyle(Press())
                 }
             }.padding(.horizontal, Look.side).padding(.top, 14).cascade(2)
