@@ -1,9 +1,21 @@
 import SwiftUI
 
+/// The picture of a person in the corner of a page opens the profile.
+struct Corner: ToolbarContent {
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            let store = Store.shared
+            Button { if store.user == nil { store.showAuth = true } else { Router.shared.open(.profile("me")) } } label: {
+                if let u = store.user { Avatar(url: u.avatar, name: u.name, side: 36, hat: true) }
+                else { Image(systemName: "person.crop.circle.fill").font(.system(size: 32)).foregroundStyle(.white, .white.opacity(0.22)) }
+            }.buttonStyle(Press()).accessibilityLabel(store.user == nil ? "Войти" : "Профиль")
+        }.sharedBackgroundVisibility(.hidden)
+    }
+}
+
 struct HomeView: View {
     private let store = Store.shared
     private let player = Player.shared
-    @State private var others = false
     @State private var period = "week"
     @State private var charts: [String: [Track]] = [:]
     @State private var tuning = false
@@ -11,97 +23,123 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                header
-                if store.winter { NewYear().padding(.top, 10) }
                 hero
-                if let new = store.release { NewVersion(release: new).padding(.horizontal, 20).padding(.bottom, 6) }
-                Picker("Что показать", selection: $others) { Text("Для тебя").tag(false); Text("Слушают другие").tag(true) }
-                    .pickerStyle(.segmented).padding(.horizontal, 20).padding(.vertical, 14).cascade(3)
+                if store.winter { NewYear() }
+                if let new = store.release { NewVersion(release: new).padding(.horizontal, Look.side).padding(.top, 14) }
+                quick
                 if store.homeFailed && store.forYou.isEmpty && store.chart.isEmpty {
                     Notice(icon: "wifi.slash", title: "Нет связи с сервером", text: "Скачанная музыка есть в медиатеке.") { Task { await store.loadHome() } }
                 } else {
-                    Group { if others { VStack(spacing: 0) { chart } } else { VStack(spacing: 0) { picks } } }.transition(.opacity)
+                    if store.user != nil, !store.forYou.isEmpty { Heading("Для тебя", page: .picks).cascade(2); Columns(tracks: store.forYou).cascade(3) }
+                    if !store.history.isEmpty {
+                        Heading("Недавно слушал", page: .history)
+                        Shelf(items: Array(store.history.prefix(15))) { t in
+                            Button { player.play(store.history, at: store.history.firstIndex(of: t) ?? 0) } label: { Card(title: t.title, note: t.artist, cover: t.cover, side: 140) }.buttonStyle(Press())
+                        }
+                    }
+                    chart
+                    if !store.albums.isEmpty {
+                        Heading("Популярные альбомы")
+                        Shelf(items: store.albums) { a in NavigationLink(value: Page.album(a.id, a.title, a.cover)) { Card(title: a.title, note: a.artist, cover: a.cover, side: 164) }.buttonStyle(Press()) }
+                    }
                 }
-            }.padding(.bottom, 24).animation(.smooth(duration: 0.3), value: others).animation(.smooth(duration: 0.3), value: period)
+            }.padding(.bottom, 28)
         }
-        .toolbar(.hidden, for: .navigationBar)
-        // the list melts away under the clock
-        .overlay(alignment: .top) { LinearGradient(colors: [Look.canvas.opacity(0.85), .clear], startPoint: .top, endPoint: .bottom).frame(height: 14).ignoresSafeArea(edges: .top).allowsHitTesting(false) }
+        .ignoresSafeArea(edges: .top)
+        .background { if store.scene { stage.ignoresSafeArea() } }
+        .navigationTitle("Главная").toolbarTitleDisplayMode(.inlineLarge).toolbar { Corner() }
         .refreshable { await store.loadHome() }
         .sheet(isPresented: $tuning) { WaveSettings().presentationDetents([.medium, .large]).sheetBack() }
         .sheet(isPresented: $room) { RoomView().presentationDetents([.medium, .large]).sheetBack() }
     }
-    private var header: some View {
-        HStack {
-            BrandMark(icon: .mark(store.accent)).frame(width: 66, height: 66).frame(width: 34, height: 40).offset(x: -1).accessibilityHidden(true)
-            Spacer()
-            Button { if store.user == nil { store.showAuth = true } else { Router.shared.open(.profile("me")) } } label: {
-                if let u = store.user { Avatar(url: u.avatar, name: u.name, side: 40, hat: true) }
-                else { Image(systemName: "person.fill").font(.system(size: 17)).foregroundStyle(Look.text).frame(width: 40, height: 40).pane(20, touch: true) }
-            }.buttonStyle(Press()).accessibilityLabel(store.user == nil ? "Войти" : "Профиль")
-        }.padding(.horizontal, 20).padding(.top, 10).zIndex(1)
+    private var on: Bool { player.isWave && player.playing }
+    private var wave: some View { FieldView(mode: store.shownVisual, playing: player.playing, hero: true, snow: store.winter) }
+    /// the lights stay where they are while the page goes over them
+    private var stage: some View {
+        VStack(spacing: 0) { wave.frame(height: 560); Spacer(minLength: 0) }
+            .overlay { LinearGradient(stops: [.init(color: .clear, location: 0.2), .init(color: .black.opacity(0.72), location: 0.62)], startPoint: .top, endPoint: .bottom) }
     }
     private var hero: some View {
-        let on = player.isWave && player.playing
-        return VStack(alignment: .leading, spacing: 0) {
-            Text("Моя").font(.hero(54)).foregroundStyle(Look.text).thump(0.7).cascade(0)
-            Text("Волна").font(.hero(54)).foregroundStyle(store.accent).thump(1.2).cascade(1)
-            GlassEffectContainer(spacing: 10) {
-                HStack(spacing: 10) {
-                    Button { player.isWave ? player.toggle() : player.playWave() } label: {
-                        Label(on ? "Пауза" : "Слушать", systemImage: on ? "pause.fill" : "play.fill").font(.semi(16)).foregroundStyle(Look.onAccent).lineLimit(1).fixedSize().padding(.horizontal, 6).padding(.vertical, 5)
-                            .contentTransition(.symbolEffect(.replace))
-                    }.main()
-                    Button { tuning = true } label: { Image(systemName: "slider.horizontal.3").frame(width: 26, height: 30) }.soft().accessibilityLabel("Настроить волну")
-                    Button { room = true } label: {
-                        HStack(spacing: 6) { Image(systemName: "person.2.wave.2.fill"); if let r = Rooms.shared.room { Text("\(r.count)").font(.semi(15)).monospacedDigit().contentTransition(.numericText()) } }
-                            .foregroundStyle(Rooms.shared.room == nil ? Look.text : store.accent).frame(minWidth: 26, minHeight: 30)
-                    }.soft().accessibilityLabel("Слушать вместе")
-                    Button { player.playWave() } label: { Image(systemName: "arrow.clockwise").frame(width: 26, height: 30) }.soft().accessibilityLabel("Новая волна")
+        ZStack(alignment: .bottomLeading) {
+            if store.scene { Color.clear }
+            else {
+                // pulled down it grows, scrolled away it stays a little behind
+                wave.visualEffect { v, g in
+                    let y = g.frame(in: .scrollView).minY, h = max(1, g.size.height)
+                    return v.scaleEffect((h + max(0, y)) / h, anchor: .bottom).offset(y: y < 0 ? -y * 0.35 : 0)
                 }
-            }.padding(.top, 18).cascade(2)
-        }
-        .font(.system(size: 17, weight: .semibold)).padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            // the ocean is the whole place, not a picture in its corner: from the top of the screen down to the list
-            if store.shownVisual == 2, !store.scene {
-                WaveView(mode: 2, playing: on).padding(.top, -124).padding(.bottom, -56)
-                    .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2), .init(color: .black, location: 0.66), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom).padding(.top, -124).padding(.bottom, -56) }
-                    .allowsHitTesting(false)
+                LinearGradient(colors: [.clear, .black.opacity(0.55), .black], startPoint: .init(x: 0.5, y: 0.5), endPoint: .bottom).allowsHitTesting(false)
             }
-        }
-        .background(alignment: .topTrailing) {
-            if store.shownVisual != 2 || store.scene { ZStack {
-                RadialGradient(colors: [store.accent.opacity(0.22), .clear], center: .center, startRadius: 0, endRadius: 170).frame(width: 340, height: 340)
-                if !store.scene || store.shownVisual == 5 { WaveView(mode: store.shownVisual, playing: on).frame(width: 236, height: 200) }
-            }.frame(width: 236, height: 200).offset(x: 14, y: -32) }
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Моя волна").font(.hero(40)).tracking(-1.2).foregroundStyle(.white).cascade(0)
+                Text(like).font(.body(15)).foregroundStyle(Look.soft).lineLimit(1).padding(.top, 3).cascade(0)
+                HStack(spacing: 10) {
+                    PlayButton(title: on ? "Пауза" : "Слушать", icon: on ? "pause.fill" : "play.fill") { player.isWave ? player.toggle() : player.playWave() }.sensoryFeedback(.impact(weight: .medium), trigger: on)
+                    Round(icon: "slider.horizontal.3", name: "Настроить волну") { tuning = true }
+                    Round(icon: "person.2.fill", name: "Слушать вместе", on: Rooms.shared.room != nil) { room = true }
+                }.padding(.top, 18).cascade(1)
+            }.padding(.horizontal, Look.side).padding(.bottom, 10)
+        }.frame(height: 490).frame(maxWidth: .infinity)
+    }
+    /// what the wave is made of: the names say more than "for you"
+    private var like: String {
+        if !store.style.isEmpty { return "В стиле: \(store.style)" }
+        var names: [String] = []
+        for t in store.forYou where !names.contains(t.artist) { names.append(t.artist); if names.count == 3 { break } }
+        return names.isEmpty ? "Музыка, которая не кончается" : names.joined(separator: ", ") + " и похожие"
+    }
+
+    private struct Quick: Identifiable { var id: String, title: String, cover: String, icon: String, page: Page }
+    @ViewBuilder private var quick: some View {
+        let list = shortcuts
+        if !list.isEmpty {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
+                ForEach(list) { q in
+                    NavigationLink(value: q.page) {
+                        HStack(spacing: 10) {
+                            if q.cover.isEmpty { Look.raised.frame(width: 56).overlay { Image(systemName: q.icon).font(.system(size: 20, weight: .semibold)).foregroundStyle(store.accent) } }
+                            else { Cover(url: q.cover, corner: 0).frame(width: 56) }
+                            Text(q.title).font(.semi(13.5)).foregroundStyle(.white).lineLimit(2).multilineTextAlignment(.leading).padding(.trailing, 6)
+                            Spacer(minLength: 0)
+                        }.frame(height: 56).background(.white.opacity(0.1)).clipShape(.rect(cornerRadius: 6)).contentShape(.rect)
+                    }.buttonStyle(Press())
+                }
+            }.padding(.horizontal, Look.side).padding(.top, 14).cascade(2)
         }
     }
-    @ViewBuilder private var picks: some View {
-        let list = store.forYou.isEmpty ? Array(store.chart.prefix(20)) : store.forYou
-        if list.isEmpty { ProgressView().frame(height: 200) } else { TrackList(tracks: list) }
-        if !store.history.isEmpty {
-            Heading("Недавно слушал")
-            Shelf(items: Array(store.history.prefix(15))) { t in
-                Button { player.play(store.history, at: store.history.firstIndex(of: t) ?? 0) } label: { Card(title: t.title, note: t.artist, cover: t.cover, side: 124) }.buttonStyle(Press())
-            }
-        }
+    /// likes, downloads, your playlists and the albums you played last: an even number of them
+    private var shortcuts: [Quick] {
+        var out: [Quick] = []
+        if !store.likes.isEmpty { out.append(Quick(id: "likes", title: "Любимые", cover: "", icon: "heart.fill", page: .likes)) }
+        if !store.downloads.isEmpty { out.append(Quick(id: "downloads", title: "Загрузки", cover: "", icon: "arrow.down", page: .downloads)) }
+        for p in store.playlists.prefix(3) { out.append(Quick(id: p.id, title: p.title, cover: p.cover, icon: "music.note.list", page: .playlist(p.id, p.title, p.cover))) }
+        for t in store.history where !t.albumId.isEmpty && !out.contains(where: { $0.id == t.albumId }) { if out.count >= 6 { break }; out.append(Quick(id: t.albumId, title: t.albumTitle, cover: t.cover, icon: "", page: .album(t.albumId, t.albumTitle, t.cover))) }
+        return Array(out.prefix(out.count >= 6 ? 6 : out.count / 2 * 2))
     }
+    private static let periods = [("today", "Сегодня"), ("week", "Неделя"), ("month", "Месяц"), ("all", "Всё время")]
     @ViewBuilder private var chart: some View {
-        Picker("Период", selection: $period) { Text("Сегодня").tag("today"); Text("Неделя").tag("week"); Text("Месяц").tag("month"); Text("Всё время").tag("all") }
-            .pickerStyle(.segmented).padding(.horizontal, 20).padding(.bottom, 10)
         let list = charts[period] ?? (period == "week" ? store.chart : [])
-        Group { if list.isEmpty { ProgressView().frame(height: 200) } else { TrackList(tracks: list, ranked: true) } }
+        Heading("Чарт", page: .chart)
+            .overlay(alignment: .bottomTrailing) {
+                Menu { Picker("Период", selection: $period) { ForEach(HomeView.periods, id: \.0) { Text($0.1).tag($0.0) } } } label: {
+                    HStack(spacing: 4) { Text(HomeView.periods.first { $0.0 == period }!.1).font(.body(15)); Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)) }.foregroundStyle(Look.dim).padding(.vertical, 12).contentShape(.rect)
+                }.padding(.trailing, Look.side)
+            }
+        Group { if list.isEmpty { Waiting(rows: 4) } else { Columns(tracks: list, ranked: true).id(period) } }.transition(.opacity).animation(.easeOut(duration: 0.25), value: period)
             .task(id: period) {
                 guard charts[period] == nil else { return }
-                do { charts[period] = try await API.shared.get("charts/month", ["period": period])["items"].list.compactMap { Track($0["track"]) } }
+                do { let new = try await ChartView.read(period); withAnimation(.easeOut(duration: 0.25)) { charts[period] = new } }
                 catch is CancellationError {} catch { store.say(error.localizedDescription) }
             }
-        if !store.albums.isEmpty {
-            Heading("Популярные альбомы")
-            Shelf(items: store.albums) { a in PageLink(value: Page.album(a.id, a.title)) { Card(title: a.title, note: a.artist, cover: a.cover) }.buttonStyle(Press()) }
-        }
+    }
+}
+
+struct ChartView: View {
+    @State private var tracks: [Track]?
+    static func read(_ period: String) async throws -> [Track] { try await API.shared.get("charts/month", ["period": period])["items"].list.compactMap { Track($0["track"]) } }
+    var body: some View {
+        TrackPage(title: "Чарт", icon: "chart.bar.fill", note: "Что слушают в MEF", tracks: tracks ?? Store.shared.chart, ranked: true)
+            .task { if tracks == nil, let t = try? await ChartView.read("week") { tracks = t } }
     }
 }
 
@@ -120,57 +158,60 @@ struct WaveSettings: View {
                     if !styles.isEmpty { Picker("Твои исполнители", selection: $style) { Text("Любой").tag(""); ForEach(styles, id: \.self) { Text($0).tag($0) }; if !style.isEmpty, !styles.contains(style) { Text(style).tag(style) } } }
                     TextField("Исполнитель или жанр", text: $style)
                 }
+                Section { Button("Собрать новую волну", systemImage: "arrow.clockwise") { keep(); Player.shared.playWave() } }
             }
             .task { if let o = try? await API.shared.get("wave/styles") { styles = o.list.map { $0["id"].str } } }
             .navigationTitle("Моя волна").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { store.style = style.trimmingCharacters(in: .whitespaces); dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово", action: keep) } }
         }
     }
+    private func keep() { store.style = style.trimmingCharacters(in: .whitespaces); dismiss() }
 }
 
+// ---------- search
+
 struct SearchView: View {
+    private enum Part: String, CaseIterable { case all = "Всё", tracks = "Треки", albums = "Альбомы", artists = "Исполнители" }
     @State private var query = ""
     @State private var tracks: [Track] = []
     @State private var albums: [Album] = []
     @State private var artists: [Album] = []
+    @State private var part = Part.all
     @State private var busy = false
     @State private var error: String?
     @State private var run = 0
     @AppStorage("searches") private var saved = ""
     private var recent: [String] { saved.split(separator: "\n").map(String.init) }
     @State private var shown = ""
+    private var asked: String { query.trimmingCharacters(in: .whitespaces) }
+    /// one of the four faces of the page: they melt into each other
+    private var face: Int { asked.isEmpty ? 0 : error != nil ? 2 : !tracks.isEmpty || !albums.isEmpty || !artists.isEmpty ? 3 : busy || shown != asked ? 1 : 4 }
     private func show(_ o: JSON) {
-        withAnimation(.smooth(duration: 0.25)) {
+        withAnimation(.easeOut(duration: 0.25)) {
             tracks = Track.list(o["tracks"]); albums = o["albums"].list.compactMap { Album($0) }; artists = o["artists"].list.compactMap { Album($0) }
         }
-        shown = query.trimmingCharacters(in: .whitespaces)
+        shown = asked
     }
     var body: some View {
         ScrollView {
-            if query.trimmingCharacters(in: .whitespaces).isEmpty {
-                if recent.isEmpty { Notice(icon: "magnifyingglass", title: "Найди музыку", text: "Треки, альбомы и исполнители.") }
-                else {
-                    HStack { Text("Ты искал").font(.bold(18)); Spacer(); Button("Очистить") { saved = "" }.font(.semi(14)) }.padding(20)
-                    ForEach(recent, id: \.self) { q in
-                        Button { query = q } label: { Label(q, systemImage: "clock").font(.semi(15)).foregroundStyle(Look.text).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 13).sheet(16).contentShape(.rect).rowEdge() }.buttonStyle(Press()).cascade(recent.firstIndex(of: q) ?? 0)
-                    }
+            Group {
+                switch face {
+                case 0: start
+                case 1: Waiting(rows: 9).padding(.top, 12)
+                case 2: Notice(icon: "wifi.slash", title: "Поиск не ответил", text: error ?? "") { run += 1 }
+                case 3: results
+                default: Notice(icon: "magnifyingglass", title: "Ничего не нашлось", text: "Попробуй написать иначе.")
                 }
-            } else if busy && tracks.isEmpty { ProgressView().controlSize(.large).frame(height: 300) }
-            else if let error { Notice(icon: "wifi.slash", title: "Поиск не ответил", text: error) { run += 1 } }
-            else if tracks.isEmpty && albums.isEmpty { Notice(icon: "magnifyingglass", title: "Ничего не нашлось", text: "Попробуй написать иначе.") }
-            else {
-                if !artists.isEmpty { Heading("Исполнители"); Shelf(items: artists) { a in PageLink(value: Page.artist(a.id, a.title)) { Card(title: a.title, note: "Исполнитель", cover: a.cover, side: 104) }.buttonStyle(Press()) } }
-                if !albums.isEmpty { Heading("Альбомы"); Shelf(items: albums) { a in PageLink(value: Page.album(a.id, a.title)) { Card(title: a.title, note: a.artist, cover: a.cover, side: 130) }.buttonStyle(Press()) } }
-                Heading("Треки")
-                TrackList(tracks: tracks)
-            }
+            }.transition(.opacity).padding(.bottom, 28)
         }
-        .navigationTitle("Поиск")
+        .animation(.easeOut(duration: 0.22), value: face)
+        .scrollDismissesKeyboard(.immediately)
+        .navigationTitle("Поиск").toolbarTitleDisplayMode(.inlineLarge).toolbar { Corner() }
         .searchable(text: $query, prompt: "Треки, альбомы, исполнители")
         .task(id: "\(run) \(query)") {
-            let q = query.trimmingCharacters(in: .whitespaces)
+            let q = asked
             error = nil
-            guard !q.isEmpty else { tracks = []; albums = []; artists = []; return }
+            guard !q.isEmpty else { tracks = []; albums = []; artists = []; part = .all; return }
             if q != shown { shown = "" }
             do {
                 // the same words as before: the old answer at once, the new one after it
@@ -188,7 +229,108 @@ struct SearchView: View {
             } catch is CancellationError {} catch { busy = false; if tracks.isEmpty && albums.isEmpty { self.error = error.localizedDescription } }
         }
     }
+    private var start: some View {
+        VStack(spacing: 0) {
+            if !recent.isEmpty {
+                Heading("Недавние").overlay(alignment: .bottomTrailing) { Button("Очистить") { withAnimation(.easeOut(duration: 0.25)) { saved = "" } }.font(.body(15)).foregroundStyle(Look.dim).padding(.vertical, 12).padding(.trailing, Look.side) }
+                ForEach(recent.prefix(6), id: \.self) { q in
+                    Button { query = q } label: {
+                        HStack(spacing: 14) { Image(systemName: "clock").font(.system(size: 16)).foregroundStyle(Look.dim).frame(width: 22); Text(q).font(.body(16)).foregroundStyle(.white).lineLimit(1); Spacer(); Image(systemName: "arrow.up.left").font(.system(size: 13, weight: .semibold)).foregroundStyle(Look.dim) }
+                            .padding(.horizontal, Look.side).frame(height: 48).contentShape(.rect)
+                    }.buttonStyle(RowPress())
+                }
+            }
+            Heading("Жанры")
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
+                ForEach(Genre.all) { g in Button { query = g.name } label: { GenreTile(genre: g) }.buttonStyle(Press()) }
+            }.padding(.horizontal, Look.side)
+        }
+    }
+    @ViewBuilder private var results: some View {
+        VStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Part.allCases, id: \.self) { p in
+                        Button { withAnimation(.easeOut(duration: 0.22)) { part = p } } label: { Text(p.rawValue).font(.medium(14.5)).padding(.horizontal, 15).frame(height: 34).chip(part == p) }.buttonStyle(Press())
+                    }
+                }.padding(.horizontal, Look.side)
+            }.padding(.top, 8).padding(.bottom, 6).sensoryFeedback(.selection, trigger: part)
+            Group {
+                switch part {
+                case .all:
+                    top
+                    if !tracks.isEmpty { Heading("Треки"); TrackList(tracks: Array(tracks.prefix(5))) }
+                    if !albums.isEmpty { Heading("Альбомы"); Shelf(items: albums) { a in NavigationLink(value: Page.album(a.id, a.title, a.cover)) { Card(title: a.title, note: a.artist, cover: a.cover, side: 150) }.buttonStyle(Press()) } }
+                    if artists.count > 1 { Heading("Исполнители"); Shelf(items: artists) { a in NavigationLink(value: Page.artist(a.id, a.title, a.cover)) { Card(title: a.title, note: "", cover: a.cover, side: 112, round: true) }.buttonStyle(Press()) } }
+                    if tracks.count > 5 { Heading("Ещё треки"); TrackList(tracks: Array(tracks.dropFirst(5))) }
+                case .tracks: TrackList(tracks: tracks)
+                case .albums: ForEach(albums) { a in NavigationLink(value: Page.album(a.id, a.title, a.cover)) { line(a, a.artist) }.buttonStyle(RowPress()) }
+                case .artists: ForEach(artists) { a in NavigationLink(value: Page.artist(a.id, a.title, a.cover)) { line(a, "Исполнитель", round: true) }.buttonStyle(RowPress()) }
+                }
+            }.transition(.opacity)
+        }
+    }
+    private func line(_ a: Album, _ note: String, round: Bool = false) -> some View {
+        HStack(spacing: 13) {
+            Cover(url: a.cover, corner: round ? 28 : 6).frame(width: 56)
+            VStack(alignment: .leading, spacing: 2) { Text(a.title).font(.body(16)).foregroundStyle(.white); Text(note).font(.body(13.5)).foregroundStyle(Look.dim) }.lineLimit(1)
+            Spacer()
+            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Look.dim)
+        }.padding(.horizontal, Look.side).padding(.vertical, 6).contentShape(.rect)
+    }
+    /// the best answer stands apart: the artist when the words are a name, the song otherwise
+    @ViewBuilder private var top: some View {
+        let q = asked.lowercased()
+        if let a = artists.first, a.title.lowercased().hasPrefix(q) || q.hasPrefix(a.title.lowercased()) {
+            NavigationLink(value: Page.artist(a.id, a.title, a.cover)) { best(a.cover, a.title, "Исполнитель", round: true, play: false) }.buttonStyle(Press())
+        } else if let t = tracks.first {
+            Button { Player.shared.play(tracks) } label: { best(t.cover, t.title, t.artist, round: false, play: true) }.buttonStyle(Press())
+        }
+    }
+    private func best(_ cover: String, _ title: String, _ note: String, round: Bool, play: Bool) -> some View {
+        HStack(spacing: 16) {
+            Cover(url: cover, size: 400, corner: round ? 46 : 8).frame(width: 92)
+            VStack(alignment: .leading, spacing: 4) { Text(title).font(.bold(22)).tracking(-0.3).foregroundStyle(.white).lineLimit(2); Text(note).font(.body(15)).foregroundStyle(Look.dim).lineLimit(1) }.multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            Image(systemName: play ? "play.fill" : "chevron.right").font(.system(size: play ? 20 : 15, weight: .semibold)).foregroundStyle(play ? .white : Look.dim)
+        }.padding(14).padding(.trailing, 6).pane(14).padding(.horizontal, Look.side).padding(.top, 8)
+    }
 }
+
+struct Genre: Identifiable {
+    var name: String, color: Int
+    var id: String { name }
+    static let all = [Genre(name: "Поп", color: 0xC2417C), Genre(name: "Хип-хоп", color: 0xB4531F), Genre(name: "Фонк", color: 0x5B3FA8), Genre(name: "Рок", color: 0x8E2A2A), Genre(name: "Электроника", color: 0x0E7C86),
+        Genre(name: "Инди", color: 0x4C7A34), Genre(name: "R&B", color: 0x7A3E9D), Genre(name: "Метал", color: 0x45484F), Genre(name: "Lo-fi", color: 0x2F6690), Genre(name: "Джаз", color: 0x9A6A1C)]
+}
+private struct GenreTile: View {
+    let genre: Genre
+    @State private var cover = ""
+    /// one question to the catalog at a time, and only once for each genre
+    private static var line: Task<Void, Never>?
+    var body: some View {
+        Color(hex: genre.color).frame(height: 96)
+            .overlay(alignment: .bottomTrailing) { if !cover.isEmpty { Cover(url: cover, corner: 5).frame(width: 74).rotationEffect(.degrees(24)).offset(x: 16, y: 10).shadow(color: .black.opacity(0.3), radius: 6, y: 2).transition(.opacity) } }
+            .overlay(alignment: .topLeading) { Text(genre.name).font(.bold(17)).foregroundStyle(.white).padding(12) }
+            .clipShape(.rect(cornerRadius: 8))
+            .task {
+                guard cover.isEmpty else { return }
+                let key = "genre " + genre.name
+                if let old = await Recall.read(key) { cover = old["cover"].str; return }
+                let before = GenreTile.line
+                let mine = Task { @MainActor in
+                    await before?.value
+                    guard let o = try? await Engine.shared.call("search", [genre.name + " хиты", true]), let c = (o["albums"].list + o["tracks"].list).first(where: { !$0["cover"].str.isEmpty })?["cover"].str else { return }
+                    Recall.keep(key, JSON(["cover": c]))
+                    withAnimation(.easeOut(duration: 0.3)) { cover = c }
+                }
+                GenreTile.line = mine
+                await mine.value
+            }
+    }
+}
+
+// ---------- the library
 
 struct LibraryView: View {
     private let store = Store.shared
@@ -197,47 +339,34 @@ struct LibraryView: View {
     @State private var name = ""
     var body: some View {
         ScrollView {
-            HStack {
-                Text("Медиатека").font(.hero(28)).foregroundStyle(Look.text).accessibilityAddTraits(.isHeader)
-                Spacer()
-                Button { Router.shared.open(.settings) } label: { Image(systemName: "gearshape.fill").font(.system(size: 17)).foregroundStyle(Look.text).frame(width: 40, height: 40).pane(20, touch: true) }
-                    .buttonStyle(Press()).accessibilityLabel("Настройки")
-            }.padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 8)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
-                tile("Любимые", "heart.fill", store.accent, plural(store.likes.count, "трек", "трека", "треков"), .likes, needsUser: true).cascade(0)
-                tile("Загрузки", "arrow.down.circle.fill", Color(hex: 0x81C6DA), plural(store.downloads.count, "трек", "трека", "треков"), .downloads).cascade(1)
-                tile("С телефона", "folder.fill", Color(hex: 0x8BEFA6), plural(store.locals.count, "файл", "файла", "файлов"), .locals).cascade(2)
-                tile("История", "clock.fill", Color(hex: 0xEDA47D), "Что слушал", .history, needsUser: true).cascade(3)
-                tile("Друзья", "person.2.fill", Color(hex: 0xC6A2FF), store.unread > 0 ? "Новых: \(store.unread)" : "Кто что слушает", .friends, needsUser: true).cascade(4)
-                tile("Перенести", "arrow.left.arrow.right", Color(hex: 0x8E9BFF), "Из других сервисов", .importing, needsUser: true).cascade(5)
-            }.padding(.horizontal, 20).padding(.top, 8)
-            if store.isOwner {
-                Button { Router.shared.open(.owner) } label: {
-                    HStack(spacing: 12) { Crown(side: 18); Text("Разметка по словам").font(.semi(16)); Spacer(); Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)) }
-                        .foregroundStyle(Crown.gold).padding(16).pane(20, tint: Crown.gold.opacity(0.12), touch: true)
-                }.buttonStyle(Press()).padding(.horizontal, 20).padding(.top, 12).cascade(6)
-            }
-            HStack {
-                Text("Плейлисты").font(.hero(20))
-                Spacer()
-                Button { store.user == nil ? (store.showAuth = true) : (naming = true) } label: { Image(systemName: "plus") }.soft().accessibilityLabel("Новый плейлист")
-            }.padding(.horizontal, 20).padding(.top, 26)
-            LazyVStack(spacing: 4) {
+            VStack(spacing: 0) {
+                line("Любимые", "heart", count(store.likes.count), .likes, needsUser: true)
+                line("Загрузки", "arrow.down.circle", count(store.downloads.count), .downloads)
+                line("С телефона", "folder", count(store.locals.count), .locals)
+                line("История", "clock", "", .history, needsUser: true)
+                line("Друзья", "person.2", store.unread > 0 ? "Новых: \(store.unread)" : "", .friends, needsUser: true)
+                line("Перенести музыку", "arrow.left.arrow.right", "", .importing, needsUser: true)
+                if store.isOwner { line("Разметка по словам", "crown", "", .owner) }
+                line("Настройки", "gearshape", "", .settings, last: true)
+            }.padding(.top, 4).cascade(0)
+            Heading("Плейлисты").overlay(alignment: .bottomTrailing) {
+                Button { store.user == nil ? (store.showAuth = true) : (naming = true) } label: { Image(systemName: "plus").font(.system(size: 20, weight: .semibold)).foregroundStyle(store.accent).frame(width: 44, height: 44).contentShape(.rect) }.buttonStyle(Press()).padding(.trailing, 10).accessibilityLabel("Новый плейлист")
+            }.cascade(1)
+            if store.playlists.isEmpty { Text("Собери первый: нажми плюс, а потом добавляй треки через меню.").font(.body(15)).foregroundStyle(Look.dim).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Look.side) }
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14, alignment: .top), GridItem(.flexible(), alignment: .top)], spacing: 20) {
                 ForEach(store.playlists) { p in
-                    PageLink(value: Page.playlist(p.id, p.title)) {
-                        HStack(spacing: 13) {
-                            Cover(url: p.cover).frame(width: 56)
-                            VStack(alignment: .leading, spacing: 3) { Text(p.title).font(.semi(15)).foregroundStyle(Look.text); Text(plural(p.count, "трек", "трека", "треков")).font(.body(13)).foregroundStyle(Look.dim) }
-                            Spacer()
-                        }.padding(8).sheet(18).rowEdge().cascade(7)
+                    NavigationLink(value: Page.playlist(p.id, p.title, p.cover)) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Cover(url: p.cover, size: 400, corner: 8).padding(.bottom, 6)
+                            Text(p.title).font(.body(15)).foregroundStyle(.white).lineLimit(1)
+                            Text(plural(p.count, "трек", "трека", "треков")).font(.body(13.5)).foregroundStyle(Look.dim)
+                        }
                     }.buttonStyle(Press())
                     .contextMenu { Button("Переименовать", systemImage: "pencil") { name = p.title; renaming = p }; Button("Удалить", systemImage: "trash", role: .destructive) { store.attempt { try await API.shared.call("DELETE", "playlists/\(p.id)"); await store.loadLibrary() } } }
                 }
-            }
-            if store.playlists.isEmpty { Text("Здесь появятся твои плейлисты.").font(.body(15)).foregroundStyle(Look.dim).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 10) }
-            Color.clear.frame(height: 24)
+            }.padding(.horizontal, Look.side).padding(.bottom, 28).cascade(2)
         }
-        .toolbar(.hidden, for: .navigationBar)
+        .navigationTitle("Медиатека").toolbarTitleDisplayMode(.inlineLarge).toolbar { Corner() }
         .refreshable { await store.loadLibrary() }
         .alert("Название плейлиста", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { p in
             TextField("Название", text: $name)
@@ -250,127 +379,229 @@ struct LibraryView: View {
             Button("Отмена", role: .cancel) {}
         }
     }
-    private func tile(_ title: String, _ icon: String, _ color: Color, _ note: String, _ page: Page, needsUser: Bool = false) -> some View {
+    private func count(_ n: Int) -> String { n == 0 ? "" : "\(n)" }
+    private func line(_ title: String, _ icon: String, _ note: String, _ page: Page, needsUser: Bool = false, last: Bool = false) -> some View {
         Button { needsUser && store.user == nil ? (store.showAuth = true) : Router.shared.open(page) } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                Image(systemName: icon).font(.system(size: 30)).foregroundStyle(color).frame(height: 60, alignment: .top)
-                Text(title).font(.semi(16)).foregroundStyle(Look.text)
-                Text(note).font(.body(13)).foregroundStyle(Look.soft)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(16)
-            .background(LinearGradient(colors: [color.opacity(0.3), color.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 24))
-            .pane(24, touch: true)
-            .overlay(Frost().clipShape(.rect(cornerRadius: 24)))
-        }.buttonStyle(Press())
+            HStack(spacing: 16) {
+                Image(systemName: icon).font(.system(size: 21)).foregroundStyle(store.accent).frame(width: 28)
+                Text(title).font(.body(19)).foregroundStyle(.white)
+                Spacer()
+                Text(note).font(.body(16)).monospacedDigit().foregroundStyle(Look.dim).contentTransition(.numericText())
+                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Look.dim.opacity(0.7))
+            }.padding(.horizontal, Look.side).frame(height: 51).contentShape(.rect)
+                .overlay(alignment: .bottom) { if !last { Rectangle().fill(Look.line).frame(height: 0.5).padding(.leading, 64) } }
+        }.buttonStyle(RowPress())
     }
 }
 
-/// a list of tracks with its own search: likes, history, downloads, albums, playlists
+// ---------- a list with a face: albums, playlists, likes, history, downloads
+
+/// The page takes the colour of its cover; the cover fills it from edge to edge and melts into the colour.
 struct TrackPage: View {
     let title: String
     var icon = "music.note"
     var cover = ""
+    var artist = ""
+    var artistId = ""
     var note = ""
-    let tracks: [Track]
+    /// nil while they are on their way
+    let tracks: [Track]?
+    var ranked = false
+    var bare = false
+    var failed: String?
+    var retry: () -> Void = {}
     /// takes a track out of a playlist of yours
     var remove: ((Track) -> Void)?
     @State private var filter = ""
+    @State private var finding = false
     @State private var picking = false
+    @State private var tint: Color?
+    @State private var passed = false
+    @FocusState private var typing: Bool
+    /// four covers stand in for one that is missing
+    private var faces: [String] {
+        if !cover.isEmpty { return [cover] }
+        var out: [String] = []
+        for t in tracks ?? [] where !t.cover.isEmpty && !out.contains(t.cover) { out.append(t.cover); if out.count == 4 { break } }
+        return out.count == 4 ? out : Array(out.prefix(1))
+    }
     var body: some View {
-        let shown = filter.isEmpty ? tracks : tracks.filter { ($0.title + " " + $0.artist).localizedCaseInsensitiveContains(filter) }
+        let list = tracks ?? [], shown = filter.isEmpty ? list : list.filter { ($0.title + " " + $0.artist).localizedCaseInsensitiveContains(filter) }
+        let faces = faces, base = tint ?? faces.first.flatMap { Images.shared.known($0) } ?? Look.canvas
         ScrollView {
-            VStack(spacing: 14) {
-                Group {
-                    if cover.isEmpty {
-                        RoundedRectangle(cornerRadius: 22).fill(LinearGradient(colors: [Store.shared.accent, Look.raised], startPoint: .topLeading, endPoint: .bottomTrailing))
-                            .overlay(Image(systemName: icon).font(.system(size: 64)).foregroundStyle(.white)).frame(width: 170, height: 170)
-                    } else { Cover(url: cover, size: 544, corner: 18).frame(width: 220) }
-                }.shadow(color: .black.opacity(0.4), radius: 24, y: 10)
-                if title == LocalFiles.title { Button { picking = true } label: { Label("Добавить файлы", systemImage: "plus").font(.semi(15)).padding(.vertical, 4) }.soft() }
-                Text(title).font(.hero(24)).multilineTextAlignment(.center)
-                Text([note, plural(tracks.count, "трек", "трека", "треков")].filter { !$0.isEmpty }.joined(separator: ", ")).font(.body(14)).foregroundStyle(Look.dim)
-                if !tracks.isEmpty {
-                    HStack(spacing: 10) {
-                        Button { Player.shared.play(shown) } label: { Label("Слушать", systemImage: "play.fill").font(.semi(16)).foregroundStyle(Look.onAccent).padding(.horizontal, 8).padding(.vertical, 5) }.main()
-                        Button { Player.shared.play(shown.shuffled()) } label: { Image(systemName: "shuffle").frame(width: 26, height: 30) }.soft().accessibilityLabel("Перемешать")
-                        if title != LocalFiles.title { Button { tracks.forEach { Store.shared.download($0) } } label: { Image(systemName: "arrow.down").frame(width: 26, height: 30) }.soft().accessibilityLabel("Скачать всё") }
-                    }
+            VStack(spacing: 0) {
+                if faces.isEmpty && (tracks != nil || cover.isEmpty) { plain } else { Hero(faces: faces, base: base) { words(list) } }
+                buttons(list, shown).padding(.horizontal, Look.side).padding(.top, 16).padding(.bottom, 10)
+                if finding {
+                    HStack(spacing: 8) { Image(systemName: "magnifyingglass").foregroundStyle(Look.soft); TextField("Поиск по трекам", text: $filter).focused($typing).autocorrectionDisabled(); if !filter.isEmpty { Button { filter = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Look.soft) } } }
+                        .font(.body(16)).padding(.horizontal, 12).frame(height: 40).background(.white.opacity(0.13), in: .rect(cornerRadius: 11)).padding(.horizontal, Look.side).padding(.vertical, 6).transition(.opacity)
                 }
-            }.padding(20).frame(maxWidth: .infinity)
-            if tracks.isEmpty { Notice(icon: icon, title: "Здесь пока пусто", text: title == LocalFiles.title ? "Добавь музыку из приложения «Файлы»: MP3, M4A, FLAC или WAV." : "Треки появятся, когда ты их добавишь.") } else { TrackList(tracks: shown, remove: remove) }
+                Group {
+                    if let failed, tracks == nil { Notice(icon: "wifi.slash", title: "Не загрузилось", text: failed, retry: retry) }
+                    else if tracks == nil { Waiting(rows: 8, bare: bare) }
+                    else if list.isEmpty { Notice(icon: icon, title: "Здесь пока пусто", text: title == LocalFiles.title ? "Добавь музыку из приложения «Файлы»: MP3, M4A, FLAC или WAV." : "Треки появятся, когда ты их добавишь.") }
+                    else { TrackList(tracks: shown, ranked: ranked, bare: bare, remove: remove) }
+                }.transition(.opacity)
+                if !list.isEmpty { Text(total(list)).font(.body(13.5)).foregroundStyle(Look.soft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Look.side).padding(.top, 18) }
+            }.padding(.bottom, 32)
+        }
+        .ignoresSafeArea(edges: faces.isEmpty ? [] : .top)
+        .background { base.ignoresSafeArea() }
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > (faces.isEmpty ? 60 : 300) } action: { _, v in withAnimation(.easeOut(duration: 0.2)) { passed = v } }
+        .task(id: faces.first) { if let c = faces.first { let t = await Images.shared.tint(c); if t != tint { withAnimation(.easeOut(duration: 0.35)) { tint = t } } } }
+        .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) { Text(title).font(.semi(16)).lineLimit(1).opacity(passed ? 1 : 0) }
+            if list.count > 12 { ToolbarItem(placement: .topBarTrailing) { Button("Найти в списке", systemImage: "magnifyingglass") { withAnimation(.easeOut(duration: 0.22)) { finding.toggle(); filter = "" }; typing = finding } } }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.audio], allowsMultipleSelection: true) { r in if let urls = try? r.get() { Task { await Store.shared.importFiles(urls) } } }
-        .background {
-            if !cover.isEmpty {
-                VStack(spacing: 0) { Backdrop(url: cover, dim: 0.2).frame(height: 620); Spacer(minLength: 0) }.mask(LinearGradient(stops: [.init(color: .black, location: 0.16), .init(color: .clear, location: 0.66)], startPoint: .top, endPoint: .bottom)).ignoresSafeArea()
+    }
+    private func total(_ list: [Track]) -> String {
+        guard !list.isEmpty else { return "" }
+        let minutes = list.reduce(0) { $0 + $1.durationMs } / 60000
+        let count = plural(list.count, "трек", "трека", "треков")
+        if minutes == 0 { return count }
+        return count + (minutes > 90 ? ", \(minutes / 60) ч \(minutes % 60) мин" : ", \(minutes) мин")
+    }
+    private func words(_ list: [Track]) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.hero(32)).tracking(-0.8).lineLimit(3).minimumScaleFactor(0.7).shadow(color: .black.opacity(0.25), radius: 12)
+            if !artist.isEmpty {
+                Button { if !artistId.isEmpty { Router.shared.open(.artist(artistId, artist, "")) } } label: { Text(artist).font(.semi(18)).foregroundStyle(.white) }.buttonStyle(Press()).disabled(artistId.isEmpty)
             }
-        }
-        .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $filter, prompt: "Поиск по трекам")
+            if !note.isEmpty { Text(note).font(.body(14)).foregroundStyle(Look.soft) }
+        }.foregroundStyle(.white)
+    }
+    private var plain: some View { words([]).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Look.side).padding(.top, 8) }
+    @ViewBuilder private func buttons(_ list: [Track], _ shown: [Track]) -> some View {
+        HStack(spacing: 10) {
+            if title == LocalFiles.title && list.isEmpty { PlayButton(title: "Добавить файлы", icon: "plus", wide: true) { picking = true } }
+            else {
+                PlayButton(wide: true) { Player.shared.play(shown) }
+                Round(icon: "shuffle", name: "Перемешать") { Player.shared.play(shown.shuffled()) }
+                if title == LocalFiles.title { Round(icon: "plus", name: "Добавить файлы") { picking = true } }
+                else {
+                    let all = !list.isEmpty && list.allSatisfy { Store.shared.isSaved($0) }
+                    Round(icon: all ? "checkmark" : "arrow.down", name: "Скачать всё") { if all { Store.shared.say("Всё уже скачано") } else { list.forEach { Store.shared.download($0) } } }
+                }
+            }
+        }.disabled(list.isEmpty && title != LocalFiles.title).opacity(list.isEmpty && tracks != nil && title != LocalFiles.title ? 0 : 1)
     }
 }
 
-struct AlbumView: View {
-    let id: String, title: String
+/// The picture of a page, from edge to edge under the clock. Pulled down it grows; it melts into `base`, the colour of the page.
+struct Hero<Words: View>: View {
+    let faces: [String]
+    let base: Color
+    var person = false
+    @ViewBuilder let words: Words
     var body: some View {
-        Loader(key: "album " + id, load: { try await Engine.shared.call("album", [id]) }, make: {
-            guard let a = Album($0) else { throw APIError(message: "Альбом не найден") }
-            return a
-        }) { a in TrackPage(title: a.title, cover: a.cover, note: a.year > 0 ? "\(a.artist), \(a.year)" : a.artist, tracks: a.tracks) }
+        Color.clear.aspectRatio(1 / 1.04, contentMode: .fit)
+            .background {
+                Group {
+                    if faces.count == 4 {
+                        Grid(horizontalSpacing: 0, verticalSpacing: 0) { GridRow { face(0); face(1) }; GridRow { face(2); face(3) } }.scaleEffect(1.05)
+                    } else if let one = faces.first { Cover(url: one, size: 900, corner: 0).scaledToFill() }
+                    else { Look.surface.overlay { if person { Image(systemName: "music.microphone").font(.system(size: 90, weight: .light)).foregroundStyle(.white.opacity(0.16)) } } }
+                }.visualEffect { v, g in
+                    let y = g.frame(in: .scrollView).minY, h = max(1, g.size.height)
+                    return v.scaleEffect((h + max(0, y)) / h, anchor: .bottom)
+                }
+            }
+            .overlay {
+                LinearGradient(stops: [.init(color: base.opacity(0), location: 0.38), .init(color: base.opacity(0.5), location: 0.66), .init(color: base.opacity(0.9), location: 0.88), .init(color: base, location: 1)], startPoint: .top, endPoint: .bottom).padding(.bottom, -1).allowsHitTesting(false)
+                LinearGradient(colors: [.black.opacity(0.32), .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.26)).allowsHitTesting(false)
+            }
+            .overlay(alignment: .bottomLeading) { words.padding(.horizontal, Look.side) }
+    }
+    private func face(_ i: Int) -> some View { Cover(url: faces[i], size: 544, corner: 0) }
+}
+
+struct AlbumView: View {
+    let id: String, title: String, cover: String
+    @State private var reader = Reader<Album>()
+    @State private var run = 0
+    var body: some View {
+        let a = reader.value, artistId = a?.tracks.first?.artistId ?? ""
+        TrackPage(title: a?.title ?? title, cover: cover.isEmpty ? a?.cover ?? "" : cover, artist: a?.artist ?? "", artistId: artistId, note: (a?.year ?? 0) > 0 ? "\(a!.year)" : "", tracks: a?.tracks, bare: true, failed: reader.error, retry: { run += 1 })
+            .task(id: run) { await reader.read("album " + id, { guard let a = Album($0) else { throw APIError(message: "Альбом не найден") }; return a }) { try await Engine.shared.call("album", [id]) } }
     }
 }
 
 enum LocalFiles { static let title = "С телефона" }
 
 struct PlaylistView: View {
-    let id: String, title: String
+    let id: String, title: String, cover: String
+    @State private var reader = Reader<Playlist>()
     @State private var gone: Set<String> = []
+    @State private var run = 0
     var body: some View {
-        Loader(key: "playlist " + id, load: { try await API.shared.get("playlists/\(id)") }, make: {
-            guard let p = Playlist($0) else { throw APIError(message: "Плейлист не найден") }
-            return p
-        }) { p in
-            TrackPage(title: p.title, icon: "music.note.list", cover: p.cover, tracks: p.tracks.filter { !gone.contains($0.id) }, remove: p.mine ? { t in
-                Store.shared.attempt { try await API.shared.call("DELETE", "playlists/\(id)/tracks", query: ["id": t.id]); gone.insert(t.id); await Store.shared.loadLibrary() }
-            } : nil)
-        }
+        let p = reader.value
+        TrackPage(title: p?.title ?? title, icon: "music.note.list", cover: cover.isEmpty ? p?.cover ?? "" : cover, tracks: p?.tracks.filter { !gone.contains($0.id) }, failed: reader.error, retry: { run += 1 }, remove: p?.mine == true ? { t in
+            Store.shared.attempt { try await API.shared.call("DELETE", "playlists/\(id)/tracks", query: ["id": t.id]); withAnimation(.smooth(duration: 0.3)) { _ = gone.insert(t.id) }; await Store.shared.loadLibrary() }
+        } : nil)
+        .task(id: run) { await reader.read("playlist " + id, { guard let p = Playlist($0) else { throw APIError(message: "Плейлист не найден") }; return p }) { try await API.shared.get("playlists/\(id)") } }
     }
 }
 
 struct ArtistView: View {
-    let id: String, name: String
+    let id: String, name: String, cover: String
+    @State private var reader = Reader<Artist>()
     @State private var full = false
+    @State private var run = 0
+    @State private var tint: Color?
+    @State private var passed = false
     var body: some View {
-        Loader(key: "artist " + (id.isEmpty ? name : id), load: { () async throws -> JSON in
-            var id = id
-            // the profile's favourites come with a name only
-            if id.isEmpty { id = try await Engine.shared.call("search", [name, true])["artists"].list.first?["id"].str ?? "" }
-            if id.isEmpty { throw APIError(message: "Исполнитель не нашёлся") }
-            return try await Engine.shared.call("artist", [id])
-        }, make: { Artist($0) }) { a in
-            ScrollView {
-                VStack(spacing: 12) {
-                    Cover(url: a.cover, size: 544, corner: 100).frame(width: 200)
-                    Text(a.name).font(.hero(26)).multilineTextAlignment(.center)
-                    if !a.listeners.isEmpty { Text("\(a.listeners) слушателей в месяц").font(.body(14)).foregroundStyle(Look.dim) }
-                    if !a.tracks.isEmpty {
-                        Button { Player.shared.play(a.tracks) } label: { Label("Слушать", systemImage: "play.fill").font(.semi(16)).foregroundStyle(Look.onAccent).padding(.horizontal, 8).padding(.vertical, 5) }.main()
-                    }
-                }.padding(20)
-                if !a.tracks.isEmpty { Heading("Популярные треки"); TrackList(tracks: Array(a.tracks.prefix(10)), ranked: true) }
-                releases("Альбомы", a.albums)
-                releases("Синглы и EP", a.singles)
-                if !a.bio.isEmpty {
-                    Heading("Об исполнителе")
-                    Text(a.bio).font(.body(15)).foregroundStyle(Look.soft).lineLimit(full ? nil : 5).padding(.horizontal, 20).onTapGesture { withAnimation { full.toggle() } }
+        let a = reader.value, face = cover.isEmpty ? a?.cover ?? "" : cover, base = tint ?? Images.shared.known(face) ?? Look.canvas
+        ScrollView {
+            VStack(spacing: 0) {
+                Hero(faces: face.isEmpty ? [] : [face], base: base, person: true) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(a?.name ?? name).font(.hero(40)).tracking(-1.2).lineLimit(2).minimumScaleFactor(0.6)
+                        if let l = a?.listeners, !l.isEmpty { Text("\(l) слушателей в месяц").font(.body(14.5)).foregroundStyle(Look.soft).transition(.opacity) }
+                    }.foregroundStyle(.white)
                 }
+                HStack(spacing: 10) {
+                    PlayButton(wide: true) { if let t = a?.tracks { Player.shared.play(t) } }
+                    Round(icon: "shuffle", name: "Перемешать") { if let t = a?.tracks { Player.shared.play(t.shuffled()) } }
+                    Round(icon: "dot.radiowaves.left.and.right", name: "Радио по исполнителю") { if let t = a?.tracks.first { Player.shared.playRadio(t) } }
+                }.disabled(a?.tracks.isEmpty != false).padding(.horizontal, Look.side).padding(.top, 16)
+                Group {
+                    if let a {
+                        VStack(spacing: 0) {
+                            if !a.tracks.isEmpty { Heading("Популярное"); Columns(tracks: a.tracks, ranked: true) }
+                            releases("Альбомы", a.albums)
+                            releases("Синглы", a.singles)
+                            if !a.bio.isEmpty {
+                                Heading("Об исполнителе")
+                                Text(a.bio).font(.body(15)).lineSpacing(3).foregroundStyle(Look.soft).lineLimit(full ? nil : 5).padding(.horizontal, Look.side).contentShape(.rect).onTapGesture { withAnimation(.smooth(duration: 0.35)) { full.toggle() } }
+                            }
+                        }
+                    } else if let error = reader.error { Notice(icon: "wifi.slash", title: "Не загрузилось", text: error) { run += 1 } }
+                    else { Waiting(rows: 5).padding(.top, 60) }
+                }.transition(.opacity)
+            }.padding(.bottom, 32)
+        }
+        .ignoresSafeArea(edges: .top)
+        .background { base.ignoresSafeArea() }
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 300 } action: { _, v in withAnimation(.easeOut(duration: 0.2)) { passed = v } }
+        .navigationTitle(name).navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .principal) { Text(a?.name ?? name).font(.semi(16)).lineLimit(1).opacity(passed ? 1 : 0) } }
+        .task(id: face) { if !face.isEmpty { let t = await Images.shared.tint(face); if t != tint { withAnimation(.easeOut(duration: 0.35)) { tint = t } } } }
+        .task(id: run) {
+            await reader.read("artist " + (id.isEmpty ? name : id), { Artist($0) }) {
+                var id = id
+                // the profile's favourites come with a name only
+                if id.isEmpty { id = try await Engine.shared.call("search", [name, true])["artists"].list.first?["id"].str ?? "" }
+                if id.isEmpty { throw APIError(message: "Исполнитель не нашёлся") }
+                return try await Engine.shared.call("artist", [id])
             }
-        }.navigationBarTitleDisplayMode(.inline)
+        }
     }
     @ViewBuilder private func releases(_ title: String, _ list: [Album]) -> some View {
         if !list.isEmpty {
             Heading(title)
-            Shelf(items: list) { a in PageLink(value: Page.album(a.id, a.title)) { Card(title: a.title, note: a.year > 0 ? "\(a.year)" : "", cover: a.cover) }.buttonStyle(Press()) }
+            Shelf(items: list) { a in NavigationLink(value: Page.album(a.id, a.title, a.cover)) { Card(title: a.title, note: a.year > 0 ? "\(a.year)" : "", cover: a.cover) }.buttonStyle(Press()) }
         }
     }
 }

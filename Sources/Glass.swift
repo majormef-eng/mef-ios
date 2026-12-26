@@ -1,44 +1,51 @@
 import SwiftUI
 
-/// How much glass there is: 0 none, 1 only the buttons, 2 everything (Настройки → Оформление).
+/// How much glass there is: 0 none, 1 the buttons, 2 the buttons and the windows that slide in (Настройки → Оформление).
+/// Lists and panels are never glass: what is read stays calm.
 extension View {
-    /// a panel that holds things: a solid sheet, or the system's Liquid Glass
-    @ViewBuilder func pane(_ radius: CGFloat = 24, tint: Color? = nil, touch: Bool = false) -> some View {
-        if Store.shared.glass == 2 { glassEffect(Glass.regular.tint(tint).interactive(touch), in: .rect(cornerRadius: radius)) }
-        else { background { RoundedRectangle(cornerRadius: radius).fill(Look.surface).overlay(RoundedRectangle(cornerRadius: radius).fill(tint ?? .clear)) } }
+    /// a panel that holds things
+    func pane(_ radius: CGFloat = 14, tint: Color? = nil) -> some View {
+        background { RoundedRectangle(cornerRadius: radius).fill(Look.surface).overlay(RoundedRectangle(cornerRadius: radius).fill(tint ?? .clear)) }
     }
-    /// a light pane for things there are many of: the look of glass for the price of a flat fill, so lists stay smooth
-    func sheet(_ radius: CGFloat = 16, tint: Color? = nil) -> some View { modifier(LightPane(radius: radius, tint: tint)) }
-    /// one line for every edge: panels stand 20 points from the side, bare rows reach a little further so their covers stand there
-    func rowEdge() -> some View { padding(.horizontal, Store.shared.glass == 2 ? 20 : 10) }
     /// a capsule to choose from: styles, presets, services
-    @ViewBuilder func chip(_ on: Bool, _ color: Color? = nil) -> some View {
-        let fill = color ?? Store.shared.accent
-        if Store.shared.glass == 2 { glassEffect(on ? Glass.regular.tint(fill.opacity(color == nil ? 1 : 0.45)).interactive() : Glass.regular.interactive(), in: .capsule) }
-        else { background(on ? fill.opacity(color == nil ? 1 : 0.28) : Look.raised, in: .capsule) }
-    }
+    func chip(_ on: Bool) -> some View { foregroundStyle(on ? .black : .white).background(on ? AnyShapeStyle(.white) : AnyShapeStyle(.white.opacity(0.13)), in: .capsule) }
     /// the quiet button and the main one
     @ViewBuilder func soft() -> some View { if Store.shared.glass > 0 { buttonStyle(.glass) } else { buttonStyle(Flat(main: false)) } }
-    @ViewBuilder func main() -> some View { if Store.shared.glass > 0 { buttonStyle(.glassProminent) } else { buttonStyle(Flat(main: true)) } }
+    func main() -> some View { buttonStyle(Flat(main: true)) }
     /// what is behind the rows of a system list, and behind a sheet
-    @ViewBuilder func rowBack() -> some View { listRowBackground(Store.shared.glass == 2 ? Color.white.opacity(0.07) : Look.surface) }
-    @ViewBuilder func sheetBack() -> some View { if Store.shared.glass == 2 { presentationBackground { ZStack { Rectangle().fill(.ultraThinMaterial); Look.canvas.opacity(0.5); LinearGradient(colors: [Store.shared.accent.opacity(0.14), .clear], startPoint: .top, endPoint: .center) } } } else { presentationBackground(Look.surface) } }
+    func rowBack() -> some View { listRowBackground(Look.surface) }
+    @ViewBuilder func sheetBack() -> some View { if Store.shared.glass == 2 { self } else { presentationBackground(Color(hex: 0x121213)) } }
     /// short messages, on top of whatever is open
     func toasts() -> some View { modifier(Toasts()) }
-    /// things arrive one after another when a page opens; what comes later by scrolling is simply there
+    /// the first screen arrives as a whole, one part a moment after another; everything else is simply there
     func cascade(_ index: Int) -> some View { modifier(Cascade(index: index)) }
 }
 
-private struct LightPane: ViewModifier {
-    var radius: CGFloat, tint: Color?
-    func body(content: Content) -> some View {
-        content.background {
-            if Store.shared.glass == 2 {
-                RoundedRectangle(cornerRadius: radius).fill(.white.opacity(0.055))
-                    .overlay { RoundedRectangle(cornerRadius: radius).fill(tint ?? .clear) }
-                    .overlay { RoundedRectangle(cornerRadius: radius).strokeBorder(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.03), .white.opacity(0.1)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.7) }
-            } else if let tint { RoundedRectangle(cornerRadius: radius).fill(tint) }
-        }
+/// A round button that floats over a page.
+struct Round: View {
+    let icon: String, name: String
+    var side: CGFloat = 48
+    var on = false
+    let run: () -> Void
+    var body: some View {
+        Button(action: run) { Round.face(icon, side, on) }.buttonStyle(Press()).accessibilityLabel(name)
+    }
+    @ViewBuilder static func face(_ icon: String, _ side: CGFloat, _ on: Bool = false) -> some View {
+        let i = Image(systemName: icon).font(.system(size: side * 0.4, weight: .semibold)).foregroundStyle(on ? Store.shared.accent : .white).contentTransition(.symbolEffect(.replace)).frame(width: side, height: side).contentShape(.circle)
+        if Store.shared.glass > 0 { i.glassEffect(.regular.interactive(), in: .circle) } else { i.background(.white.opacity(0.15), in: .circle) }
+    }
+}
+
+/// The white button that starts the music.
+struct PlayButton: View {
+    var title = "Слушать", icon = "play.fill"
+    var wide = false
+    let run: () -> Void
+    var body: some View {
+        Button(action: run) {
+            HStack(spacing: 8) { Image(systemName: icon).font(.system(size: 17)).contentTransition(.symbolEffect(.replace)); Text(title).font(.semi(17)).contentTransition(.opacity) }
+                .foregroundStyle(.black).padding(.horizontal, 22).frame(maxWidth: wide ? .infinity : nil).frame(height: 48).background(.white, in: .capsule).contentShape(.capsule)
+        }.buttonStyle(Press()).animation(.smooth(duration: 0.25), value: title)
     }
 }
 
@@ -47,7 +54,7 @@ struct Flat: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.padding(.horizontal, 12).padding(.vertical, 7)
-            .background(main ? AnyShapeStyle(Store.shared.accent) : AnyShapeStyle(Look.raised), in: .capsule)
+            .background(main ? AnyShapeStyle(.white) : AnyShapeStyle(.white.opacity(0.13)), in: .capsule)
             .opacity(enabled ? 1 : 0.45).brightness(configuration.isPressed ? 0.06 : 0)
             .scaleEffect(configuration.isPressed ? 0.95 : 1).animation(.spring(duration: 0.25, bounce: 0.3), value: configuration.isPressed)
     }
@@ -56,21 +63,23 @@ struct Flat: ButtonStyle {
 /// Everything that is pressed sinks a little under the finger and lights up.
 struct Press: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.scaleEffect(configuration.isPressed ? 0.955 : 1).brightness(configuration.isPressed ? 0.05 : 0)
-            .animation(.spring(duration: 0.28, bounce: 0.32), value: configuration.isPressed)
+        configuration.label.scaleEffect(configuration.isPressed ? 0.96 : 1).opacity(configuration.isPressed ? 0.78 : 1)
+            .animation(.spring(duration: configuration.isPressed ? 0.16 : 0.36, bounce: configuration.isPressed ? 0 : 0.3), value: configuration.isPressed)
     }
 }
 
 private struct Toasts: ViewModifier {
     func body(content: Content) -> some View {
-        let text = Store.shared.toast
         content.overlay(alignment: .top) {
-            if let text {
-                let label = Text(text).font(.semi(14)).foregroundStyle(Look.text).multilineTextAlignment(.center).padding(.horizontal, 18).padding(.vertical, 11)
-                Group { if Store.shared.glass > 0 { label.glassEffect(.regular, in: .capsule) } else { label.background(Look.raised, in: .capsule) } }
-                    .padding(.horizontal, 24).padding(.top, 6).transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }.animation(.spring(duration: 0.4), value: text)
+            let text = Store.shared.toast
+            ZStack {
+                if let text {
+                    let label = Text(text).font(.semi(14)).foregroundStyle(Look.text).multilineTextAlignment(.center).padding(.horizontal, 18).padding(.vertical, 11)
+                    Group { if Store.shared.glass > 0 { label.glassEffect(.regular, in: .capsule) } else { label.background(Look.raised, in: .capsule) } }
+                        .padding(.horizontal, 24).padding(.top, 6).transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }.animation(.spring(duration: 0.4), value: text)
+        }
     }
 }
 
@@ -90,11 +99,11 @@ private struct Cascade: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var shown = false
     func body(content: Content) -> some View {
-        content.opacity(shown ? 1 : 0).offset(y: shown ? 0 : 22).scaleEffect(shown ? 1 : 0.97)
+        content.opacity(shown ? 1 : 0).offset(y: shown ? 0 : 16)
             .onAppear {
                 guard !shown else { return }
                 if still || Economy.shared.calm || Date.now.timeIntervalSince(born) > 0.7 { shown = true }
-                else { withAnimation(.spring(duration: 0.5, bounce: 0.18).delay(Double(min(index, 12)) * 0.035)) { shown = true } }
+                else { withAnimation(.smooth(duration: 0.55).delay(Double(min(index, 8)) * 0.05)) { shown = true } }
             }
     }
 }
@@ -103,37 +112,22 @@ private struct Cascade: ViewModifier {
 struct Pane<Content: View>: View {
     var title = ""
     var note = ""
+    /// where the lines between the rows begin
+    var inset: CGFloat = 16
     @ViewBuilder let content: Content
-    init(_ title: String = "", note: String = "", @ViewBuilder content: () -> Content) { self.title = title; self.note = note; self.content = content() }
+    init(_ title: String = "", note: String = "", inset: CGFloat = 16, @ViewBuilder content: () -> Content) { self.title = title; self.note = note; self.inset = inset; self.content = content() }
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if !title.isEmpty { Text(title).font(.semi(14)).foregroundStyle(Look.soft).padding(.leading, 16).accessibilityAddTraits(.isHeader) }
+        VStack(alignment: .leading, spacing: 9) {
+            if !title.isEmpty { Text(title).font(.bold(20)).tracking(-0.2).foregroundStyle(Look.text).accessibilityAddTraits(.isHeader) }
             VStack(spacing: 0) {
                 Group(subviews: content) { rows in
                     ForEach(rows) { row in
-                        row.frame(maxWidth: .infinity, minHeight: 40, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 7)
-                        if row.id != rows.last?.id { Rectangle().fill(.white.opacity(0.07)).frame(height: 0.5).padding(.leading, 16) }
+                        row.frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 8)
+                        if row.id != rows.last?.id { Rectangle().fill(Look.line).frame(height: 0.5).padding(.leading, inset) }
                     }
                 }
             }.pane()
-            if !note.isEmpty { Text(note).font(.body(13)).foregroundStyle(Look.dim).padding(.horizontal, 16) }
+            if !note.isEmpty { Text(note).font(.body(13)).foregroundStyle(Look.dim).padding(.horizontal, 4) }
         }
-    }
-}
-
-/// The cover as soft light behind a page.
-struct Backdrop: View {
-    let url: String
-    var dim = 0.34
-    @State private var image: UIImage?
-    var body: some View {
-        ZStack {
-            Look.canvas
-            if let image { Image(uiImage: image).resizable().interpolation(.high).scaledToFill().transition(.opacity).id(url) }
-            Look.canvas.opacity(dim)
-        }
-        .clipped()
-        .task(id: url) { let new = await Images.shared.backdrop(url); withAnimation(.easeInOut(duration: 0.8)) { image = new } }
-        .accessibilityHidden(true)
     }
 }

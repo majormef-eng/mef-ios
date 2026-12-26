@@ -2,28 +2,36 @@ import CoreImage
 import ImageIO
 import SwiftUI
 
-/// The palette of all three apps: keep in step with Theme.kt (Android) and Mobile.kt (Windows).
+/// The palette: black, greys and white. Colour comes from the covers; the accent marks what is on.
 enum Look {
-    static let canvas = Color(hex: 0x150E1A)
-    static let surface = Color(hex: 0x1F1626)
-    static let raised = Color(hex: 0x2B2034)
-    static let text = Color(hex: 0xFBF4F9)
-    static let soft = Color(hex: 0xCBBDCC)
-    static let dim = Color(hex: 0xA494A8)
+    static let canvas = Color.black
+    static let surface = Color(hex: 0x1C1C1E)
+    static let raised = Color(hex: 0x2C2C2E)
+    static let text = Color.white
+    static let soft = Color.white.opacity(0.72)
+    static let dim = Color(hex: 0x98989F)
+    static let line = Color.white.opacity(0.12)
     static let accents: [(String, Int)] = [("Розовый", 0xFF9ECF), ("Красный", 0xFF7B7B), ("Оранжевый", 0xFFB36B), ("Жёлтый", 0xFFE07A), ("Фисташковый", 0xDCF4CA),
         ("Зелёный", 0x8BEFA6), ("Бирюзовый", 0x7FE3DD), ("Голубой", 0x8CCBFF), ("Синий", 0x8E9BFF), ("Фиолетовый", 0xC6A2FF)]
-    static let visuals = ["Глаз", "Планета", "Океан", "Вихрь", "Сердце", "Новогодняя ель"]
-    static let onAccent = Color(hex: 0x150E1A)
+    static let visuals = ["Глаз", "Планета", "Океан", "Галактика", "Сердце", "Новогодняя ель"]
+    /// on the white button and on the accent
+    static let onAccent = Color.black
+    /// the icons of the Home Screen keep their old night
+    static let night = Color(hex: 0x150E1A)
+    static let side: CGFloat = 20
 }
 
 extension Color {
     init(hex: Int) { self.init(red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255) }
 }
-extension Font {
-    static func hero(_ size: CGFloat) -> Font { .custom("MefHero", size: size, relativeTo: .largeTitle) }
-    static func body(_ size: CGFloat) -> Font { .custom("MefBody-Regular", size: size, relativeTo: .body) }
-    static func semi(_ size: CGFloat) -> Font { .custom("MefBody-SemiBold", size: size, relativeTo: .body) }
-    static func bold(_ size: CGFloat) -> Font { .custom("MefBody-Bold", size: size, relativeTo: .title) }
+/// The system's own letters, at the size the person has chosen for the whole phone.
+@MainActor extension Font {
+    private static func at(_ size: CGFloat, _ weight: Font.Weight, _ style: UIFont.TextStyle) -> Font { .system(size: UIFontMetrics(forTextStyle: style).scaledValue(for: size, compatibleWith: UITraitCollection(preferredContentSizeCategory: min(UIApplication.shared.preferredContentSizeCategory, .accessibilityMedium))), weight: weight) }
+    static func hero(_ size: CGFloat) -> Font { at(size, .heavy, .largeTitle) }
+    static func body(_ size: CGFloat) -> Font { at(size, .regular, .body) }
+    static func medium(_ size: CGFloat) -> Font { at(size, .medium, .body) }
+    static func semi(_ size: CGFloat) -> Font { at(size, .semibold, .body) }
+    static func bold(_ size: CGFloat) -> Font { at(size, .bold, .title1) }
 }
 
 // ---------- pictures
@@ -87,13 +95,15 @@ extension Font {
         if let image { memory.setObject(image, forKey: key as NSString, cost: 120 * 120 * 4) }
         return image
     }
-    /// a dark tone of the cover for the player
+    /// the tone of a cover that was seen before
+    func known(_ url: String) -> Color? { tints[url] }
+    /// a dark tone of the cover for its page
     func tint(_ url: String) async -> Color {
         if let t = tints[url] { return t }
-        guard let cg = await load(url, 120)?.cgImage else { return Look.raised }
+        guard let cg = await load(url, 120)?.cgImage else { return Look.surface }
         var px = [UInt8](repeating: 0, count: 12 * 12 * 4)
         guard let ctx = CGContext(data: &px, width: 12, height: 12, bitsPerComponent: 8, bytesPerRow: 48, space: CGColorSpaceCreateDeviceRGB(),
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return Look.raised }
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return Look.surface }
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 12, height: 12))
         var r = 0.0, g = 0.0, b = 0.0, sum = 0.0
         for i in stride(from: 0, to: px.count, by: 4) {
@@ -103,7 +113,7 @@ extension Font {
         }
         var h: CGFloat = 0, s: CGFloat = 0, v: CGFloat = 0, a: CGFloat = 0
         UIColor(red: r / sum, green: g / sum, blue: b / sum, alpha: 1).getHue(&h, saturation: &s, brightness: &v, alpha: &a)
-        let t = Color(hue: h, saturation: min(s, 0.62), brightness: 0.38)
+        let t = Color(hue: h, saturation: min(s * 1.1, 0.68), brightness: 0.27)
         tints[url] = t
         return t
     }
@@ -112,7 +122,7 @@ extension Font {
 struct Cover: View {
     let url: String
     var size = 226
-    var corner: CGFloat = 10
+    var corner: CGFloat = 6
     @State private var image: UIImage?
     var body: some View {
         Color.clear.aspectRatio(1, contentMode: .fit)
@@ -120,7 +130,7 @@ struct Cover: View {
                 if let image = image ?? Images.shared.ready(url, size) {
                     Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
                 } else {
-                    Look.raised.overlay(Image(systemName: "music.note").foregroundStyle(Look.dim.opacity(0.6)))
+                    Look.surface.overlay(Image(systemName: "music.note").foregroundStyle(Look.dim.opacity(0.5)))
                 }
             }
             .clipShape(.rect(cornerRadius: corner))
@@ -132,68 +142,43 @@ struct Cover: View {
     }
 }
 
-// ---------- the wave
-
-struct WaveView: View {
-    var mode: Int
-    var playing: Bool
-    @Environment(\.accessibilityReduceMotion) private var still
-    @Environment(\.scenePhase) private var phase
-    @State private var born = Date.now
-    @State private var seen = true
-    var body: some View {
-        let accent = Store.shared.accent
-        TimelineView(.animation(minimumInterval: Economy.shared.frames ? 1 / 30 : 1 / 60, paused: still || !seen || phase != .active)) { c in
-            let t = c.date.timeIntervalSince(born) + 0.8
-            let blink = min(1, abs(t.truncatingRemainder(dividingBy: 5.8) - 2) * 6)
-            let glance = Float(sin(t * 0.63) * 0.8), up = Float(cos(t * 0.8) * 0.4)
-            let l = playing ? Pulse.now : Pulse.Level()
-            let bass = max(l.bass, l.kick * 0.8)
-            Rectangle().fill(.white).colorEffect(ShaderLibrary.wave(.boundingRect, .float(Float(t)), .float2(glance, up), .float(Float(max(0.04, blink))),
-                .float(bass), .float(playing ? 1 : 0), .color(accent), .float(Float(mode))))
-        }
-        // nothing is drawn for a picture nobody sees
-        .onScrollVisibilityChange(threshold: 0.02) { seen = $0 }
-        .onAppear { seen = true }.onDisappear { seen = false }
-        .accessibilityHidden(true)
-    }
-}
-
-// ---------- pages that grow out of their covers
-
-private struct PageSpace: EnvironmentKey { static let defaultValue: Namespace.ID? = nil }
-extension EnvironmentValues { var pageSpace: Namespace.ID? { get { self[PageSpace.self] } set { self[PageSpace.self] = newValue } } }
-struct PageLink<Label: View>: View {
-    let value: Page
-    @ViewBuilder let label: () -> Label
-    @Environment(\.pageSpace) private var space
-    var body: some View {
-        if let space { NavigationLink(value: value, label: label).matchedTransitionSource(id: value, in: space) } else { NavigationLink(value: value, label: label) }
-    }
-}
-
 // ---------- parts
 
+/// The title of a part of a page; with `page` it opens the whole list.
 struct Heading: View {
     let text: String
-    init(_ text: String) { self.text = text }
+    var page: Page?
+    init(_ text: String, page: Page? = nil) { self.text = text; self.page = page }
     var body: some View {
-        Text(text).font(.hero(20)).foregroundStyle(Look.text).frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 10).accessibilityAddTraits(.isHeader)
+        Group {
+            if let page {
+                Button { Router.shared.open(page) } label: { HStack(spacing: 5) { title; Image(systemName: "chevron.right").font(.system(size: 15, weight: .bold)).foregroundStyle(Look.dim) } }.buttonStyle(Press())
+            } else { title }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Look.side).padding(.top, 30).padding(.bottom, 10).accessibilityAddTraits(.isHeader)
     }
+    private var title: some View { Text(text).font(.bold(22)).tracking(-0.3).foregroundStyle(Look.text) }
 }
 
+/// Four bars that show what the music really does right now.
 struct Bars: View {
     var moving: Bool
+    var color = Color.white
     var body: some View {
-        Image(systemName: "waveform").font(.system(size: 20, weight: .bold)).foregroundStyle(Store.shared.accent)
-            .symbolEffect(.variableColor.iterative, isActive: moving)
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !moving)) { _ in
+            let l = moving ? Pulse.now : Pulse.Level()
+            HStack(alignment: .center, spacing: 2.5) {
+                ForEach(0..<4, id: \.self) { i in Capsule().fill(color).frame(width: 3, height: 4 + 15 * CGFloat(min(1, [l.bands[2], l.bands[8], l.bands[14], l.bands[5]][i] * 1.25))) }
+            }.frame(width: 22, height: 20).animation(.easeOut(duration: 0.12), value: l.bands)
+        }.accessibilityHidden(true)
     }
 }
 
 struct TrackRow: View {
     let track: Track
     var rank: Int?
+    /// a list of one album does not repeat its cover
+    var bare = false
     var remove: ((Track) -> Void)?
     let play: () -> Void
     private let store = Store.shared
@@ -203,37 +188,38 @@ struct TrackRow: View {
         HStack(spacing: 0) {
             Button(action: play) {
                 HStack(spacing: 13) {
-                    if let rank { Text("\(rank)").font(.semi(17)).foregroundStyle(rank < 4 ? store.accent : Look.dim).frame(width: 28) }
-                    Cover(url: track.cover).frame(width: 52, height: 52).overlay {
-                        if on { RoundedRectangle(cornerRadius: 10).fill(.black.opacity(0.55)); Bars(moving: player.playing) }
+                    if !bare {
+                        Cover(url: track.cover).frame(width: 48, height: 48).overlay {
+                            if on { RoundedRectangle(cornerRadius: 6).fill(.black.opacity(0.5)); Bars(moving: player.playing) }
+                        }
                     }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(track.title).font(.semi(15)).foregroundStyle(on ? store.accent : Look.text)
+                    if let rank {
+                        Group { if bare && on { Bars(moving: player.playing, color: store.accent) } else { Text("\(rank)").font(.medium(16)).monospacedDigit().foregroundStyle(bare ? Look.soft : Look.text) } }.frame(width: 24)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(track.title).font(.body(16)).foregroundStyle(on ? store.accent : Look.text)
                         HStack(spacing: 4) {
-                            if store.isSaved(track) { Image(systemName: "arrow.down.circle.fill").font(.caption).foregroundStyle(store.accent) }
-                            Text(track.artist).font(.body(13)).foregroundStyle(Look.dim)
+                            if store.isSaved(track) { Image(systemName: "arrow.down.circle.fill").font(.system(size: 11)).foregroundStyle(Look.dim).transition(.scale.combined(with: .opacity)) }
+                            Text(track.artist).font(.body(13.5)).foregroundStyle(bare ? Look.soft : Look.dim)
                         }
                     }.lineLimit(1)
                     Spacer(minLength: 4)
-                    if let p = store.loading[track.id] { ProgressView(value: p).progressViewStyle(.circular).controlSize(.small) }
-                    else if track.durationMs > 0 { Text(clock(Double(track.durationMs) / 1000)).font(.body(12)).foregroundStyle(Look.dim).monospacedDigit() }
-                }.padding(.leading, store.glass == 2 ? 8 : 10).padding(.vertical, store.glass == 2 ? 8 : 6).contentShape(.rect)
+                    if let p = store.loading[track.id] { ProgressView(value: p).progressViewStyle(.circular).controlSize(.small).transition(.opacity) }
+                }.padding(.leading, Look.side).padding(.vertical, 5).frame(minHeight: 58).contentShape(.rect)
             }.buttonStyle(RowPress())
             Menu { TrackMenu(track: track, remove: remove) } label: {
-                Image(systemName: "ellipsis").foregroundStyle(Look.dim).frame(width: 44, height: 48).contentShape(.rect)
+                Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(bare ? Look.soft : Look.dim).frame(width: 52, height: 48).contentShape(.rect)
             }.accessibilityLabel("Действия с треком")
         }
-        .sheet(16, tint: on ? store.accent.opacity(0.16) : nil)
         .animation(.smooth(duration: 0.3), value: on)
         .contextMenu { TrackMenu(track: track, remove: remove) }
-        .rowEdge()
     }
 }
 
+/// The row under the finger lights up at once and goes out softly.
 struct RowPress: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.background(.white.opacity(configuration.isPressed ? 0.08 : 0), in: .rect(cornerRadius: 16))
-            .scaleEffect(configuration.isPressed ? 0.98 : 1).animation(.spring(duration: 0.25), value: configuration.isPressed)
+        configuration.label.background(.white.opacity(configuration.isPressed ? 0.09 : 0)).animation(configuration.isPressed ? nil : .easeOut(duration: 0.35), value: configuration.isPressed)
     }
 }
 
@@ -243,12 +229,12 @@ struct TrackMenu: View {
     private let store = Store.shared
     private let player = Player.shared
     var body: some View {
-        Button("Играть следующим", systemImage: "text.line.first.and.arrowtriangle.forward") { player.playNext(track) }
-        Button("Добавить в очередь", systemImage: "text.badge.plus") { player.enqueue(track) }
-        if let remove { Button("Убрать отсюда", systemImage: "minus.circle", role: .destructive) { remove(track) } }
-        if !track.isLocal { catalog }
         if store.isSaved(track) { Button(track.isLocal ? "Удалить файл" : "Удалить загрузку", systemImage: "trash", role: .destructive) { store.removeDownload(track) } }
         else { Button("Скачать", systemImage: "arrow.down.circle") { store.download(track) } }
+        Button("Играть следующим", systemImage: "text.line.first.and.arrowtriangle.forward") { player.playNext(track) }
+        Button("Добавить в очередь", systemImage: "text.badge.plus") { player.enqueue(track) }
+        if !track.isLocal { catalog }
+        if let remove { Button("Убрать отсюда", systemImage: "minus.circle", role: .destructive) { remove(track) } }
     }
     @ViewBuilder private var catalog: some View {
         Button("Радио по треку", systemImage: "dot.radiowaves.left.and.right") { player.playRadio(track) }
@@ -265,23 +251,40 @@ struct TrackMenu: View {
                 }
             }
         }
-        if !track.albumId.isEmpty { Button("Открыть альбом", systemImage: "square.stack") { Router.shared.open(.album(track.albumId, track.albumTitle)) } }
-        if !track.artistId.isEmpty { Button("К исполнителю", systemImage: "person") { Router.shared.open(.artist(track.artistId, track.artist)) } }
+        if !track.albumId.isEmpty { Button("Открыть альбом", systemImage: "square.stack") { Router.shared.open(.album(track.albumId, track.albumTitle, track.cover)) } }
+        if !track.artistId.isEmpty { Button("К исполнителю", systemImage: "person") { Router.shared.open(.artist(track.artistId, track.artist, "")) } }
     }
 }
 
 struct TrackList: View {
     let tracks: [Track]
     var ranked = false
+    var bare = false
     var remove: ((Track) -> Void)?
     var body: some View {
-        Fresh {
-            LazyVStack(spacing: Store.shared.glass == 2 ? 6 : 2) {
-                ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
-                    TrackRow(track: t, rank: ranked ? i + 1 : nil, remove: remove) { Player.shared.play(tracks, at: i) }.cascade(i)
-                }
+        LazyVStack(spacing: 0) {
+            ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
+                TrackRow(track: t, rank: ranked || bare ? i + 1 : nil, bare: bare, remove: remove) { Player.shared.play(tracks, at: i) }
             }
         }
+    }
+}
+
+/// Songs four in a column; a swipe brings the next column.
+struct Columns: View {
+    let tracks: [Track]
+    var ranked = false
+    var body: some View {
+        let list = Array(tracks.prefix(24))
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: 0) {
+                ForEach(Array(stride(from: 0, to: list.count, by: 4)), id: \.self) { from in
+                    VStack(spacing: 0) {
+                        ForEach(from..<min(from + 4, list.count), id: \.self) { i in TrackRow(track: list[i], rank: ranked ? i + 1 : nil) { Player.shared.play(tracks, at: i) } }
+                    }.containerRelativeFrame(.horizontal) { w, _ in w - 34 }
+                }
+            }.scrollTargetLayout()
+        }.scrollTargetBehavior(.viewAligned(limitBehavior: .always)).contentMargins(.trailing, 34, for: .scrollContent).frame(minHeight: 232)
     }
 }
 
@@ -290,25 +293,43 @@ struct Shelf<Item: Identifiable, Card: View>: View {
     @ViewBuilder let card: (Item) -> Card
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: .top, spacing: 14) {
-                ForEach(items) { item in
-                    card(item).scrollTransition(axis: .horizontal) { v, p in v.scaleEffect(p.isIdentity ? 1 : 0.93).opacity(p.isIdentity ? 1 : 0.55) }
-                }
-            }.scrollTargetLayout()
+            LazyHStack(alignment: .top, spacing: 14) { ForEach(items) { card($0) } }.scrollTargetLayout()
         }
-        .contentMargins(.horizontal, 20, for: .scrollContent).scrollTargetBehavior(.viewAligned)
+        .contentMargins(.horizontal, Look.side, for: .scrollContent).scrollTargetBehavior(.viewAligned)
     }
 }
 
 struct Card: View {
     let title: String, note: String, cover: String
-    var side: CGFloat = 150
+    var side: CGFloat = 160
+    /// a person, not a record
+    var round = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Cover(url: cover, size: 400, corner: 12).frame(width: side).padding(.bottom, 6)
-            Text(title).font(.semi(14)).foregroundStyle(Look.text)
-            Text(note).font(.body(13)).foregroundStyle(Look.dim)
+        VStack(alignment: round ? .center : .leading, spacing: 2) {
+            Cover(url: cover, size: 400, corner: round ? side / 2 : 8).frame(width: side).padding(.bottom, 6)
+            Text(title).font(.body(14.5)).foregroundStyle(Look.text)
+            if !note.isEmpty { Text(note).font(.body(13.5)).foregroundStyle(Look.dim) }
         }.lineLimit(1).frame(width: side)
+    }
+}
+
+/// Where rows will be in a moment: the page has its shape before its content.
+struct Waiting: View {
+    var rows = 7
+    var bare = false
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(0..<rows, id: \.self) { i in
+                HStack(spacing: 13) {
+                    if !bare { RoundedRectangle(cornerRadius: 6).frame(width: 48, height: 48) }
+                    VStack(alignment: .leading, spacing: 8) {
+                        RoundedRectangle(cornerRadius: 4).frame(width: [168, 124, 190, 142][i % 4], height: 11)
+                        RoundedRectangle(cornerRadius: 4).frame(width: [92, 110, 76, 100][i % 4], height: 9)
+                    }
+                    Spacer()
+                }.frame(height: 58).padding(.horizontal, Look.side)
+            }
+        }.foregroundStyle(.white.opacity(0.09)).phaseAnimator([1.0, 0.45]) { v, k in v.opacity(k) } animation: { _ in .easeInOut(duration: 0.9) }.accessibilityLabel("Загружается")
     }
 }
 
@@ -316,38 +337,35 @@ struct Notice: View {
     let icon: String, title: String, text: String
     var retry: (() -> Void)?
     var body: some View {
-        ContentUnavailableView {
-            Label { Text(title).font(.bold(18)) } icon: { Image(systemName: icon).foregroundStyle(Store.shared.accent) }
-        } description: { Text(text).font(.body(14)) } actions: {
-            if let retry { Button("Повторить", action: retry).main().foregroundStyle(Look.onAccent) }
-        }
+        VStack(spacing: 8) {
+            Image(systemName: icon).font(.system(size: 34, weight: .regular)).foregroundStyle(Look.dim).padding(.bottom, 6)
+            Text(title).font(.bold(20)).foregroundStyle(Look.text)
+            Text(text).font(.body(15)).foregroundStyle(Look.dim)
+            if let retry { Button(action: retry) { Text("Повторить").font(.semi(15)).foregroundStyle(Look.onAccent).padding(.horizontal, 6) }.main().padding(.top, 10) }
+        }.multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.horizontal, 40).padding(.vertical, 44)
     }
 }
 
-/// Loads something for a page: a spinner, the content, or what went wrong with a way to retry.
-/// With a `key` the page seen last time shows at once and is replaced when a fresh one comes.
-struct Loader<Content: View, Value>: View {
-    var key = ""
-    let load: () async throws -> JSON
-    let make: (JSON) throws -> Value
-    @ViewBuilder let content: (Value) -> Content
-    @State private var value: Value?
-    @State private var error: String?
-    @State private var run = 0
-    var body: some View {
-        Group {
-            if let value { content(value).transition(.opacity) }
-            else if let error { Notice(icon: "wifi.slash", title: "Не загрузилось", text: error) { self.error = nil; run += 1 } }
-            else { ProgressView().controlSize(.large).frame(maxWidth: .infinity, minHeight: 300) }
-        }
-        .task(id: run) {
-            guard value == nil else { return }
-            if !key.isEmpty, let old = await Recall.read(key), let v = try? make(old) { value = v }
-            do {
-                let fresh = try await load(), v = try make(fresh)
-                withAnimation(.smooth(duration: 0.3)) { value = v }
-                if !key.isEmpty { Recall.keep(key, fresh) }
-            } catch is CancellationError {} catch { if value == nil { self.error = error.localizedDescription } }
-        }
+/// Reads something for a page that already stands: first what was seen last time, then the fresh one, in the same place.
+@MainActor @Observable final class Reader<Value> {
+    private(set) var value: Value?
+    private(set) var error: String?
+    func read(_ key: String, _ make: (JSON) throws -> Value, _ load: () async throws -> JSON) async {
+        guard value == nil else { return }
+        error = nil
+        let born = Date.now
+        if !key.isEmpty, let old = await Recall.read(key), let v = try? make(old) { set(v, born) }
+        do {
+            let fresh = try await load(), v = try make(fresh)
+            // the page is still sliding in: its rows wait until it stands
+            let left = 0.42 - Date.now.timeIntervalSince(born)
+            if value == nil, left > 0 { try await Task.sleep(for: .seconds(left)) }
+            set(v, born)
+            if !key.isEmpty { Recall.keep(key, fresh) }
+        } catch is CancellationError {} catch { if value == nil { self.error = error.localizedDescription } }
+    }
+    private func set(_ v: Value, _ born: Date) {
+        // what was remembered is there before the page moves
+        if value == nil, Date.now.timeIntervalSince(born) < 0.08 { value = v } else { withAnimation(.easeOut(duration: 0.25)) { value = v } }
     }
 }

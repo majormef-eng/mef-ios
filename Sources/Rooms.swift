@@ -211,7 +211,7 @@ struct RoomView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Комната").font(.hero(26)).padding(.top, 30)
+                Text(rooms.room == nil ? "Слушать вместе" : "Комната").font(.hero(28)).tracking(-0.7).padding(.top, 30)
                 if let r = rooms.room { active(r) } else { entry }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(24)
         }.foregroundStyle(Look.text).presentationDragIndicator(.visible).toasts()
@@ -220,7 +220,7 @@ struct RoomView: View {
         Text("Слушайте вместе с телефона и компьютера, до 100 человек. Аккаунт не нужен, музыкой управляет тот, кто создал комнату.").font(.body(15)).foregroundStyle(Look.soft)
         Button { rooms.enter() } label: { Text("Создать комнату").font(.semi(17)).foregroundStyle(Look.onAccent).frame(maxWidth: .infinity).padding(.vertical, 8) }.main()
         Text("или войди по коду").font(.body(13)).foregroundStyle(Look.dim).frame(maxWidth: .infinity)
-        TextField("8 цифр", text: $code).keyboardType(.numberPad).font(.bold(24)).multilineTextAlignment(.center).padding(16).pane(16)
+        TextField("8 цифр", text: $code).keyboardType(.numberPad).font(.bold(24)).multilineTextAlignment(.center).padding(14).pane(12)
             .onChange(of: code) { code = String(code.filter { ("0"..."9").contains($0) }.prefix(8)) }
         Button { rooms.enter(code) } label: { Group { if rooms.busy { ProgressView() } else { Text("Подключиться").font(.semi(17)) } }.frame(maxWidth: .infinity).padding(.vertical, 8) }
             .soft().disabled(code.count != 8 || rooms.busy)
@@ -229,11 +229,11 @@ struct RoomView: View {
     @ViewBuilder private func active(_ r: Rooms.Room) -> some View {
         Text(r.host ? "Ты ведущий. В комнате \(plural(r.count, "слушатель", "слушателя", "слушателей"))" : "Ты слушатель. Всего \(r.count) из 100").font(.body(15)).foregroundStyle(Look.soft)
         HStack {
-            Text(r.code).font(.system(size: 34, weight: .bold, design: .monospaced)).foregroundStyle(store.accent)
+            Text(r.code).font(.system(size: 34, weight: .bold)).monospacedDigit().tracking(1)
             Spacer()
             Button("Скопировать", systemImage: "doc.on.doc") { UIPasteboard.general.string = r.code; store.say("Код скопирован") }.labelStyle(.iconOnly).soft()
             ShareLink(item: "Слушаем вместе в MEF Music. Код комнаты: \(r.code)") { Image(systemName: "square.and.arrow.up") }.soft()
-        }.padding(16).pane(18)
+        }.padding(16).pane()
         HStack(spacing: 12) {
             if let t = player.track { Cover(url: t.cover).frame(width: 52); VStack(alignment: .leading, spacing: 3) { Text(t.title).font(.semi(16)); Text(r.status).font(.body(13)).foregroundStyle(Look.dim) }.lineLimit(1) }
             else { Text(r.status).font(.body(15)) }

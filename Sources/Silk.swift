@@ -1,7 +1,7 @@
 import MetalKit
 import SwiftUI
 
-/// Folds of silk in the colours of the cover, moving with the music (AlbumWave.kt on Windows).
+/// The colours of the cover, melted and drifting with the music.
 struct SilkView: UIViewRepresentable {
     let cover: String
     var playing: Bool
@@ -59,7 +59,7 @@ struct SilkView: UIViewRepresentable {
         last = now
         // music carries the folds; on pause they almost stop
         pace += ((playing ? 1 : 0.22) - pace) * (1 - exp(-dt / 0.7))
-        clock += dt * pace * 0.34
+        clock += dt * pace * 0.62
         var u = Uniforms(size: [Float(view.drawableSize.width), Float(view.drawableSize.height)], clock: Float(clock), blend: old == nil ? 1 : Float(min(1, (now - changed) / 0.9)))
         e.setRenderPipelineState(state)
         e.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)

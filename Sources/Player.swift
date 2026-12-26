@@ -138,6 +138,8 @@ import SwiftUI
         if rooms.guest { return }
         if time > 4 || index == 0 { seek(0) } else { report(completed: false); index -= 1; load() }
     }
+    /// the track before, wherever this one is: a swipe says it clearly
+    func back() { if rooms.guest || index == 0 { return }; report(completed: false); index -= 1; load() }
     func seek(_ s: Double) {
         if rooms.guest { return }
         position = s

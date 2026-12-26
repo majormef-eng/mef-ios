@@ -5,8 +5,8 @@ options:
   deploymentTarget: { iOS: "26.0" }
 settings:
   SWIFT_VERSION: "5.0"
-  MARKETING_VERSION: "1.3.1"
-  CURRENT_PROJECT_VERSION: "5"
+  MARKETING_VERSION: "1.4.0"
+  CURRENT_PROJECT_VERSION: "6"
 targets:
   MEF:
     type: application
@@ -45,4 +45,4 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         CADisableMinimumFrameDurationOnPhone: true
         LSApplicationQueriesSchemes: [altstore]
-        UIAppFonts: [MefBody-Regular.ttf, MefBody-SemiBold.ttf, MefBody-Bold.ttf, MefHero.ttf, name_barcode.ttf, name_brokenfax.ttf, name_comic.ttf, name_pixelify.ttf, name_playfair.ttf]
+        UIAppFonts: [name_barcode.ttf, name_brokenfax.ttf, name_comic.ttf, name_pixelify.ttf, name_playfair.ttf]

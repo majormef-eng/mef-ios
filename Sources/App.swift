@@ -1,8 +1,9 @@
 import SwiftUI
 
 enum Page: Hashable {
-    case album(String, String), artist(String, String), playlist(String, String)
-    case likes, history, downloads, locals, settings, friends, profile(String), importing, looks, visual, sound, storage, owner, economy
+    /// what is known of it already: its name and its cover are on the page before it has moved in
+    case album(String, String, String), artist(String, String, String), playlist(String, String, String)
+    case picks, chart, likes, history, downloads, locals, settings, friends, profile(String), importing, looks, visual, sound, storage, owner, economy
 }
 
 @MainActor @Observable final class Router {
@@ -13,8 +14,15 @@ enum Page: Hashable {
     var library: [Page] = []
     var search: [Page] = []
     var player = false
+    /// From the player the page is already there when the player slides away: two movements at once would tear.
     func open(_ p: Page) {
+        guard player else { return push(p) }
+        var now = Transaction()
+        now.disablesAnimations = true
+        withTransaction(now) { push(p) }
         player = false
+    }
+    private func push(_ p: Page) {
         switch tab {
         case .home: home.append(p)
         case .library: library.append(p)
@@ -28,7 +36,6 @@ enum Page: Hashable {
     @State private var opened = false
     init() {
         Engine.shared.start()
-        if let font = UIFont(name: "MefHero", size: 28) { UINavigationBar.appearance().largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: font)] }
     }
     var body: some Scene {
         WindowGroup {
@@ -88,15 +95,16 @@ private extension Root {
 struct Stack<Content: View>: View {
     @Binding var path: [Page]
     @ViewBuilder let content: () -> Content
-    @Namespace private var space
     var body: some View {
         NavigationStack(path: $path) {
-            Fresh { content() }.scrollContentBackground(.hidden).background { PageBack(root: true) }.navigationDestination(for: Page.self) { page in
-                Fresh {
+            Fresh { content() }.scrollContentBackground(.hidden).background(Look.canvas).navigationDestination(for: Page.self) { page in
+                Group {
                     switch page {
-                    case .album(let id, let title): AlbumView(id: id, title: title)
-                    case .artist(let id, let name): ArtistView(id: id, name: name)
-                    case .playlist(let id, let title): PlaylistView(id: id, title: title)
+                    case .album(let id, let title, let cover): AlbumView(id: id, title: title, cover: cover)
+                    case .artist(let id, let name, let cover): ArtistView(id: id, name: name, cover: cover)
+                    case .playlist(let id, let title, let cover): PlaylistView(id: id, title: title, cover: cover)
+                    case .picks: TrackPage(title: "Для тебя", icon: "sparkles", tracks: Store.shared.forYou)
+                    case .chart: ChartView()
                     case .likes: TrackPage(title: "Любимые", icon: "heart.fill", tracks: Store.shared.likes)
                     case .history: TrackPage(title: "История", icon: "clock.fill", tracks: Store.shared.history)
                     case .downloads: TrackPage(title: "Загрузки", icon: "arrow.down.circle.fill", tracks: Store.shared.downloads)
@@ -112,20 +120,8 @@ struct Stack<Content: View>: View {
                     case .profile(let ref): ProfileView(ref: ref)
                     case .importing: ImportView()
                     }
-                }.background { PageBack() }.modifier(Grow(page: page, space: space)).environment(\.pageSpace, space)
+                }.scrollContentBackground(.hidden).background(Look.canvas)
             }
-        }
-        .environment(\.pageSpace, space)
-    }
-}
-
-/// A page with a cover opens out of the card that was touched.
-private struct Grow: ViewModifier {
-    let page: Page, space: Namespace.ID
-    func body(content: Content) -> some View {
-        switch page {
-        case .album, .artist, .playlist: content.navigationTransition(.zoom(sourceID: page, in: space))
-        default: content
         }
     }
 }

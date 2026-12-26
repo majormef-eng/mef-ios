@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// The words of a song. They start at the top; when the song reaches the reading line, the page glides
-/// under it on one spring that never restarts (LyricStage in Lyrics.kt on Windows).
+/// The words of a song. They start at the top; the sung line glides to its place near the top and the ones after it follow.
 struct LyricsView: View {
     let track: Track
     /// the finger is on the text
@@ -19,7 +18,7 @@ struct LyricsView: View {
                 if !l.lines.isEmpty {
                     let lines = LyricLine.staged(byLine && !l.byLine.isEmpty ? l.byLine : l.lines)
                     LyricStage(lines: lines, shift: shift, touch: touch).id(lines)
-                        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.06), .init(color: .black, location: 0.8), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.05), .init(color: .black, location: 0.78), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
                         .overlay(alignment: .topTrailing) {
                             Menu {
                                 if words { Picker("Подсветка", selection: $byLine) { Text("По словам").tag(false); Text("По строкам").tag(true) } }
@@ -28,10 +27,10 @@ struct LyricsView: View {
                                     Button("Текст позже", systemImage: "forward") { move(-500) }
                                     if shift != 0 { Button("Сбросить") { move(-shift) } }
                                 }
-                            } label: { Image(systemName: "textformat.size").frame(width: 24, height: 26) }.soft().padding(.trailing, 18).accessibilityLabel("Настройки текста").opacity(bare ? 0 : 1).allowsHitTesting(!bare)
+                            } label: { Image(systemName: "textformat.size").frame(width: 24, height: 26) }.soft().padding(.trailing, 20).accessibilityLabel("Настройки текста").opacity(bare ? 0 : 1).allowsHitTesting(!bare)
                         }
                 }
-                else if !l.plain.isEmpty { ScrollView { Text(l.plain).font(.bold(21)).lineSpacing(8).frame(maxWidth: .infinity, alignment: .leading).padding(26) } }
+                else if !l.plain.isEmpty { ScrollView { Text(l.plain).font(.bold(24)).lineSpacing(9).frame(maxWidth: .infinity, alignment: .leading).padding(28) } }
                 else { Notice(icon: "quote.bubble", title: l.instrumental ? "Здесь без слов" : "Текст не найден", text: l.instrumental ? "Это инструментал, просто слушай." : "Для этого трека пока нет слов.") }
             }
             else if let failed { Notice(icon: "wifi.slash", title: "Не загрузилось", text: failed) { self.failed = nil; Task { await load() } } }
@@ -72,254 +71,423 @@ struct LyricsView: View {
     }
 }
 
-/// What the lines look at. Only the numbers of the sung lines redraw anything.
-@MainActor @Observable private final class LyricState {
-    let lines: [LyricLine]
-    var lit: Set<Int> = []
-    var shift = 0
-    @ObservationIgnored var frames: [Int: CGRect] = [:]
-    @ObservationIgnored var tap: (LyricLine) -> Void = { _ in }
-    init(_ lines: [LyricLine]) { self.lines = lines }
-}
+// ---------- the engine
+//
+// Nothing is drawn while a song plays. Every line is drawn once into a picture; the pictures and the light that runs
+// over them are moved by Core Animation, outside of the app, at the full rate of the screen. The app only says, ten or
+// so times a second, which line is sung now. A busy main thread cannot make the words stutter.
 
 private struct LyricStage: UIViewRepresentable {
     let lines: [LyricLine], shift: Int, touch: () -> Void
-    func makeUIView(context: Context) -> LyricScroll { LyricScroll(lines) }
-    func updateUIView(_ v: LyricScroll, context: Context) { if v.state.shift != shift { v.state.shift = shift }; v.touch = touch }
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: LyricScroll, context: Context) -> CGSize? { proposal.replacingUnspecifiedDimensions() }
+    func makeUIView(context: Context) -> LyricPage { LyricPage(lines) }
+    func updateUIView(_ v: LyricPage, context: Context) { v.shift = shift; v.touch = touch }
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: LyricPage, context: Context) -> CGSize? { proposal.replacingUnspecifiedDimensions() }
 }
 
-/// The system's own scrolling under the finger, and a spring that carries the page otherwise.
-private final class LyricScroll: UIScrollView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
-    let state: LyricState
+/// One line: a dim picture, and the same picture cut into words that light up. All of its animations live in the time of the song.
+private final class LyricRow: CALayer {
+    struct Piece { var text: String, rect: CGRect, from: CGFloat, start: Double, end: Double }
+    private(set) var line: LyricLine!
+    private(set) var pieces: [Piece] = []
+    private(set) var knots: (time: [Double], place: [Double]) = ([], [])
+    private(set) var note = false
+    var drawn = false, armed = false
+    /// holds everything that follows the song: its clock is the clock of the song
+    let song = CALayer(), dim = CALayer(), bright = CALayer()
+    var words: [(dim: CALayer, bright: CALayer, mask: CAGradientLayer)] = []
+
+    convenience init(_ line: LyricLine, pieces: [Piece], size: CGSize) {
+        self.init()
+        self.line = line; self.pieces = pieces; note = line.note
+        actions = ["position": NSNull(), "bounds": NSNull(), "opacity": NSNull(), "transform": NSNull()]
+        bounds = CGRect(origin: .zero, size: size)
+        anchorPoint = CGPoint(x: 0, y: 0.5)
+        for l in [song, dim, bright] { l.frame = bounds; l.actions = ["opacity": NSNull(), "sublayers": NSNull(), "position": NSNull(), "bounds": NSNull()] }
+        addSublayer(song); song.addSublayer(dim); song.addSublayer(bright)
+        dim.opacity = 0.36; bright.opacity = 0
+        // one light runs through the whole line; it passes the beginnings and the ends of the words when the voice does
+        func knot(_ t: Double, _ x: Double) {
+            if let l = knots.time.last, t <= l + 0.001 { knots.place[knots.place.count - 1] = max(knots.place[knots.place.count - 1], x) } else { knots.time.append(t); knots.place.append(x) }
+        }
+        for p in pieces { knot(p.start, p.from); knot(max(p.end, p.start + 0.06), p.from + p.rect.width) }
+    }
+    override init() { super.init() }
+    override init(layer: Any) { super.init(layer: layer) }
+    required init?(coder: NSCoder) { nil }
+}
+
+private final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
+    var shift = 0
     var touch: () -> Void = {}
-    private let host: UIHostingController<LyricLines>
+    private let lines: [LyricLine]
+    private let scroll = UIScrollView(), host = CALayer()
+    private var rows: [LyricRow] = []
+    private var tops: [CGFloat] = []
+    private var width: CGFloat = 0, height: CGFloat = 0
     private var link: CADisplayLink?
-    private var last = 0.0
-    private var free = 0.0, base = 0.0, speed = 0.0, held = false, placed = false
-    /// where the sung line stands, and how soon before the voice the page starts to move
-    private static let reading = 0.27, lead = 380, pace = 8.2
+    private var active = -2, voice = -2, held = false, free = 0.0, ticked = 0.0, playing = false, synced = 0.0
+    private var spoken = -2
+    private static let inset: CGFloat = 28, reading: CGFloat = 34, gap: CGFloat = 26, lead = 0.30
+    private static let paint = DispatchQueue(label: "lyrics", qos: .userInitiated, attributes: .concurrent)
 
     init(_ lines: [LyricLine]) {
-        let state = LyricState(lines)
-        self.state = state
-        host = UIHostingController(rootView: LyricLines(state: state))
+        self.lines = lines
         super.init(frame: .zero)
-        backgroundColor = .clear
-        showsVerticalScrollIndicator = false
-        contentInsetAdjustmentBehavior = .never
-        alwaysBounceVertical = true
-        delaysContentTouches = false
-        delegate = self
-        host.safeAreaRegions = []
-        host.sizingOptions = .intrinsicContentSize
-        host.view.backgroundColor = .clear
-        host.view.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(host.view)
-        NSLayoutConstraint.activate([
-            host.view.topAnchor.constraint(equalTo: contentLayoutGuide.topAnchor), host.view.bottomAnchor.constraint(equalTo: contentLayoutGuide.bottomAnchor),
-            host.view.leadingAnchor.constraint(equalTo: contentLayoutGuide.leadingAnchor), host.view.trailingAnchor.constraint(equalTo: contentLayoutGuide.trailingAnchor),
-            host.view.widthAnchor.constraint(equalTo: frameLayoutGuide.widthAnchor),
-        ])
-        let t = UITapGestureRecognizer(target: self, action: #selector(tapped))
-        t.cancelsTouchesInView = false
+        scroll.showsVerticalScrollIndicator = false
+        scroll.contentInsetAdjustmentBehavior = .never
+        scroll.alwaysBounceVertical = true
+        scroll.delegate = self
+        addSubview(scroll)
+        host.actions = ["sublayers": NSNull()]
+        scroll.layer.addSublayer(host)
+        let t = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
         t.delegate = self
-        addGestureRecognizer(t)
-        state.tap = { [weak self] line in
-            guard let self else { return }
-            free = 0; held = false
-            Player.shared.seek(Double(max(0, line.start - state.shift)) / 1000)
-        }
+        scroll.addGestureRecognizer(t)
+        isAccessibilityElement = true
+        accessibilityTraits = .updatesFrequently
     }
     required init?(coder: NSCoder) { nil }
-    @objc private func tapped() { touch() }
     func gestureRecognizer(_ a: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith b: UIGestureRecognizer) -> Bool { true }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
         link?.invalidate(); link = nil
         guard window != nil else { return }
+        // the clock of the app only watches for the next line: the motion itself does not wait for it
         let l = CADisplayLink(target: self, selector: #selector(tick(_:)))
-        l.preferredFrameRateRange = Economy.shared.frames ? CAFrameRateRange(minimum: 30, maximum: 60, preferred: 30) : CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        l.preferredFrameRateRange = CAFrameRateRange(minimum: 20, maximum: 60, preferred: 30)
         l.add(to: .main, forMode: .common)
         link = l
-        last = 0
+        ticked = 0
     }
-    /// room below, so the last line can reach the reading line too
     override func layoutSubviews() {
         super.layoutSubviews()
-        let room = bounds.height * (1 - LyricScroll.reading)
-        if abs(contentInset.bottom - room) > 1 { contentInset.bottom = room }
+        scroll.frame = bounds
+        if abs(bounds.width - width) > 0.5, bounds.width > 60 { width = bounds.width; build() }
+        if bounds.height != height {
+            height = bounds.height
+            scroll.contentInset.bottom = max(0, height - LyricPage.reading - (rows.last?.bounds.height ?? 0) - 40)
+            draw()
+        }
     }
+
+    // ---------- the pictures
+
+    private static var font: UIFont {
+        let size = min(40, UIFontMetrics(forTextStyle: .title1).scaledValue(for: 31))
+        return UIFont.systemFont(ofSize: size, weight: .bold)
+    }
+    private static func wide(_ t: String, _ font: UIFont) -> CGFloat { (t as NSString).size(withAttributes: [.font: font]).width }
+    private struct Word { var text: String, start: Double, end: Double, glued = false }
+    /// the words of a line with their times, in seconds; one that is longer than the page is cut
+    private static func words(_ line: LyricLine, _ font: UIFont, _ room: CGFloat) -> [Word] {
+        var out: [Word] = []
+        if line.words.isEmpty {
+            // only the line is timed: it lights up quickly instead of inventing the pace of the words
+            let from = Double(line.start) / 1000
+            for (i, w) in line.text.split(separator: " ").enumerated() { out.append(Word(text: String(w), start: from + Double(i) * 0.05, end: from + Double(i) * 0.05 + 0.18)) }
+        } else {
+            for (i, w) in line.words.enumerated() {
+                let text = w.text.trimmingCharacters(in: .whitespaces)
+                if text.isEmpty { continue }
+                let least = w.start + 60
+                let next = i + 1 < line.words.count ? max(line.words[i + 1].start, least) : max(w.end, w.start + 80)
+                out.append(Word(text: text, start: Double(w.start) / 1000, end: Double(min(max(w.end, least), next)) / 1000))
+            }
+        }
+        return out.flatMap { w -> [Word] in
+            let long = wide(w.text, font)
+            guard long > room else { return [w] }
+            let parts = Int(ceil(long / (room * 0.9))), letters = Array(w.text), step = max(1, Int(ceil(Double(letters.count) / Double(parts)))), pace = (w.end - w.start) / Double(letters.count)
+            return stride(from: 0, to: letters.count, by: step).map { i in
+                let to = min(letters.count, i + step)
+                return Word(text: String(letters[i..<to]), start: w.start + pace * Double(i), end: w.start + pace * Double(to), glued: to < letters.count)
+            }
+        }
+    }
+    /// the places of all words; the pictures come when the line comes near
+    private func build() {
+        rows.forEach { $0.removeFromSuperlayer() }
+        rows = []; tops = []
+        active = -2; voice = -2
+        let font = LyricPage.font, room = width - LyricPage.inset * 2 - 6, leading = ceil(font.lineHeight * 1.04)
+        var top = LyricPage.reading
+        for line in lines {
+            var pieces: [LyricRow.Piece] = []
+            var size = CGSize(width: room, height: 44)
+            if !line.note {
+                var x: CGFloat = 0, y: CGFloat = 0, sung: CGFloat = 0
+                let space = LyricPage.wide(" ", font)
+                for w in LyricPage.words(line, font, room) {
+                    let long = ceil(LyricPage.wide(w.text, font))
+                    if x > 0, x + long > room { x = 0; y += leading }
+                    pieces.append(.init(text: w.text, rect: CGRect(x: x, y: y, width: long, height: leading), from: sung, start: w.start, end: w.end))
+                    sung += long
+                    x += long + (w.glued ? 0 : space)
+                }
+                size.height = y + leading
+            }
+            let row = LyricRow(line, pieces: pieces, size: size)
+            row.position = CGPoint(x: LyricPage.inset, y: top + size.height / 2)
+            row.opacity = 0.62
+            row.transform = CATransform3DMakeScale(0.965, 0.965, 1)
+            host.addSublayer(row)
+            rows.append(row); tops.append(top)
+            top += size.height + LyricPage.gap
+        }
+        scroll.contentSize = CGSize(width: width, height: top)
+        height = 0
+        setNeedsLayout()
+    }
+    /// pictures for the lines on the screen and near it; the far ones give their memory back
+    private func draw() {
+        let from = scroll.contentOffset.y - height * 0.7, to = scroll.contentOffset.y + height * 1.9, scale = traitCollection.displayScale
+        for (i, r) in rows.enumerated() {
+            let near = tops[i] + r.bounds.height > from && tops[i] < to
+            if near, !r.drawn { r.drawn = true; r.note ? pour(r, scale) : letters(r, scale) }
+            else if !near, r.drawn, i != active { r.drawn = false; r.armed = false; r.words = []; r.dim.sublayers = nil; r.bright.sublayers = nil }
+        }
+    }
+    private func letters(_ r: LyricRow, _ scale: CGFloat) {
+        let font = LyricPage.font, pieces = r.pieces
+        // letters may reach out of their box: every picture has a margin around the word
+        let edge: CGFloat = 8
+        for p in pieces {
+            let a = CALayer(), b = CALayer(), m = CAGradientLayer()
+            for l in [a, b] { l.frame = p.rect.insetBy(dx: -edge, dy: -edge); l.contentsScale = scale; l.actions = ["contents": NSNull(), "position": NSNull(), "transform": NSNull()] }
+            // the light: full on the left of its middle, nothing on the right, soft between
+            let soft = font.pointSize * 0.42, w = p.rect.width + edge * 2, long = (w + soft * 2) * 2
+            m.startPoint = CGPoint(x: 0, y: 0.5); m.endPoint = CGPoint(x: 1, y: 0.5)
+            m.colors = [UIColor.white.cgColor, UIColor.white.cgColor, UIColor.clear.cgColor, UIColor.clear.cgColor]
+            m.locations = [0, NSNumber(value: Double(0.5 - soft / long)), NSNumber(value: Double(0.5 + soft / long)), 1]
+            m.actions = ["position": NSNull()]
+            m.bounds = CGRect(x: 0, y: 0, width: long, height: p.rect.height + edge * 2)
+            m.position = CGPoint(x: -soft, y: p.rect.height / 2 + edge)
+            b.mask = m
+            r.dim.addSublayer(a); r.bright.addSublayer(b)
+            r.words.append((a, b, m))
+        }
+        let layers = r.words
+        LyricPage.paint.async {
+            let images: [CGImage?] = pieces.map { p in
+                let f = UIGraphicsImageRendererFormat(); f.scale = scale; f.opaque = false
+                return UIGraphicsImageRenderer(size: CGSize(width: p.rect.width + edge * 2, height: p.rect.height + edge * 2), format: f).image { _ in
+                    (p.text as NSString).draw(at: CGPoint(x: edge, y: edge), withAttributes: [.font: font, .foregroundColor: UIColor.white])
+                }.cgImage
+            }
+            DispatchQueue.main.async {
+                CATransaction.begin(); CATransaction.setDisableActions(true)
+                for (l, i) in zip(layers, images) { l.dim.contents = i; l.bright.contents = i }
+                CATransaction.commit()
+            }
+        }
+    }
+    /// a stretch without words: the note fills like a glass until the voice comes back
+    private func pour(_ r: LyricRow, _ scale: CGFloat) {
+        let k: CGFloat = 1.75, path = LyricPage.shape.applying(CGAffineTransform(translationX: -5, y: -1).concatenating(CGAffineTransform(scaleX: k, y: k))).cgPath
+        let base = CAShapeLayer(), full = CAShapeLayer(), water = CAShapeLayer()
+        base.path = path; base.fillColor = UIColor.white.cgColor
+        full.path = path; full.fillColor = UIColor(Store.shared.accent.mix(with: .white, by: 0.35)).cgColor
+        // the surface is a wave wider than the note: it slides sideways while it rises
+        let wave = UIBezierPath(), long: CGFloat = 26
+        wave.move(to: CGPoint(x: -long, y: 60))
+        for x in stride(from: -long, through: long * 3, by: 1) { wave.addLine(to: CGPoint(x: x, y: 1.7 * sin(x / long * 2 * .pi))) }
+        wave.addLine(to: CGPoint(x: long * 3, y: 60)); wave.close()
+        water.path = wave.cgPath; water.fillColor = UIColor.white.cgColor
+        water.position = CGPoint(x: 0, y: 42)
+        full.mask = water
+        r.dim.addSublayer(base); r.bright.addSublayer(full)
+    }
+    private static let shape: Path = {
+        var p = Path()
+        p.move(to: CGPoint(x: 9.2, y: 4.6)); p.addQuadCurve(to: CGPoint(x: 10.3, y: 3.3), control: CGPoint(x: 9.2, y: 3.5))
+        p.addLine(to: CGPoint(x: 18.6, y: 1.7)); p.addQuadCurve(to: CGPoint(x: 20, y: 2.8), control: CGPoint(x: 20, y: 1.4))
+        for (x, y) in [(20, 16.3), (17.4, 16.3), (17.4, 7.2), (11.8, 8.3), (11.8, 18.8), (9.2, 18.8)] { p.addLine(to: CGPoint(x: x, y: y)) }
+        p.closeSubpath()
+        return p.union(Path(ellipseIn: CGRect(x: 13.2, y: 12.9, width: 6.8, height: 6.8))).union(Path(ellipseIn: CGRect(x: 5, y: 15.4, width: 6.8, height: 6.8)))
+    }()
+
+    // ---------- the light
+
+    /// all of the line's light in advance, in seconds of the song
+    private func arm(_ r: LyricRow) {
+        guard !r.armed, r.drawn else { return }
+        r.armed = true
+        func add(_ a: CAAnimation, _ to: CALayer, _ key: String, _ from: Double, _ long: Double) {
+            // zero means "now" to Core Animation
+            a.beginTime = max(0.0001, from); a.duration = max(0.02, long); a.fillMode = .both; a.isRemovedOnCompletion = false
+            to.add(a, forKey: key)
+        }
+        if r.note, let full = r.bright.sublayers?.first, let water = full.mask {
+            let from = Double(r.line.start) / 1000, long = Double(r.line.end - r.line.start) / 1000
+            let rise = CABasicAnimation(keyPath: "position.y"); rise.fromValue = 42; rise.toValue = -3
+            add(rise, water, "rise", from, long)
+            let run = CABasicAnimation(keyPath: "position.x"); run.fromValue = 0; run.toValue = -26; run.repeatCount = Float(long / 1.6)
+            add(run, water, "run", from, 1.6)
+            return
+        }
+        guard let first = r.pieces.first, let last = r.pieces.last else { return }
+        let begin = first.start, end = max(last.end, begin + 0.1), steps = max(2, Int((end - begin) / 0.04))
+        // the whole line on one smooth curve, read every 40 ms
+        let times = (0...steps).map { Double($0) / Double(steps) }
+        let light = times.map { Sweep.at(r.knots.time, r.knots.place, begin + $0 * (end - begin)) }
+        let edge: Double = 8, soft = Double(LyricPage.font.pointSize) * 0.42
+        for (p, l) in zip(r.pieces, r.words) {
+            let wide = Double(p.rect.width)
+            let move = CAKeyframeAnimation(keyPath: "position.x")
+            move.keyTimes = times.map { NSNumber(value: $0) }
+            // half of the mask is light: its middle is the front
+            move.values = light.map { x -> NSNumber in
+                let part = min(1, max(0, (x - Double(p.from)) / max(1, wide)))
+                return NSNumber(value: -soft + part * (wide + edge * 2 + soft * 2))
+            }
+            move.calculationMode = .linear
+            add(move, l.mask, "light", begin, end - begin)
+            // the word rises a little while it is sung
+            for (i, w) in [l.dim, l.bright].enumerated() {
+                let lift = CABasicAnimation(keyPath: "transform.translation.y")
+                lift.fromValue = 0; lift.toValue = -2.4
+                lift.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.1, 0.25, 1)
+                add(lift, w, "lift\(i)", p.start, min(1.1, max(0.5, p.end - p.start + 0.25)))
+            }
+        }
+    }
+    private func disarm(_ r: LyricRow) {
+        guard r.armed else { return }
+        r.armed = false
+        r.words.forEach { $0.mask.removeAllAnimations(); $0.dim.removeAllAnimations(); $0.bright.removeAllAnimations() }
+        r.bright.sublayers?.first?.mask?.removeAllAnimations()
+    }
+    /// puts the clock of a line on the clock of the song
+    private func sync(_ r: LyricRow, _ time: Double, _ run: Bool) {
+        let l = r.song, outer = r.convertTime(CACurrentMediaTime(), from: nil)
+        l.speed = run ? 1 : 0
+        l.beginTime = 0
+        l.timeOffset = run ? time - outer : time
+    }
+
+    // ---------- the motion
 
     @objc private func tick(_ link: CADisplayLink) {
-        let dt = last == 0 ? 0 : min(0.05, link.timestamp - last)
-        last = link.timestamp
-        let now = Int(Player.shared.time * 1000) + state.shift
-        let focus = max(0, index(now + LyricScroll.lead))
-        var lit: Set<Int> = []
-        for i in max(0, index(now) - 3)...max(0, index(now)) where i < state.lines.count {
-            let l = state.lines[i]
-            if now >= l.start, now < until(i) { lit.insert(l.id) }
+        guard !rows.isEmpty, height > 0 else { return }
+        let dt = ticked == 0 ? 0 : min(0.2, link.timestamp - ticked)
+        ticked = link.timestamp
+        let p = Player.shared, time = p.time + Double(shift) / 1000, run = p.playing && !p.buffering
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        // the light needs the clock only when something happened to it; small drifts are taken out once a second
+        if run != playing || abs(time - expected) > 0.12 || link.timestamp - synced > 1 {
+            playing = run; synced = link.timestamp; mark = (time, CACurrentMediaTime())
+            for r in rows where r.armed { sync(r, time, run) }
         }
-        if lit != state.lit { state.lit = lit }
-        guard !isTracking, !isDecelerating, !held else { base = contentOffset.y; speed = 0; return }
-        if free > 0 { if Player.shared.playing { free -= dt }; base = contentOffset.y; speed = 0; return }
-        guard bounds.height > 0, let place = state.frames[focus] else { return }
-        let goal = max(0, place.midY - bounds.height * LyricScroll.reading)
-        // a new text settles without a flight across the page
-        if !placed || UIAccessibility.isReduceMotionEnabled { placed = true; base = goal; speed = 0 }
-        else {
-            // critically damped: a new line bends the motion, it never restarts it
-            let far = base - goal, push = (speed + LyricScroll.pace * far) * dt, fade = exp(-LyricScroll.pace * dt)
-            speed = (speed - LyricScroll.pace * push) * fade
-            base = goal + (far + push) * fade
-            if abs(base - goal) < 0.1, abs(speed) < 1 { base = goal; speed = 0 }
-        }
-        if abs(contentOffset.y - base) > 0.05 { contentOffset.y = base }
+        if free > 0, run, !held { free -= dt; if free <= 0 { settle(animated: true) } }
+        // the page moves a moment before the voice, the light of the last word stays until it is sung
+        let now = index(time + LyricPage.lead), sung = index(time)
+        if now != active || sung != voice { voice = sung; change(to: now, time) }
     }
+    private var mark = (time: 0.0, at: 0.0)
+    private var expected: Double { mark.time + (playing ? CACurrentMediaTime() - mark.at : 0) }
     /// the last line that has begun
-    private func index(_ now: Int) -> Int {
-        var low = 0, high = state.lines.count
-        while low < high { let mid = (low + high) / 2; if state.lines[mid].start <= now { low = mid + 1 } else { high = mid } }
+    private func index(_ now: Double) -> Int {
+        let t = Int(now * 1000)
+        var low = 0, high = lines.count
+        while low < high { let mid = (low + high) / 2; if lines[mid].start <= t { low = mid + 1 } else { high = mid } }
         return low - 1
     }
-    /// a sung line stays lit until the next one, for two and a half seconds at most
-    private func until(_ i: Int) -> Int {
-        let l = state.lines[i], next = i + 1 < state.lines.count ? state.lines[i + 1].start : .max
-        if l.note { return l.end }
-        let end = l.words.last.map { max($0.end, $0.start) } ?? l.end
-        return max(end, min(next, end + 2500))
+    private func change(to now: Int, _ time: Double) {
+        let old = active, first = old == -2, jump = abs(now - old) > 1
+        let turned = now != old
+        active = now
+        draw()
+        for (i, r) in rows.enumerated() {
+            // the lines around the voice carry their light, all others are quiet
+            if i >= min(now, voice) - 1, i <= now + 2 { arm(r); sync(r, time, playing) } else if i < min(now, voice) - 1 || i > now + 3 { disarm(r) }
+            guard r.drawn else { r.opacity = 0.62; continue }
+            let on = i == now || i == voice, far = abs(i - max(0, now))
+            let clear: Float = on ? 1 : i < now ? 0.55 : max(0.42, 0.86 - Float(far) * 0.12), scale: CGFloat = on ? 1 : 0.965, lit: Float = on ? 1 : 0
+            fade(r, "opacity", r.opacity, clear, on ? 0.35 : 0.5, first); r.opacity = clear
+            fade(r.bright, "opacity", r.bright.opacity, lit, on ? 0.12 : 0.55, first || !playing); r.bright.opacity = lit
+            let was = r.presentation()?.transform.m11 ?? r.transform.m11
+            if abs(r.transform.m11 - scale) > 0.001 {
+                r.transform = CATransform3DMakeScale(scale, scale, 1)
+                if !first, !still {
+                    let a = CASpringAnimation(keyPath: "transform.scale")
+                    a.mass = 1; a.stiffness = 92; a.damping = 17.6; a.fromValue = was; a.toValue = scale; a.duration = a.settlingDuration
+                    r.add(a, forKey: "scale")
+                }
+            }
+        }
+        if spoken != now, rows.indices.contains(max(0, now)) { spoken = now; accessibilityLabel = lines[max(0, now)].text }
+        if turned, !held, free <= 0 { settle(animated: !first && !(jump && far(now))) }
+    }
+    /// a jump across half of the song does not fly past all its lines
+    private func far(_ i: Int) -> Bool { abs(goal(i) - scroll.contentOffset.y) > height * 1.5 }
+    private var still: Bool { UIAccessibility.isReduceMotionEnabled }
+    private func goal(_ i: Int) -> CGFloat {
+        guard rows.indices.contains(i) else { return 0 }
+        return max(0, tops[i] - LyricPage.reading)
+    }
+    /// The page is at its new place at once; the lines are drawn where they were and spring after it, each a moment later than the one above.
+    private func settle(animated: Bool) {
+        let to = goal(max(0, active)), by = to - scroll.contentOffset.y
+        guard abs(by) > 0.5 else { return }
+        let from = scroll.contentOffset.y
+        moving = true; scroll.contentOffset.y = to; moving = false
+        draw()
+        guard animated, !still else { return }
+        let top = min(from, to) - 60, bottom = max(from, to) + height + 60
+        for (i, r) in rows.enumerated() where r.position.y + r.bounds.height / 2 > top && r.position.y - r.bounds.height / 2 < bottom {
+            let wait = by > 0 ? Double(min(9, max(0, i - active + 1))) * 0.032 : 0
+            spring(r, by, wait)
+        }
+        serial += 1
+    }
+    private var moving = false, serial = 0
+    /// Added to what is already moving: a new line bends the motion, it never breaks it.
+    private func spring(_ l: CALayer, _ from: CGFloat, _ wait: Double) {
+        let a = CASpringAnimation(keyPath: "position.y")
+        a.mass = 1; a.stiffness = 92; a.damping = 17.6
+        a.isAdditive = true
+        a.fromValue = from; a.toValue = 0
+        a.duration = a.settlingDuration
+        a.beginTime = l.convertTime(CACurrentMediaTime(), from: nil) + wait
+        a.fillMode = .backwards
+        a.preferredFrameRateRange = Economy.shared.frames ? CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60) : CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+        l.add(a, forKey: "go\(serial)")
+    }
+    private func fade(_ l: CALayer, _ key: String, _ from: Float, _ to: Float, _ long: Double, _ now: Bool) {
+        guard !now, abs(from - to) > 0.005 else { return }
+        let a = CABasicAnimation(keyPath: key)
+        a.fromValue = l.presentation()?.opacity ?? from; a.toValue = to
+        a.duration = long
+        a.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        l.add(a, forKey: "fade")
     }
 
+    // ---------- the finger
+
+    @objc private func tapped(_ g: UITapGestureRecognizer) {
+        touch()
+        let y = g.location(in: scroll).y
+        guard let i = rows.indices.first(where: { y > tops[$0] - 12 && y < tops[$0] + rows[$0].bounds.height + 12 }) else { return }
+        free = 0; held = false
+        UISelectionFeedbackGenerator().selectionChanged()
+        Player.shared.seek(Double(max(0, lines[i].start - shift)) / 1000)
+        if i == active { settle(animated: true) }
+    }
     func scrollViewWillBeginDragging(_ v: UIScrollView) { held = true; touch() }
     func scrollViewDidEndDragging(_ v: UIScrollView, willDecelerate on: Bool) { if !on { rest() } }
     func scrollViewDidEndDecelerating(_ v: UIScrollView) { rest() }
+    func scrollViewDidScroll(_ v: UIScrollView) { if held, !moving { CATransaction.begin(); CATransaction.setDisableActions(true); draw(); CATransaction.commit() } }
     /// the reader keeps the page for a few seconds
     private func rest() { held = false; free = 3.6 }
 }
 
-private struct LyricLines: View {
-    let state: LyricState
-    var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            ForEach(state.lines) { l in
-                Line(line: l, on: state.lit.contains(l.id), shift: state.shift).equatable()
-                    .contentShape(.rect).onTapGesture { state.tap(l) }
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("lyrics")) } action: { state.frames[l.id] = $0 }
-            }
-        }
-        .padding(.horizontal, 28).padding(.top, 30).padding(.trailing, 20).frame(maxWidth: .infinity, alignment: .leading)
-        .coordinateSpace(.named("lyrics")).environment(\.colorScheme, .dark)
-    }
-
-    /// The dim words are always there; the light lies over them and fades by itself. Nothing changes its size or its place.
-    private struct Line: View, Equatable {
-        let line: LyricLine, on: Bool, shift: Int
-        nonisolated static func == (a: Line, b: Line) -> Bool { a.line == b.line && a.on == b.on && a.shift == b.shift }
-        var body: some View {
-            Group {
-                if line.note { Note(line: line, on: on, shift: shift) }
-                else {
-                    let words = text
-                    words.opacity(0.32).overlay(alignment: .topLeading) {
-                        TimelineView(.animation(paused: !on || !Player.shared.playing)) { _ in
-                            words.textRenderer(Karaoke(now: Int(Player.shared.time * 1000) + shift, tint: Store.shared.accent))
-                        }.opacity(on ? 1 : 0).accessibilityHidden(true)
-                    }
-                }
-            }
-            .animation(.easeOut(duration: on ? 0.16 : 0.5), value: on)
-            .font(.bold(28)).lineSpacing(3).foregroundStyle(.white).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-        }
-        private var text: Text {
-            // only the line is timed: it lights up quickly instead of inventing the pace of the words
-            let list = line.words.isEmpty ? [LyricWord(start: line.start, end: line.start + 260 + 45 * line.text.split(separator: " ").count, text: line.text)] : line.words
-            return list.enumerated().reduce(Text("")) { sum, w in
-                let word = w.element.text.trimmingCharacters(in: .whitespaces)
-                return sum + Text(word).customAttribute(Sung(start: w.element.start, end: w.element.end)) + Text(w.offset + 1 < list.count ? " " : "")
-            }
-        }
-    }
-    /// The note fills like a glass; the surface calms down as the voice gets closer (drawNote on Windows).
-    private struct Note: View {
-        let line: LyricLine, on: Bool, shift: Int
-        private static let shape: Path = {
-            var p = Path()
-            p.move(to: CGPoint(x: 9.2, y: 4.6)); p.addQuadCurve(to: CGPoint(x: 10.3, y: 3.3), control: CGPoint(x: 9.2, y: 3.5))
-            p.addLine(to: CGPoint(x: 18.6, y: 1.7)); p.addQuadCurve(to: CGPoint(x: 20, y: 2.8), control: CGPoint(x: 20, y: 1.4))
-            for (x, y) in [(20, 16.3), (17.4, 16.3), (17.4, 7.2), (11.8, 8.3), (11.8, 18.8), (9.2, 18.8)] { p.addLine(to: CGPoint(x: x, y: y)) }
-            p.closeSubpath()
-            return p.union(Path(ellipseIn: CGRect(x: 13.2, y: 12.9, width: 6.8, height: 6.8))).union(Path(ellipseIn: CGRect(x: 5, y: 15.4, width: 6.8, height: 6.8)))
-        }()
-        var body: some View {
-            let accent = Store.shared.accent
-            TimelineView(.animation(paused: !on || !Player.shared.playing)) { _ in
-                let now = Player.shared.time * 1000 + Double(shift), past = now - Double(line.start)
-                Canvas { g, _ in
-                    g.translateBy(x: 30, y: 26); g.scaleBy(x: 1.5, y: 1.5)
-                    g.fill(Note.shape, with: .color(.white.opacity(0.3)))
-                    guard on else { return }
-                    let part = min(1, max(0, past / Double(max(1, line.end - line.start))))
-                    let level = 23 - 22.6 * part, swell = 1.15 * (1 - part * part) * min(1, part * 14), phase = past / 430
-                    var water = Path()
-                    water.move(to: CGPoint(x: -2, y: 26))
-                    for x in stride(from: -2.0, through: 26, by: 0.8) { water.addLine(to: CGPoint(x: x, y: level + swell * (0.7 * sin(x * 0.42 + phase) + 0.4 * sin(x * 0.23 - phase * 0.7)))) }
-                    water.addLine(to: CGPoint(x: 26, y: 26)); water.closeSubpath()
-                    let glow = 0.1 + 0.5 * part, middle = CGPoint(x: 12, y: 14)
-                    g.fill(Path(ellipseIn: CGRect(x: -10, y: -8, width: 44, height: 44)), with: .radialGradient(Gradient(stops: [.init(color: accent.opacity(glow), location: 0), .init(color: accent.opacity(glow * 0.34), location: 0.45), .init(color: accent.opacity(0), location: 1)]), center: middle, startRadius: 0, endRadius: 22))
-                    g.clip(to: water)
-                    g.fill(Note.shape, with: .linearGradient(Gradient(colors: [accent.mix(with: .white, by: 0.35 + 0.65 * part), accent]), startPoint: CGPoint(x: 20, y: 0), endPoint: CGPoint(x: 4, y: 24 + 14 * (1 - part))))
-                }
-            }.frame(width: 100, height: 96).padding(.top, -20).padding(.bottom, -28).padding(.leading, -32).accessibilityLabel("Проигрыш")
-        }
-    }
-}
-
-struct Sung: TextAttribute { var start: Int, end: Int }
-
-/// One light runs through the whole line at the singer's pace. It follows a smooth curve through the beginnings
-/// and the ends of the words, so it does not stop dead between them (Sweep on Windows).
-struct Karaoke: TextRenderer {
-    var now: Int
-    var tint: Color
-    func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {
-        var runs: [(run: Text.Layout.Run, box: CGRect, from: Double)] = [], time: [Double] = [], place: [Double] = []
-        var width = 0.0
-        func knot(_ t: Int, _ x: Double) {
-            if let l = time.last, Double(t) <= l + 1 { place[place.count - 1] = max(place[place.count - 1], x) } else { time.append(Double(t)); place.append(x) }
-        }
-        var open: Sung?
-        for line in layout {
-            for run in line {
-                let box = run.typographicBounds.rect
-                if let w = run[Sung.self] {
-                    if open?.start != w.start || open?.end != w.end { if let o = open { knot(o.end, width) }; knot(w.start, width); open = w }
-                }
-                runs.append((run, box, width))
-                if run[Sung.self] != nil { width += box.width }
-            }
-        }
-        if let o = open { knot(max(o.end, o.start + 80), width) }
-        let at = Karaoke.curve(time, place, Double(now)), soft = 15.0
-        for (run, box, from) in runs {
-            let x = at - from
-            if x <= 0 { continue }
-            if x >= box.width + soft { ctx.draw(run); continue }
-            // the front glows a little in the colour of the app
-            var lit = ctx
-            lit.addFilter(.shadow(color: tint.opacity(0.55), radius: 8))
-            let edge = box.minX + x
-            lit.clipToLayer { mask in
-                mask.fill(Path(box.insetBy(dx: -14, dy: -14)), with: .linearGradient(Gradient(colors: [.white, .clear]), startPoint: CGPoint(x: edge - soft, y: 0), endPoint: CGPoint(x: edge + soft * 0.3, y: 0)))
-            }
-            lit.draw(run)
-        }
-    }
-    /// a monotone cubic curve
-    static func curve(_ t: [Double], _ v: [Double], _ now: Double) -> Double {
-        guard let first = t.first, now > first else { return 0 }
-        guard now < t[t.count - 1] else { return v[v.count - 1] + 40 }
+/// a monotone cubic curve through the beginnings and the ends of the words: the light does not stop dead between them
+enum Sweep {
+    static func at(_ t: [Double], _ v: [Double], _ now: Double) -> Double {
+        guard t.count > 1, now > t[0] else { return v.first ?? 0 }
+        guard now < t[t.count - 1] else { return v[v.count - 1] }
         var d: [Double] = []
         for k in 1..<t.count {
             let rise: Double = v[k] - v[k - 1], run: Double = t[k] - t[k - 1]

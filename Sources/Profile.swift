@@ -7,6 +7,7 @@ struct ProfileView: View {
     @State private var p: JSON?
     @State private var error: String?
     @State private var editing = false
+    @State private var tint: Color?
     var body: some View {
         Group {
             if let p { page(p) }
@@ -16,40 +17,47 @@ struct ProfileView: View {
         .task { await load() }
         .refreshable { await load() }
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { if ref == "me" { ToolbarItem(placement: .topBarTrailing) { NavigationLink(value: Page.settings) { Image(systemName: "gearshape.fill") }.accessibilityLabel("Настройки") } } }
+        .toolbar { if ref == "me" { ToolbarItem(placement: .topBarTrailing) { NavigationLink(value: Page.settings) { Image(systemName: "gearshape") }.accessibilityLabel("Настройки") } } }
         .sheet(isPresented: $editing, onDismiss: { Task { await load() } }) { if let p { ProfileEditor(user: p["user"]).sheetBack() } }
     }
     private func load() async { do { p = try await API.shared.get("profiles/" + ref) } catch is CancellationError {} catch { if p == nil { self.error = error.localizedDescription } } }
     private func page(_ p: JSON) -> some View {
-        let u = p["user"], name = u["displayName"].str.isEmpty ? u["username"].str : u["displayName"].str
+        let u = p["user"], name = u["displayName"].str.isEmpty ? u["username"].str : u["displayName"].str, base = tint ?? Images.shared.known(u["avatar"].str) ?? Look.canvas
         return ScrollView {
-            VStack(spacing: 8) {
-                Avatar(url: u["avatar"].str, name: name, side: 120, hat: true).thump(1.4).padding(.top, 24).cascade(0)
-                Text(name).font(NameFont.of(u["nameFont"].str, 28)).multilineTextAlignment(.center).padding(.top, 6)
-                Text("@" + u["username"].str).font(.body(15)).foregroundStyle(Look.dim)
-                if u["id"].str == Person.projectOwner { HStack(spacing: 6) { Crown(side: 15); Text("Владелец проекта").font(.semi(14)).foregroundStyle(Crown.gold) }.padding(.horizontal, 14).padding(.vertical, 7).background(Crown.gold.opacity(0.12), in: .capsule) }
-                if !u["bio"].str.isEmpty { Text(u["bio"].str).font(.body(15)).foregroundStyle(Look.soft).multilineTextAlignment(.center) }
-                if !u["telegram"].str.isEmpty, let link = URL(string: "https://t.me/" + u["telegram"].str) { Link(destination: link) { Label("@" + u["telegram"].str, systemImage: "paperplane.fill").font(.semi(14)) }.tint(Color(hex: 0x6CC7F5)) }
-                HStack(spacing: 10) {
-                    if p["isOwner"].bool {
-                        Button { Router.shared.open(.friends) } label: { Label(store.unread > 0 ? "Друзья, новых: \(store.unread)" : "Друзья", systemImage: "person.2.fill").font(.semi(15)).foregroundStyle(Look.onAccent).padding(.horizontal, 8).padding(.vertical, 4) }.main()
-                        Button { editing = true } label: { Label("Изменить", systemImage: "pencil").font(.semi(15)).padding(.vertical, 4) }.soft()
-                    } else { friend(p, u["id"].str) }
-                }.padding(.top, 8)
-            }.padding(20).frame(maxWidth: .infinity)
-            if let t = Track(p["nowPlaying"]) { Heading("Сейчас слушает"); TrackList(tracks: [t]) }
-            if p["stats"].exists {
-                HStack {
-                    stat("\(p["stats"]["monthMs"].int / 3_600_000) ч", "за месяц")
-                    stat("\(p["stats"]["monthTracks"].int)", "треков")
-                    stat("\(p["stats"]["likes"].int)", "любимых")
-                    stat("\(p["friends"].int)", "друзей")
-                }.padding(16).pane(24).padding(.horizontal, 20).padding(.top, 14).cascade(3)
-            }
-            if !p["canSee"].bool { Notice(icon: "lock.fill", title: p["relation"].str == "friend" ? "Статистика скрыта" : "Только для друзей", text: p["relation"].str == "friend" ? "Музыку этого профиля видит только владелец." : "Подружитесь, и здесь появится музыка.") }
-            ForEach(Array(p["modules"].list.enumerated()), id: \.offset) { i, m in VStack(spacing: 0) { module(m) }.cascade(i + 4) }
-            Color.clear.frame(height: 24)
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Avatar(url: u["avatar"].str, name: name, side: 116, hat: true).shadow(color: .black.opacity(0.35), radius: 18, y: 8).padding(.bottom, 14)
+                    Text(name).font(NameFont.of(u["nameFont"].str, 32)).tracking(u["nameFont"].str.isEmpty ? -0.8 : 0).lineLimit(2).minimumScaleFactor(0.6)
+                    HStack(spacing: 7) {
+                        Text("@" + u["username"].str).foregroundStyle(Look.soft)
+                        if u["id"].str == Person.projectOwner { Crown(side: 13); Text("Владелец проекта").foregroundStyle(Crown.gold) }
+                    }.font(.body(15))
+                    if !u["bio"].str.isEmpty { Text(u["bio"].str).font(.body(15.5)).lineSpacing(2).foregroundStyle(.white.opacity(0.88)).padding(.top, 8) }
+                    if !u["telegram"].str.isEmpty, let link = URL(string: "https://t.me/" + u["telegram"].str) { Link(destination: link) { Label("@" + u["telegram"].str, systemImage: "paperplane.fill").font(.medium(15)) }.tint(Look.soft).padding(.top, 6) }
+                    HStack(spacing: 10) {
+                        if p["isOwner"].bool {
+                            Button { editing = true } label: { Text("Изменить").font(.semi(15)).foregroundStyle(.white).padding(.horizontal, 4) }.soft()
+                            Button { Router.shared.open(.friends) } label: { Text(store.unread > 0 ? "Друзья, новых: \(store.unread)" : "Друзья").font(.semi(15)).foregroundStyle(.white).padding(.horizontal, 4) }.soft()
+                        } else { friend(p, u["id"].str) }
+                    }.padding(.top, 16)
+                }.padding(.horizontal, Look.side).padding(.top, 116).padding(.bottom, 22)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background { LinearGradient(colors: [base, base.opacity(0.55), .black], startPoint: .top, endPoint: .bottom).padding(.top, -400) }
+                if p["stats"].exists {
+                    HStack(alignment: .top, spacing: 0) {
+                        stat("\(p["stats"]["monthMs"].int / 3_600_000) ч", "за месяц")
+                        stat("\(p["stats"]["monthTracks"].int)", "треков")
+                        stat("\(p["stats"]["likes"].int)", "любимых")
+                        stat("\(p["friends"].int)", "друзей")
+                    }.padding(.horizontal, Look.side).padding(.top, 6)
+                }
+                if let t = Track(p["nowPlaying"]) { Heading("Сейчас слушает"); TrackList(tracks: [t]) }
+                if !p["canSee"].bool { Notice(icon: "lock", title: p["relation"].str == "friend" ? "Статистика скрыта" : "Только для друзей", text: p["relation"].str == "friend" ? "Музыку этого профиля видит только владелец." : "Подружитесь, и здесь появится музыка.") }
+                ForEach(Array(p["modules"].list.enumerated()), id: \.offset) { _, m in VStack(spacing: 0) { module(m) } }
+            }.padding(.bottom, 32)
         }
+        .ignoresSafeArea(edges: .top)
+        .task(id: u["avatar"].str) { let url = u["avatar"].str; if !url.isEmpty { let t = await Images.shared.tint(url); if t != tint { withAnimation(.easeOut(duration: 0.35)) { tint = t } } } }
     }
     @ViewBuilder private func module(_ m: JSON) -> some View {
         switch m["type"].str {
@@ -57,22 +65,16 @@ struct ProfileView: View {
         case "top_artists":
             Heading("Любимые исполнители")
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 16) {
+                HStack(alignment: .top, spacing: 14) {
                     ForEach(Array(m["artists"].list.enumerated()), id: \.offset) { _, a in
-                        NavigationLink(value: Page.artist(a["id"].str, a["name"].str)) {
-                            VStack(spacing: 4) {
-                                Cover(url: a["cover"].str, size: 300, corner: 46).frame(width: 92)
-                                Text(a["name"].str).font(.semi(14)).foregroundStyle(Look.text)
-                                Text(plural(a["plays"].int, "раз", "раза", "раз")).font(.body(12)).foregroundStyle(Look.dim)
-                            }.lineLimit(1).frame(width: 96)
-                        }.buttonStyle(Press())
+                        NavigationLink(value: Page.artist(a["id"].str, a["name"].str, a["id"].str.isEmpty ? "" : a["cover"].str)) { Card(title: a["name"].str, note: plural(a["plays"].int, "раз", "раза", "раз"), cover: a["cover"].str, side: 104, round: true) }.buttonStyle(Press())
                     }
-                }.padding(.horizontal, 20)
+                }.padding(.horizontal, Look.side)
             }
         case "recent_tracks": Heading("Недавно"); TrackList(tracks: Array(Track.list(m["tracks"]).prefix(6)))
         case "pinned_playlists":
             Heading("Плейлисты")
-            Shelf(items: m["playlists"].list.compactMap { Playlist($0) }) { l in NavigationLink(value: Page.playlist(l.id, l.title)) { Card(title: l.title, note: plural(l.count, "трек", "трека", "треков"), cover: l.cover, side: 132) }.buttonStyle(Press()) }
+            Shelf(items: m["playlists"].list.compactMap { Playlist($0) }) { l in NavigationLink(value: Page.playlist(l.id, l.title, l.cover)) { Card(title: l.title, note: plural(l.count, "трек", "трека", "треков"), cover: l.cover, side: 150) }.buttonStyle(Press()) }
         default: EmptyView()
         }
     }
@@ -90,7 +92,7 @@ struct ProfileView: View {
         else { Button { guard store.user != nil else { store.showAuth = true; return }; store.attempt { _ = try await run(); await load() } } label: { label }.soft() }
     }
     private func stat(_ value: String, _ name: String) -> some View {
-        VStack(spacing: 2) { Text(value).font(.bold(20)).foregroundStyle(store.accent); Text(name).font(.body(12)).foregroundStyle(Look.dim) }.frame(maxWidth: .infinity)
+        VStack(alignment: .leading, spacing: 1) { Text(value).font(.bold(22)).monospacedDigit().foregroundStyle(.white); Text(name).font(.body(13)).foregroundStyle(Look.dim) }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -132,7 +134,7 @@ struct ProfileEditor: View {
                             ForEach(NameFont.all, id: \.0) { id, title in
                                 Button { font = id } label: {
                                     VStack(spacing: 6) { Text((name.isEmpty ? nick : name).prefix(10)).font(NameFont.of(id, 18)).lineLimit(1).foregroundStyle(Look.text); Text(title).font(.body(12)).foregroundStyle(font == id ? store.accent : Look.dim) }
-                                        .frame(width: 112, height: 64).sheet(14, tint: .white.opacity(0.05)).overlay { if font == id { RoundedRectangle(cornerRadius: 14).stroke(store.accent, lineWidth: 2) } }
+                                        .frame(width: 112, height: 64).background(.white.opacity(0.08), in: .rect(cornerRadius: 10)).overlay { if font == id { RoundedRectangle(cornerRadius: 10).stroke(.white, lineWidth: 2) } }
                                 }.buttonStyle(.plain)
                             }
                         }.padding(2)
@@ -241,12 +243,12 @@ struct FriendsView: View {
 }
 
 struct ImportView: View {
-    private struct Service: Hashable { let id: String, name: String, color: Int, hint: String, steps: [String] }
+    private struct Service: Hashable { let id: String, name: String, hint: String, steps: [String] }
     private let services = [
-        Service(id: "spotify", name: "Spotify", color: 0x1ED760, hint: "https://open.spotify.com/playlist/…", steps: ["Собери любимые треки в новый плейлист: на компьютере выдели все и перетащи.", "Открой меню плейлиста и сделай его публичным.", "Нажми «Поделиться», скопируй ссылку и вставь ниже."]),
-        Service(id: "apple", name: "Apple Music", color: 0xFA2D48, hint: "https://music.apple.com/…/playlist/…", steps: ["Добавь песни в новый плейлист.", "Опубликуй плейлист в своём профиле Apple Music.", "Нажми «Поделиться», скопируй ссылку и вставь ниже."]),
-        Service(id: "soundcloud", name: "SoundCloud", color: 0xFF5500, hint: "Ник, плейлист или ссылка", steps: ["Введи ник или название плейлиста и выбери результат.", "Или вставь ссылку на открытый плейлист."]),
-        Service(id: "youtube", name: "YouTube", color: 0xFF0033, hint: "https://music.youtube.com/playlist?list=…", steps: ["Добавь понравившееся в новый плейлист с доступом по ссылке.", "Нажми «Поделиться», скопируй ссылку и вставь ниже."]),
+        Service(id: "spotify", name: "Spotify", hint: "https://open.spotify.com/playlist/…", steps: ["Собери любимые треки в новый плейлист: на компьютере выдели все и перетащи.", "Открой меню плейлиста и сделай его публичным.", "Нажми «Поделиться», скопируй ссылку и вставь ниже."]),
+        Service(id: "apple", name: "Apple Music", hint: "https://music.apple.com/…/playlist/…", steps: ["Добавь песни в новый плейлист.", "Опубликуй плейлист в своём профиле Apple Music.", "Нажми «Поделиться», скопируй ссылку и вставь ниже."]),
+        Service(id: "soundcloud", name: "SoundCloud", hint: "Ник, плейлист или ссылка", steps: ["Введи ник или название плейлиста и выбери результат.", "Или вставь ссылку на открытый плейлист."]),
+        Service(id: "youtube", name: "YouTube", hint: "https://music.youtube.com/playlist?list=…", steps: ["Добавь понравившееся в новый плейлист с доступом по ссылке.", "Нажми «Поделиться», скопируй ссылку и вставь ниже."]),
     ]
     @State private var service = 0
     @State private var link = ""
@@ -270,21 +272,21 @@ struct ImportView: View {
             HStack(spacing: 8) {
                 ForEach(services.indices, id: \.self) { i in
                     Button { service = i; link = ""; found = [] } label: {
-                        Text(services[i].name).font(.semi(14)).padding(.horizontal, 15).padding(.vertical, 10).chip(i == service, Color(hex: services[i].color))
+                        Text(services[i].name).font(.medium(14.5)).padding(.horizontal, 15).frame(height: 36).chip(i == service)
                     }.buttonStyle(Press())
                 }
             }
         }.scrollClipDisabled()
         ForEach(Array(s.steps.enumerated()), id: \.offset) { i, text in
             HStack(alignment: .top, spacing: 12) {
-                Text("\(i + 1)").font(.semi(13)).foregroundStyle(Color(hex: s.color)).frame(width: 26, height: 26).background(Color(hex: s.color).opacity(0.2), in: .circle)
-                Text(text).font(.body(15)).foregroundStyle(Look.soft).padding(.top, 3)
-            }.cascade(i + 1)
+                Text("\(i + 1)").font(.semi(16)).monospacedDigit().foregroundStyle(Look.dim).frame(width: 16)
+                Text(text).font(.body(15)).foregroundStyle(Look.soft)
+            }
         }
         HStack {
             TextField(s.hint, text: $link).font(.body(16)).textInputAutocapitalization(.never).autocorrectionDisabled()
             PasteButton(payloadType: String.self) { items in Task { @MainActor in link = items.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? link } }.labelStyle(.iconOnly).buttonBorderShape(.capsule)
-        }.padding(12).pane(16)
+        }.padding(.leading, 14).padding(6).pane(12)
         ForEach(found, id: \.1) { name, url in Button { link = url; found = [] } label: { Label(name, systemImage: "cloud.fill").font(.semi(15)).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6) } }
         Toggle("Добавить в «Любимые»", isOn: $like).font(.semi(16))
         if !error.isEmpty { Text(error).font(.body(15)).foregroundStyle(Color(hex: 0xFF8A8A)) }
@@ -305,7 +307,7 @@ struct ImportView: View {
         Text("Не закрывай приложение, пока идёт перенос.").font(.body(14)).foregroundStyle(Look.dim)
     }
     @ViewBuilder private func result(_ d: (moved: Int, total: Int, title: String, missing: [String])) -> some View {
-        Text("\(d.moved)").font(.hero(64)).foregroundStyle(store.accent)
+        Text("\(d.moved)").font(.hero(72)).tracking(-2)
         Text("перенесено из \(d.total). Плейлист «\(d.title)» в медиатеке.").font(.semi(17))
         if !d.missing.isEmpty { Text("Не нашлись в каталоге").font(.semi(16)).padding(.top, 8); ForEach(d.missing.prefix(200), id: \.self) { Text($0).font(.body(14)).foregroundStyle(Look.dim) } }
         Button("Перенести ещё") { done = nil; link = "" }.soft()

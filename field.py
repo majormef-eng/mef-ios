@@ -1,0 +1,113 @@
+"""Makes Sources/Field.metal and the test page build/mock/field.html out of field.glsl."""
+import re, pathlib
+here = pathlib.Path(__file__).parent
+body = (here / 'field.glsl').read_text('utf8')
+metal = '''// Made by field.py out of field.glsl: change it there.
+#include <metal_stdlib>
+using namespace metal;
+struct FieldUniforms { float4 brand; float2 size; float time, bass, kick, play, blend, snow, hero, sea; int from, to; };
+#define ARG , constant FieldUniforms& u
+#define PASS , u
+#define OUT thread
+#define uTime u.time
+#define uBass u.bass
+#define uKick u.kick
+#define uPlay u.play
+#define uBlend u.blend
+#define uSnow u.snow
+#define uHero u.hero
+#define uSize u.size
+#define uFrom u.from
+#define uTo u.to
+#define uBrand u.brand.rgb
+#define PI 3.14159265
+#define vec2 float2
+#define vec3 float3
+#define vec4 float4
+#define floatBitsToUint(x) as_type<uint>(x)
+#define mat2 float2x2
+static float mod(float a,float b){ return a-b*floor(a/b); }
+static float2x2 rot(float a){ float c=cos(a),s=sin(a); return float2x2(float2(c,s),float2(-s,c)); }
+''' + re.sub(r'OUT (vec\d|float) ', r'thread \1& ', re.sub(r'(?m)^(float h1|vec3 white|P \w+\(|vec3 place|void light)', r'static \1', body)) + '''
+struct Light { float4 pos [[position]]; float size [[point_size]]; float4 ink; float px; };
+vertex Light fieldVertex(uint id [[vertex_id]], constant FieldUniforms& u [[buffer(0)]]) {
+  float2 at; float px; float4 ink;
+  light(int(id),u,at,px,ink);
+  return { float4(at,0.0,1.0), max(px,1.7), ink, px };
+}
+fragment float4 fieldFragment(Light in [[stage_in]], float2 at [[point_coord]]) {
+  float d=length(at*2.0-1.0), edge=min(1.0,3.0*in.ink.a/max(in.size,1.0));
+  if(in.ink.a>1.01) edge=1.0;
+  float k=1.0-smoothstep(1.0-edge,1.0,d);
+  return float4(in.ink.rgb*k,1.0);
+}
+
+struct Whole { float4 pos [[position]]; float2 uv; };
+vertex Whole wholeVertex(uint i [[vertex_id]]) {
+  float2 p=float2((i&1)?1.0:-1.0,(i&2)?1.0:-1.0);
+  return { float4(p,0.0,1.0), p };
+}
+// The ocean of lights. Every row of dots lies on the water: it is lifted by the waves, comes toward
+// you and grows smaller and denser up to the horizon.
+static float swell(float x, float z, float t){ return 0.5*sin(x*1.7+t*0.9+z*0.6)+0.3*sin(z*2.3-x*0.8+t*1.35)+0.2*sin(x*3.9-z*1.6-t*1.9); }
+static float speck(float2 p){ return fract(sin(dot(p,float2(127.1,311.7)))*43758.5453); }
+fragment float4 oceanFragment(Whole in [[stage_in]], constant FieldUniforms& u [[buffer(0)]]) {
+  float2 uv=float2(in.uv.x*u.size.x/u.size.y,in.uv.y)*1.125;
+  float px=2.25/u.size.y, horizon=0.36, f=1.5, r=1.078;
+  float amp=0.15+0.10*u.bass, y=uv.y-horizon;
+  float3 brand=u.brand.rgb, light=mix(brand,float3(1.0),0.3);
+  float glow=exp(-abs(y)*(y>0.0?3.4:8.0))*exp(-uv.x*uv.x*0.9)*(0.30+0.22*u.bass);
+  float3 c=brand*glow+light*exp(-abs(y)*46.0)*exp(-uv.x*uv.x*1.5)*0.34;
+  if(y>0.03){
+    float2 g=uv*17.0, cell=floor(g); float s=speck(cell);
+    float2 at=float2(speck(cell+7.0),speck(cell+13.0))*0.6+0.2;
+    c+=light*step(0.93,s)*(1.0-smoothstep(0.0,0.09,length(fract(g)-at)))*(0.3+0.5*(0.5+0.5*sin(u.time*1.7+s*90.0)));
+  }
+  if(y<0.22){
+    float shift=u.time*0.95, lr=log(r), row=floor(log(f/max(-y,0.05))/lr+shift+0.5);
+    for(int k=-5;k<=5;k++){
+      float i=row+float(k), z=exp((i-shift)*lr);
+      if(z<0.62 || z>24.0) continue;
+      float dx=0.085, half_=mod(i,2.0)*0.5, x=(floor(uv.x*z/f/dx+half_)+0.5-half_)*dx, h=swell(x,z+u.time*0.25,u.time);
+      float2 q=float2(x*f/z,horizon+(h*amp-1.0)*f/z);
+      float crest=clamp(h*0.62+0.5,0.0,1.0); crest*=crest;
+      float gap=dx*f/z, rad=gap*(0.11+0.17*crest), seen=min(1.0,rad/(0.55*px)), d=length(uv-q), edge=max(rad,0.55*px);
+      float ink=(1.0-smoothstep(edge-0.4*px,edge+0.6*px,d))*seen+0.32*crest*exp(-d*d/(gap*gap*0.10));
+      float far=exp(-z*0.10)*(1.0-smoothstep(13.0,24.0,z))*smoothstep(0.62,0.85,z);
+      c+=mix(brand,float3(1.0),0.65*crest)*ink*far*(0.20+0.95*crest);
+    }
+  }
+  return float4(c/(1.0+c*0.25)*u.sea,1.0);
+}
+'''
+(here / 'Sources/Field.metal').write_text(metal, 'utf8', newline='\n')
+
+glsl = '''#version 300 es
+precision highp float; precision highp int;
+uniform float uTime,uBass,uKick,uPlay,uBlend,uSnow,uHero; uniform vec2 uSize; uniform int uFrom,uTo; uniform vec3 uBrand;
+out vec4 vInk;
+#define ARG
+#define PASS
+#define PI 3.14159265
+#define OUT out
+mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
+''' + body + '''
+void main(){ vec2 at; float px; vec4 ink; light(gl_VertexID,at,px,ink); gl_Position=vec4(at,0.,1.); gl_PointSize=max(px,1.7); vInk=ink; vInk.a=ink.a>1.01?1.:min(1.,3./gl_PointSize); }'''
+page = '''<!doctype html><meta charset=utf8><title>field</title><style>body{margin:0;background:#222;display:flex;gap:8px;flex-wrap:wrap;font-family:"Segoe UI Variable Display","Segoe UI"}canvas{display:block}div{position:relative}b{position:absolute;left:20px;bottom:96px;color:#fff;font:800 40px "Segoe UI Variable Display";letter-spacing:-1.4px}i{position:absolute;left:0;right:0;bottom:0;height:45%;background:linear-gradient(#0000,#000)}</style><body><script>
+const VS=`@@`, FS=`#version 300 es
+precision highp float; in vec4 vInk; out vec4 o; void main(){ float d=length(gl_PointCoord*2.-1.); float k=1.-smoothstep(1.-vInk.a,1.,d); o=vec4(vInk.rgb*k,1.); }`;
+const q=new URLSearchParams(location.search), n=(k,v)=>+(q.get(k)??v), W=n('w',393), H=n('h',470), D=n('d',2), hero=n('hero',1);
+for(const m of (q.get('m')||'1,3,4,0,5').split(',').map(Number)){
+ const box=document.createElement('div'), c=document.createElement('canvas'); c.width=W*D;c.height=H*D;c.style.width=W+'px';c.style.height=H+'px';box.append(c);document.body.append(box);
+ if(hero) box.insertAdjacentHTML('beforeend','<i></i><b>Моя волна</b>');
+ const g=c.getContext('webgl2',{preserveDrawingBuffer:true});
+ const s=(t,x)=>{const h=g.createShader(t);g.shaderSource(h,x);g.compileShader(h);if(!g.getShaderParameter(h,g.COMPILE_STATUS))document.body.append(Object.assign(document.createElement('pre'),{textContent:g.getShaderInfoLog(h),style:'color:red'}));return h};
+ const p=g.createProgram();g.attachShader(p,s(g.VERTEX_SHADER,VS));g.attachShader(p,s(g.FRAGMENT_SHADER,FS));g.linkProgram(p);g.useProgram(p);
+ const f=(k,v)=>g.uniform1f(g.getUniformLocation(p,k),v), u=k=>g.getUniformLocation(p,k);
+ g.viewport(0,0,c.width,c.height);g.clearColor(0,0,0,1);g.clear(g.COLOR_BUFFER_BIT);g.enable(g.BLEND);g.blendFunc(g.ONE,g.ONE);
+ f('uTime',n('t',6));f('uBass',n('bass',.2));f('uKick',0);f('uPlay',1);f('uBlend',n('b',1));f('uSnow',n('snow',0));f('uHero',hero);g.uniform2f(u('uSize'),c.width,c.height);
+ g.uniform1i(u('uFrom'),n('from',1));g.uniform1i(u('uTo'),m);g.uniform3f(u('uBrand'),1,.62,.81);g.drawArrays(g.POINTS,0,16000+(n('snow',0)?220:0));
+}
+</script>'''.replace('@@', glsl)
+(here / 'build/mock').mkdir(parents=True, exist_ok=True)
+(here / 'build/mock/field.html').write_text(page, 'utf8')

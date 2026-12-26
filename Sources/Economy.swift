@@ -68,35 +68,35 @@ struct EconomyView: View {
             VStack(spacing: 24) {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 14) {
-                        Image(systemName: eco.active ? "leaf.fill" : "leaf").font(.title2).foregroundStyle(eco.active ? Color(hex: 0x8BEFA6) : Look.soft).contentTransition(.symbolEffect(.replace)).frame(width: 32)
+                        Image(systemName: eco.active ? "leaf.fill" : "leaf").font(.title2).foregroundStyle(eco.active ? .white : Look.soft).contentTransition(.symbolEffect(.replace)).frame(width: 32)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(eco.active ? "Экономия работает" : "Сейчас выключена").font(.semi(17))
                             Text(eco.active ? eco.reason : eco.set.mode == .auto ? "Включится сама, когда понадобится" : "Всё рисуется в полную силу").font(.body(14)).foregroundStyle(Look.dim)
                         }
                     }
                     Picker("Режим", selection: $eco.set.mode) { Text("Выкл").tag(Economy.Mode.off); Text("Авто").tag(Economy.Mode.auto); Text("Всегда").tag(Economy.Mode.always) }.pickerStyle(.segmented)
-                }.padding(16).pane(24, tint: eco.active ? Color(hex: 0x8BEFA6).opacity(0.12) : nil).cascade(0)
+                }.padding(16).pane()
                 if eco.set.mode == .auto {
                     Pane("Когда включать") {
                         Toggle("В режиме энергосбережения iPhone", isOn: $eco.set.power)
                         HStack { Text("При низком заряде"); Spacer(); Picker("При низком заряде", selection: $eco.set.battery) { Text("Нет").tag(0); ForEach([10, 20, 30, 50], id: \.self) { Text("\($0) %").tag($0) } } }
                         Toggle("Когда телефон нагрелся", isOn: $eco.set.heat)
-                    }.cascade(1).transition(.opacity)
+                    }.transition(.opacity)
                 }
                 if eco.set.mode != .off {
                     Pane("Что упрощать", note: "Музыка и её качество не меняются.") {
-                        Toggle("Волна и 3D: 30 кадров вместо 60", isOn: $eco.set.frames)
-                        Toggle("Выключать 3D под музыку", isOn: $eco.set.scene)
+                        Toggle("Волна и фон: 30 кадров вместо 60", isOn: $eco.set.frames)
+                        Toggle("Не показывать волну на весь экран", isOn: $eco.set.scene)
                         Toggle("Меньше стекла", isOn: $eco.set.glass)
                         Toggle("Убирать снег", isOn: $eco.set.snow)
-                        Toggle("Без каскада и движения под музыку", isOn: $eco.set.motion)
-                    }.cascade(2).transition(.opacity)
+                        Toggle("Меньше движения", isOn: $eco.set.motion)
+                    }.transition(.opacity)
                 }
                 Pane("Интернет", note: "Текущий трек играет сразу и докачивается по ходу. Здесь выбирается, что загрузить заранее. Эти настройки работают всегда.") {
                     choice("По Wi-Fi", $eco.set.wifi)
                     choice("По мобильной сети", $eco.set.mobile)
                     Toggle("Обложки поменьше по мобильной сети", isOn: $eco.set.covers)
-                }.cascade(3)
+                }
                 if eco.set != Economy.Settings() {
                     Button("Вернуть как было") { withAnimation(.smooth) { eco.set = Economy.Settings() } }.font(.semi(15)).soft()
                 }
@@ -153,7 +153,6 @@ struct Splash: View {
         let accent = Store.shared.accent
         ZStack {
             Look.canvas.ignoresSafeArea()
-            RadialGradient(colors: [accent.opacity(0.26 * part), .clear], center: .center, startRadius: 0, endRadius: 280).ignoresSafeArea()
             ZStack {
                 Letter().trim(from: 0, to: part).stroke(accent, style: StrokeStyle(lineWidth: 17, lineCap: .round, lineJoin: .round))
                 Ellipse().fill(accent).frame(width: 41, height: 29).rotationEffect(.degrees(-24)).position(x: 91.9, y: 91.4).scaleEffect(part > 0.96 ? 1 : 0, anchor: .init(x: 0.82, y: 0.846)).animation(.spring(duration: 0.4, bounce: 0.5), value: part > 0.96)

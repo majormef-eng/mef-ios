@@ -9,41 +9,41 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
-                if let new = store.release { NewVersion(release: new).cascade(0) }
-                Pane("Внешний вид") {
-                    link(.looks, "Оформление", "paintpalette.fill", "Цвет, стекло, иконка")
-                    link(.visual, "Вид «Моей волны»", "eye.fill", Look.visuals[store.shownVisual])
-                    Toggle(isOn: $store.sceneOn.animation(.smooth)) { row("3D под музыку", "cube.fill") }
+                if let new = store.release { NewVersion(release: new) }
+                Pane("Внешний вид", inset: 58) {
+                    link(.looks, "Оформление", "paintpalette", "Цвет, стекло, иконка")
+                    link(.visual, "Вид «Моей волны»", "water.waves", Look.visuals[store.shownVisual])
+                    Toggle(isOn: $store.sceneOn.animation(.smooth)) { row("Волна на весь экран", "rectangle.expand.vertical") }
                     Toggle(isOn: $store.winterOn.animation(.smooth)) { row("Зимний режим", "snowflake") }
-                }.cascade(0)
-                Pane("Музыка") {
+                }
+                Pane("Музыка", inset: 58) {
                     link(.sound, "Звук и наушники", "headphones", sound.now.enabled ? Sound.presets.first { $0.id == sound.now.preset }?.name ?? "Свой" : "Обычный")
-                    link(.storage, "Загрузки и кэш", "arrow.down.circle.fill")
+                    link(.storage, "Загрузки и кэш", "arrow.down.circle")
                     Menu {
                         ForEach([5, 15, 30, 45, 60, 90], id: \.self) { m in Button("\(m) минут") { player.sleep(minutes: m) } }
                         if player.sleepAt != nil { Button("Выключить", role: .destructive) { player.sleep(minutes: 0) } }
-                    } label: { row("Таймер сна", "moon.zzz.fill", player.sleepAt.map { $0.formatted(date: .omitted, time: .shortened) } ?? "Выключен") }
-                    link(.economy, "Экономия", "leaf.fill", Economy.shared.active ? "Работает" : ["off": "Выключена", "auto": "Авто", "always": "Всегда"][Economy.shared.set.mode.rawValue]!)
+                    } label: { row("Таймер сна", "moon.zzz", player.sleepAt.map { $0.formatted(date: .omitted, time: .shortened) } ?? "Выключен") }
+                    link(.economy, "Экономия", "leaf", Economy.shared.active ? "Работает" : ["off": "Выключена", "auto": "Авто", "always": "Всегда"][Economy.shared.set.mode.rawValue]!)
                     link(.importing, "Перенести музыку", "arrow.left.arrow.right")
-                }.cascade(1)
+                }
                 if store.user != nil, let privacy {
-                    Pane("Что видят другие") {
+                    Pane("Что видят другие", inset: 58) {
                         flag("Находить меня по нику", "magnifyingglass", "discoverable", privacy)
                         flag("Друзья видят, что играет", "waveform", "shareNowPlaying", privacy)
-                        flag("Друзья видят статистику", "chart.bar.fill", "shareStats", privacy)
+                        flag("Друзья видят статистику", "chart.bar", "shareStats", privacy)
                     }.transition(.opacity)
                 }
-                Pane("Аккаунт") {
+                Pane("Аккаунт", inset: 58) {
                     if let u = store.user {
-                        row("Вход выполнен", "person.fill", "@" + u.username)
+                        row("Вход выполнен", "person", "@" + u.username)
                         Button { store.logout() } label: { row("Выйти", "rectangle.portrait.and.arrow.right", danger: true) }
-                    } else { Button { store.showAuth = true } label: { row("Войти", "person.fill") } }
-                }.cascade(2)
-                Pane("Приложение", note: "Поиск музыки обновляется сам. В отчёте последние действия приложения, без паролей.") {
-                    row("Версия", "app.fill", API.version)
+                    } else { Button { store.showAuth = true } label: { row("Войти", "person") } }
+                }
+                Pane("Приложение", note: "Поиск музыки обновляется сам. В отчёте последние действия приложения, без паролей.", inset: 58) {
+                    row("Версия", "app", API.version)
                     row("Поиск музыки", "magnifyingglass", "сборка \(Engine.shared.build)")
-                    ShareLink(item: "MEF \(API.version), поиск \(Engine.shared.build), iOS \(UIDevice.current.systemVersion)\n" + Log.text) { row("Отправить отчёт об ошибках", "ladybug.fill") }
-                }.cascade(3)
+                    ShareLink(item: "MEF \(API.version), поиск \(Engine.shared.build), iOS \(UIDevice.current.systemVersion)\n" + Log.text) { row("Отправить отчёт об ошибках", "ladybug") }
+                }
             }.padding(.horizontal, 20).padding(.vertical, 12).animation(.smooth, value: privacy != nil)
         }
         .font(.body(16)).foregroundStyle(Look.text).buttonStyle(RowTouch()).navigationTitle("Настройки").navigationBarTitleDisplayMode(.inline)
@@ -53,12 +53,12 @@ struct SettingsView: View {
         NavigationLink(value: page) { HStack(spacing: 8) { row(title, icon, note); Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Look.dim) } }
     }
     private func row(_ title: String, _ icon: String, _ note: String = "", danger: Bool = false) -> some View {
-        let color = danger ? Color(hex: 0xFF8A8A) : store.accent
-        return HStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(color).frame(width: 32, height: 32).background(color.opacity(0.14), in: .rect(cornerRadius: 9))
+        let color = danger ? Color(hex: 0xFF6961) : .white
+        return HStack(spacing: 14) {
+            Image(systemName: icon).font(.system(size: 18)).foregroundStyle(danger ? color : Look.soft).frame(width: 28)
             Text(title).foregroundStyle(danger ? color : Look.text).lineLimit(1).layoutPriority(1)
             Spacer(minLength: 0)
-            if !note.isEmpty { Text(note).font(.body(14)).foregroundStyle(Look.dim).lineLimit(1) }
+            if !note.isEmpty { Text(note).font(.body(15)).foregroundStyle(Look.dim).lineLimit(1) }
         }.contentShape(.rect)
     }
     private func flag(_ title: String, _ icon: String, _ key: String, _ from: JSON) -> some View {
@@ -82,7 +82,7 @@ struct NewVersion: View {
     var body: some View {
         let store = URL(string: "altstore://")!, has = UIApplication.shared.canOpenURL(store)
         HStack(spacing: 14) {
-            Image(systemName: "arrow.down.app.fill").font(.system(size: 28)).foregroundStyle(Store.shared.accent)
+            Image(systemName: "arrow.down.app").font(.system(size: 28)).foregroundStyle(.white)
             VStack(alignment: .leading, spacing: 3) {
                 Text("Вышла версия \(release.version)").font(.semi(16))
                 Text(release.notes).font(.body(13)).foregroundStyle(Look.soft).lineLimit(3)
@@ -91,7 +91,7 @@ struct NewVersion: View {
             Spacer(minLength: 0)
             if has { Button("Открыть") { open(store) }.font(.semi(14)).soft() }
             else if let link = release.link { ShareLink(item: link) { Image(systemName: "square.and.arrow.up") }.soft().accessibilityLabel("Отправить ссылку на файл") }
-        }.foregroundStyle(Look.text).padding(16).pane(22)
+        }.foregroundStyle(Look.text).padding(16).pane()
     }
 }
 
@@ -103,21 +103,21 @@ struct LooksView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Стекло").font(.hero(20))
+                Text("Стекло").font(.bold(20))
                 HStack(spacing: 10) {
                     ForEach(Array(["Без стекла", "Среднее", "Максимум"].enumerated()), id: \.offset) { i, name in
                         Button { withAnimation(.smooth(duration: 0.4)) { store.glassSet = i } } label: {
-                            VStack(spacing: 10) { sample(i); Text(name).font(.semi(13)).foregroundStyle(store.glassSet == i ? store.accent : Look.text) }
+                            VStack(spacing: 10) { sample(i); Text(name).font(.medium(13.5)).foregroundStyle(store.glassSet == i ? .white : Look.dim) }
                         }.buttonStyle(Press()).accessibilityAddTraits(store.glassSet == i ? .isSelected : [])
                     }
-                }.cascade(0).sensoryFeedback(.selection, trigger: store.glassSet)
-                Text(["Плотные панели без прозрачности.", "Стеклянные только кнопки.", "Стеклянные панели, списки, окна и кнопки, а за ними свет от обложки."][store.glassSet]).font(.body(14)).foregroundStyle(Look.dim).contentTransition(.opacity)
-                Pane("Плеер", note: "Переливы берут цвета обложки. Плеер открывается сразу и при нажатии на Dynamic Island.") {
-                    Toggle("Переливы на фоне", isOn: Bindable(store).silk)
-                    Toggle("Объёмная 3D-обложка", isOn: Bindable(store).depth)
+                }.sensoryFeedback(.selection, trigger: store.glassSet)
+                Text(["Кнопки и окна плотные.", "Стеклянные только кнопки.", "Стеклянные кнопки и всплывающие окна."][store.glassSet]).font(.body(14)).foregroundStyle(Look.dim).contentTransition(.opacity)
+                Pane("Плеер", note: "Плеер открывается сразу и при нажатии на Dynamic Island.") {
+                    Toggle("Живой фон из цветов обложки", isOn: Bindable(store).silk)
+                    Toggle("Обложка поворачивается за пальцем", isOn: Bindable(store).depth)
                     Toggle("Открывать плеер, если играет музыка", isOn: Bindable(store).openPlayer)
-                }.font(.body(16)).padding(.top, 8).cascade(1)
-                Text("Цвет").font(.hero(20)).padding(.top, 8)
+                }.font(.body(16)).padding(.top, 8)
+                Text("Цвет").font(.bold(20)).padding(.top, 8)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 16) {
                     ForEach(Look.accents, id: \.1) { name, hex in
                         Button { store.setAccent(hex) } label: {
@@ -131,7 +131,7 @@ struct LooksView: View {
                         .overlay { Slider(value: $hue, in: 0...1) { Text("Свой оттенок") }.tint(.clear) }
                         .onChange(of: hue) { store.setAccent(hex(shade(hue))) }
                 }
-                HStack { Text("Иконка").font(.hero(20)); Spacer(); Picker("Фон иконки", selection: $solid) { Text("Тёмная").tag(false); Text("Яркая").tag(true) }.pickerStyle(.segmented).frame(width: 180) }.padding(.top, 8)
+                HStack { Text("Иконка").font(.bold(20)); Spacer(); Picker("Фон иконки", selection: $solid) { Text("Тёмная").tag(false); Text("Яркая").tag(true) }.pickerStyle(.segmented).frame(width: 180) }.padding(.top, 8)
                 icons(AppIcon.all(solid: solid))
                 Text("Новогодние").font(.semi(15)).foregroundStyle(Look.soft)
                 icons(AppIcon.festive)
@@ -139,15 +139,15 @@ struct LooksView: View {
         }.navigationTitle("Оформление").navigationBarTitleDisplayMode(.inline)
         .onAppear { var h: CGFloat = 0; UIColor(store.accent).getHue(&h, saturation: nil, brightness: nil, alpha: nil); hue = h; solid = icon?.hasSuffix("-solid") ?? false }
     }
-    /// the three levels, drawn small
+    /// the three levels, drawn small over a cover that everybody knows by now
     private func sample(_ level: Int) -> some View {
-        ZStack {
-            LinearGradient(colors: [store.accent.opacity(0.75), Color(hex: 0x6A5BD6), Look.canvas], startPoint: .topLeading, endPoint: .bottomTrailing)
-            VStack(spacing: 6) {
-                RoundedRectangle(cornerRadius: 8).fill(level == 2 ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(Look.surface)).frame(height: 28)
-                Capsule().fill(level == 0 ? AnyShapeStyle(Look.raised) : AnyShapeStyle(.ultraThinMaterial)).frame(width: 46, height: 16)
-            }.padding(12)
-        }.frame(height: 84).clipShape(.rect(cornerRadius: 18)).overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(store.glassSet == level ? store.accent : .white.opacity(0.12), lineWidth: store.glassSet == level ? 2.5 : 1) }
+        Cover(url: store.chart.first?.cover ?? "", size: 400, corner: 0).scaledToFill().frame(height: 96).frame(maxWidth: .infinity).clipped()
+            .overlay(alignment: .bottom) {
+                VStack(spacing: 7) {
+                    Group { if level == 0 { Capsule().fill(Look.raised) } else { Color.clear.glassEffect(.regular, in: .capsule) } }.frame(width: 44, height: 18)
+                    Group { if level == 2 { Color.clear.glassEffect(.regular, in: .rect(cornerRadius: 9)) } else { RoundedRectangle(cornerRadius: 9).fill(Look.surface) } }.frame(height: 32)
+                }.padding(9)
+            }.clipShape(.rect(cornerRadius: 12)).overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.white, lineWidth: store.glassSet == level ? 2.5 : 0) }
     }
     private func icons(_ list: [AppIcon]) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 14) {
@@ -157,7 +157,7 @@ struct LooksView: View {
                         Task { @MainActor in if let error { store.say("Не получилось сменить иконку"); Log.add("icon: \(error.localizedDescription)") } else { icon = i.id } }
                     }
                 } label: {
-                    BrandMark(icon: i).clipShape(.rect(cornerRadius: 14)).padding(3).overlay { if icon == i.id { RoundedRectangle(cornerRadius: 17).stroke(store.accent, lineWidth: 2.5) } }
+                    BrandMark(icon: i).clipShape(.rect(cornerRadius: 14)).padding(3).overlay { if icon == i.id { RoundedRectangle(cornerRadius: 17).stroke(.white, lineWidth: 2.5) } }
                 }.buttonStyle(Press()).accessibilityLabel(i.name)
             }
         }
@@ -170,24 +170,23 @@ struct LooksView: View {
     }
 }
 
+/// The figure stands on the whole page; the lights fly into the next one as you choose.
 struct VisualView: View {
     private let store = Store.shared
-    private let notes = ["Смотрит по сторонам и моргает", "Шар из точек, вращается", "Волны катятся на тебя", "Галактика, раскручивается под музыку", "Бьётся в такт", "Заснеженные ветви и огни в ритме музыки"]
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                WaveView(mode: store.shownVisual, playing: Player.shared.playing).frame(height: 260).frame(maxWidth: .infinity).clipShape(.rect(cornerRadius: 26)).pane(26)
-                ForEach(Array(Look.visuals.enumerated()), id: \.offset) { i, name in
-                    Button { store.visual = i } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 3) { Text(name).font(.semi(16)); Text(notes[i]).font(.body(14)).foregroundStyle(Look.dim) }
-                            Spacer()
-                            if store.shownVisual == i { Image(systemName: "checkmark").fontWeight(.bold).foregroundStyle(store.accent) }
-                        }.padding(.horizontal, 16).padding(.vertical, 13).pane(18, tint: store.shownVisual == i ? store.accent.opacity(0.22) : nil, touch: true).contentShape(.rect)
-                    }.buttonStyle(Press()).foregroundStyle(Look.text).cascade(i + 1)
-                }
-            }.padding(20)
-        }.navigationTitle("Вид «Моей волны»").navigationBarTitleDisplayMode(.inline)
+        VStack(spacing: 0) {
+            FieldView(mode: store.shownVisual, playing: true, snow: store.winter).frame(maxWidth: .infinity, maxHeight: .infinity)
+            ScrollViewReader { reader in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach([2, 1, 3, 4, 0, 5], id: \.self) { i in
+                            Button { store.visual = i; withAnimation(.smooth(duration: 0.3)) { reader.scrollTo(i, anchor: .center) } } label: { Text(i == 5 ? "Ель" : Look.visuals[i]).font(.medium(15)).padding(.horizontal, 17).frame(height: 40).chip(store.shownVisual == i) }
+                                .buttonStyle(Press()).accessibilityAddTraits(store.shownVisual == i ? .isSelected : []).id(i)
+                        }
+                    }.padding(.horizontal, Look.side)
+                }.onAppear { reader.scrollTo(store.shownVisual, anchor: .center) }
+            }.padding(.vertical, 20)
+        }.sensoryFeedback(.selection, trigger: store.visual).navigationTitle("Вид «Моей волны»").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -195,7 +194,7 @@ struct VisualView: View {
 struct RoutePicker: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let v = AVRoutePickerView()
-        v.activeTintColor = UIColor(Store.shared.accent); v.tintColor = UIColor(Look.text)
+        v.activeTintColor = UIColor(Store.shared.accent); v.tintColor = UIColor.white.withAlphaComponent(0.72)
         return v
     }
     func updateUIView(_ v: AVRoutePickerView, context: Context) {}
@@ -213,12 +212,12 @@ struct SoundView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 HStack(spacing: 14) {
-                    Image(systemName: output == "Динамик телефона" ? "speaker.wave.2.fill" : "headphones").font(.title2).foregroundStyle(Look.onAccent).frame(width: 48, height: 48).background(store.accent, in: .rect(cornerRadius: 14))
+                    Image(systemName: output == "Динамик телефона" ? "speaker.wave.2.fill" : "headphones").font(.system(size: 24)).foregroundStyle(.white).frame(width: 32)
                     VStack(alignment: .leading, spacing: 2) { Text("Сейчас играет на").font(.body(13)).foregroundStyle(Look.dim); Text(output).font(.semi(17)) }
                     Spacer()
                     RoutePicker().frame(width: 44, height: 44).accessibilityLabel("Выбрать наушники или колонку")
-                }.padding(16).background(store.accent.opacity(0.14), in: .rect(cornerRadius: 24)).cascade(0)
-                Toggle(isOn: $sound.now.enabled) { VStack(alignment: .leading, spacing: 2) { Text("Обработка звука").font(.semi(17)); Text("Эквалайзер, бас и усиление").font(.body(14)).foregroundStyle(Look.dim) } }.cascade(1)
+                }.padding(.horizontal, 16).padding(.vertical, 10).pane()
+                Toggle(isOn: $sound.now.enabled) { VStack(alignment: .leading, spacing: 2) { Text("Обработка звука").font(.semi(17)); Text("Эквалайзер, бас и усиление").font(.body(14)).foregroundStyle(Look.dim) } }
                 VStack(alignment: .leading, spacing: 22) {
                     slider("Громкость", "\(Int((sound.now.boost * 100).rounded())) %", $sound.now.boost, 1...2, loud: sound.now.boost > 1.5)
                     if sound.now.boost > 1.5 { Text("Выше 150 % громкие места могут искажаться.").font(.body(13)).foregroundStyle(Color(hex: 0xFFB199)) }
@@ -229,13 +228,13 @@ struct SoundView: View {
                             ForEach(Sound.presets, id: \.id) { p in
                                 let on = sound.now.preset == p.id
                                 Button { withAnimation(.spring(duration: 0.4)) { sound.now.bands = p.bands; sound.now.preset = p.id } } label: {
-                                    Text(p.name).font(.semi(14)).foregroundStyle(on ? Look.onAccent : Look.text).padding(.horizontal, 16).padding(.vertical, 9).chip(on)
+                                    Text(p.name).font(.medium(14.5)).padding(.horizontal, 15).frame(height: 36).chip(on)
                                 }.buttonStyle(Press())
                             }
                         }
                     }.scrollClipDisabled()
                     Equalizer(bands: sound.now.bands) { i, db in sound.now.bands[i] = db; sound.now.preset = "custom" }
-                }.cascade(2).animation(.smooth, value: sound.now.enabled).opacity(sound.now.enabled ? 1 : 0.4).disabled(!sound.now.enabled)
+                }.animation(.smooth, value: sound.now.enabled).opacity(sound.now.enabled ? 1 : 0.4).disabled(!sound.now.enabled)
             }.padding(20)
         }
         .foregroundStyle(Look.text).navigationTitle("Звук и наушники").navigationBarTitleDisplayMode(.inline)
@@ -243,7 +242,7 @@ struct SoundView: View {
     }
     private func slider(_ title: String, _ value: String, _ v: Binding<Double>, _ range: ClosedRange<Double>, loud: Bool = false) -> some View {
         VStack(spacing: 6) {
-            HStack { Text(title).font(.semi(17)); Spacer(); Text(value).font(.semi(17)).monospacedDigit().foregroundStyle(loud ? Color(hex: 0xFF8A65) : store.accent) }
+            HStack { Text(title).font(.semi(17)); Spacer(); Text(value).font(.semi(17)).monospacedDigit().foregroundStyle(loud ? Color(hex: 0xFF8A65) : Look.dim) }
             Slider(value: v, in: range) { Text(title) }.tint(loud ? Color(hex: 0xFF8A65) : store.accent)
         }
     }
@@ -282,11 +281,11 @@ struct Equalizer: View {
                     Path { p in p.move(to: CGPoint(x: 0, y: g.size.height / 2)); p.addLine(to: CGPoint(x: g.size.width, y: g.size.height / 2)) }.stroke(.white.opacity(0.12))
                     Curve(points: AnimatableBands(v: bands)).stroke(accent, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
                     ForEach(0..<10, id: \.self) { i in
-                        Circle().fill(accent).stroke(.white, lineWidth: 3).frame(width: 15, height: 15)
+                        Circle().fill(.white).frame(width: 14, height: 14)
                             .position(x: g.size.width / 10 * (CGFloat(i) + 0.5), y: g.size.height / 2 - CGFloat(bands[i] / Sound.maxDb) * (g.size.height / 2 - 12))
                     }
                 }
-                .frame(width: g.size.width, height: g.size.height).pane(22).contentShape(.rect)
+                .frame(width: g.size.width, height: g.size.height).pane().contentShape(.rect)
                 .gesture(DragGesture(minimumDistance: 4).onChanged { d in
                     // the band under the finger where the drag began: a shaky hand does not touch its neighbours
                     let i = min(9, max(0, Int(d.startLocation.x / g.size.width * 10)))
@@ -319,15 +318,15 @@ struct StorageView: View {
                         }.frame(height: 14).background(.white.opacity(0.08)).clipShape(.capsule)
                         size("Загрузки", used.music, store.accent); size("Кэш", used.cache, store.accent.opacity(0.5)); size("Свободно", used.free, .white.opacity(0.15))
                     }.padding(.vertical, 8)
-                }.cascade(0)
+                }
                 Pane("Кэш", note: "Прослушанные треки, обложки и страницы остаются на телефоне и открываются сразу. Старое удаляется само.") {
                     HStack { Text("Размер кэша"); Spacer(); Picker("Размер кэша", selection: $store.cacheLimit) { Text("500 МБ").tag(500); Text("1 ГБ").tag(1000); Text("2 ГБ").tag(2000); Text("4 ГБ").tag(4000) } }
                     Button { store.clearCache(); measure() } label: { Text("Очистить кэш").foregroundStyle(store.accent).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }.buttonStyle(RowTouch())
-                }.cascade(1)
+                }
                 Pane("Любимые", note: "Любимые треки скачиваются сами, пока приложение открыто или играет музыка.") {
                     Toggle("Скачивать любимые", isOn: $store.autoLiked)
                     Toggle("Только по Wi-Fi", isOn: $store.wifiOnly).disabled(!store.autoLiked)
-                }.cascade(2)
+                }
             }.padding(.horizontal, 20).padding(.vertical, 12)
         }
         .font(.body(16)).foregroundStyle(Look.text).navigationTitle("Загрузки и кэш").navigationBarTitleDisplayMode(.inline)
@@ -368,7 +367,7 @@ struct OwnerView: View {
             if let data {
                 let rows = data["items"].list, tracks = rows.compactMap { Track($0) }
                 if tracks.isEmpty { Notice(icon: "checkmark.circle", title: "Здесь пусто", text: "Треков в этой группе нет.") }
-                LazyVStack(spacing: 2) {
+                LazyVStack(spacing: 0) {
                     ForEach(Array(tracks.enumerated()), id: \.offset) { i, t in
                         HStack(spacing: 0) {
                             TrackRow(track: t) { Player.shared.play(tracks, at: i) }
