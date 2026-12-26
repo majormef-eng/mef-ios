@@ -81,8 +81,9 @@ import SwiftUI
             guard lines.count > 14, let line = lines.dropFirst(2).first(where: { $0.words.count > 5 }), let s = try? Stream(total: data.count, target: Player.cache.appending(path: Store.fileName(t.id) + ".m4a"), read: { r in data.subdata(in: r) }) else { continue }
             player.inject(t, s); player.play([t])
             try? await Task.sleep(for: .seconds(3))
-            Router.shared.player = true; words.lyrics = true
-            try? await Task.sleep(for: .seconds(1)); player.pause()
+            Router.shared.player = true
+            try? await Task.sleep(for: .seconds(2)); words.lyrics = true
+            try? await Task.sleep(for: .seconds(2)); player.pause()
             for i in 0..<8 {
                 player.seek(Double(line.start) / 1000 + 0.1 + Double(i) * 0.18)
                 try? await Task.sleep(for: .seconds(1.4)); print("SHOT sung-\(i)"); fflush(stdout); try? await Task.sleep(for: .seconds(1.6))
