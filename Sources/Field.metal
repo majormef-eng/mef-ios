@@ -2,20 +2,20 @@
 #include <metal_stdlib>
 using namespace metal;
 struct FieldUniforms { float4 brand; float2 size; float time, bass, kick, play, blend, snow, hero, sea; int from, to; };
-#define ARG , constant FieldUniforms& u
-#define PASS , u
+#define ARG , constant FieldUniforms& un
+#define PASS , un
 #define OUT thread
-#define uTime u.time
-#define uBass u.bass
-#define uKick u.kick
-#define uPlay u.play
-#define uBlend u.blend
-#define uSnow u.snow
-#define uHero u.hero
-#define uSize u.size
-#define uFrom u.from
-#define uTo u.to
-#define uBrand u.brand.rgb
+#define uTime un.time
+#define uBass un.bass
+#define uKick un.kick
+#define uPlay un.play
+#define uBlend un.blend
+#define uSnow un.snow
+#define uHero un.hero
+#define uSize un.size
+#define uFrom un.from
+#define uTo un.to
+#define uBrand un.brand.rgb
 #define PI 3.14159265
 #define vec2 float2
 #define vec3 float3
@@ -82,7 +82,7 @@ static P eye(int i ARG){
     float fib=floor(f/56.); float ang=fib/200.*2.*PI; float k=(f-fib*56.)/56.; float r=mix(pupil,.50,pow(k,.8));
     ang+=.05*sin(k*5.+fib*.7+uTime*.4)*k;
     q=vec2(cos(ang),sin(ang))*r; float ring=smoothstep(.84,1.,k); float ripple=.55+.45*sin(fib*2.7+k*5.-uTime*.6);
-    o.a=(.35+1.05*ripple*(1.-ring*.7))*(.6+.8*exp(-abs(k-.24)*7.)); o.col=white(.55*exp(-abs(k-.2)*6.)); o.size=.66;
+    o.a=(.35+1.05*ripple*(1.-ring*.7))*(.6+.8*exp(-abs(k-.24)*7.)); o.col=white(.55*exp(-abs(k-.2)*6.) PASS); o.size=.66;
     float glint=smoothstep(.12,.02,length(q-vec2(-.17,.19))); o.a+=glint; o.col=mix(o.col,vec3(1.),glint); q+=look;
     o.at.z=.06;
   } else {

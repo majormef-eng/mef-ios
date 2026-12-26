@@ -6,20 +6,20 @@ metal = '''// Made by field.py out of field.glsl: change it there.
 #include <metal_stdlib>
 using namespace metal;
 struct FieldUniforms { float4 brand; float2 size; float time, bass, kick, play, blend, snow, hero, sea; int from, to; };
-#define ARG , constant FieldUniforms& u
-#define PASS , u
+#define ARG , constant FieldUniforms& un
+#define PASS , un
 #define OUT thread
-#define uTime u.time
-#define uBass u.bass
-#define uKick u.kick
-#define uPlay u.play
-#define uBlend u.blend
-#define uSnow u.snow
-#define uHero u.hero
-#define uSize u.size
-#define uFrom u.from
-#define uTo u.to
-#define uBrand u.brand.rgb
+#define uTime un.time
+#define uBass un.bass
+#define uKick un.kick
+#define uPlay un.play
+#define uBlend un.blend
+#define uSnow un.snow
+#define uHero un.hero
+#define uSize un.size
+#define uFrom un.from
+#define uTo un.to
+#define uBrand un.brand.rgb
 #define PI 3.14159265
 #define vec2 float2
 #define vec3 float3
