@@ -15,6 +15,8 @@ extension View {
     /// what is behind the rows of a system list, and behind a sheet
     func rowBack() -> some View { listRowBackground(Look.surface) }
     @ViewBuilder func sheetBack() -> some View { if Store.shared.glass == 2 { self } else { presentationBackground(Color(hex: 0x121213)) } }
+    /// the page goes under the clock and the title: they get their ground once the picture has left
+    func shade(_ color: Color, after: CGFloat) -> some View { modifier(Shade(color: color, after: after)) }
     /// short messages, on top of whatever is open
     func toasts() -> some View { modifier(Toasts()) }
     /// the first screen arrives as a whole, one part a moment after another; everything else is simply there
@@ -68,6 +70,18 @@ struct Press: ButtonStyle {
     }
 }
 
+private struct Shade: ViewModifier {
+    var color: Color, after: CGFloat
+    @State private var passed = false
+    func body(content: Content) -> some View {
+        content.scrollEdgeEffectHidden(true, for: .top)
+            .onScrollGeometryChange(for: Bool.self) { [after] in $0.contentOffset.y > after } action: { _, v in withAnimation(.easeOut(duration: 0.22)) { passed = v } }
+            .overlay(alignment: .top) {
+                LinearGradient(stops: [.init(color: color, location: 0), .init(color: color.opacity(0.94), location: 0.72), .init(color: color.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 136).ignoresSafeArea(edges: .top).opacity(passed ? 1 : 0).allowsHitTesting(false)
+            }
+    }
+}
 private struct Toasts: ViewModifier {
     func body(content: Content) -> some View {
         content.overlay(alignment: .top) {

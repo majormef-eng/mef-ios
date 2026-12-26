@@ -52,7 +52,9 @@ private struct Wall: View {
                     }.fixedSize().offset(y: up == on ? -long : 0).animation(still ? nil : .linear(duration: 60 + Double(c) * 9).repeatForever(autoreverses: false), value: on)
                 }
             }.fixedSize().frame(width: g.size.width, height: g.size.height, alignment: .top).rotationEffect(.degrees(-9)).offset(y: -side * 0.9)
-        }.allowsHitTesting(false).accessibilityHidden(true).onAppear { on = true }
+        }.allowsHitTesting(false).accessibilityHidden(true)
+            // only when everything has its size: otherwise the endless motion would take the sizes along
+            .task { try? await Task.sleep(for: .milliseconds(400)); on = true }
     }
 }
 

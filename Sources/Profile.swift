@@ -40,7 +40,7 @@ struct ProfileView: View {
                             Button { Router.shared.open(.friends) } label: { Text(store.unread > 0 ? "Друзья, новых: \(store.unread)" : "Друзья").font(.semi(15)).foregroundStyle(.white).padding(.horizontal, 4) }.soft()
                         } else { friend(p, u["id"].str) }
                     }.padding(.top, 16)
-                }.padding(.horizontal, Look.side).padding(.top, 116).padding(.bottom, 22)
+                }.padding(.horizontal, Look.side).padding(.top, 136).padding(.bottom, 22)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background { LinearGradient(colors: [base, base.opacity(0.55), .black], startPoint: .top, endPoint: .bottom).padding(.top, -400) }
                 if p["stats"].exists {
@@ -56,7 +56,7 @@ struct ProfileView: View {
                 ForEach(Array(p["modules"].list.enumerated()), id: \.offset) { _, m in VStack(spacing: 0) { module(m) } }
             }.padding(.bottom, 32)
         }
-        .ignoresSafeArea(edges: .top)
+        .ignoresSafeArea(edges: .top).shade(.black, after: 200)
         .task(id: u["avatar"].str) { let url = u["avatar"].str; if !url.isEmpty { let t = await Images.shared.tint(url); if t != tint { withAnimation(.easeOut(duration: 0.35)) { tint = t } } } }
     }
     @ViewBuilder private func module(_ m: JSON) -> some View {
@@ -87,7 +87,7 @@ struct ProfileView: View {
         }
     }
     @ViewBuilder private func act(_ title: String, _ icon: String, _ run: @escaping () async throws -> JSON) -> some View {
-        let label = Label(title, systemImage: icon).font(.semi(15)).padding(.horizontal, 6).padding(.vertical, 4)
+        let label = Label(title, systemImage: icon).font(.semi(15)).foregroundStyle(.white).padding(.horizontal, 4)
         if title == "В друзьях" { Menu { Button("Удалить из друзей", role: .destructive) { store.attempt { _ = try await run(); await load() } } } label: { label }.soft() }
         else { Button { guard store.user != nil else { store.showAuth = true; return }; store.attempt { _ = try await run(); await load() } } label: { label }.soft() }
     }

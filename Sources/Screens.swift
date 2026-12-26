@@ -49,7 +49,7 @@ struct HomeView: View {
                 }
             }.padding(.bottom, 28)
         }
-        .ignoresSafeArea(edges: .top)
+        .ignoresSafeArea(edges: .top).shade(.black, after: 330)
         .background { if store.scene { stage.ignoresSafeArea() } }
         .navigationTitle("Главная").toolbarTitleDisplayMode(.inlineLarge).toolbar { Corner() }
         .refreshable { await store.loadHome() }
@@ -452,7 +452,7 @@ struct TrackPage: View {
                 if !list.isEmpty { Text(total(list)).font(.body(13.5)).foregroundStyle(Look.soft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Look.side).padding(.top, 18) }
             }.padding(.bottom, 32)
         }
-        .ignoresSafeArea(edges: faces.isEmpty ? [] : .top)
+        .ignoresSafeArea(edges: faces.isEmpty ? [] : .top).shade(base, after: faces.isEmpty ? 20 : 290)
         .background { base.ignoresSafeArea() }
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > (faces.isEmpty ? 60 : 300) } action: { _, v in withAnimation(.easeOut(duration: 0.2)) { passed = v } }
         .task(id: faces.first) { if let c = faces.first { let t = await Images.shared.tint(c); if t != tint { withAnimation(.easeOut(duration: 0.35)) { tint = t } } } }
@@ -591,7 +591,7 @@ struct ArtistView: View {
                 }.transition(.opacity)
             }.padding(.bottom, 32)
         }
-        .ignoresSafeArea(edges: .top)
+        .ignoresSafeArea(edges: .top).shade(base, after: 290)
         .background { base.ignoresSafeArea() }
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 300 } action: { _, v in withAnimation(.easeOut(duration: 0.2)) { passed = v } }
         .navigationTitle(name).navigationBarTitleDisplayMode(.inline)
