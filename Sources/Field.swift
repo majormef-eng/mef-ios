@@ -68,7 +68,7 @@ final class Still: MTKView {
 }
 
 @MainActor private final class FieldRenderer: NSObject, MTKViewDelegate {
-    static let lights = 16000, flakes = 220
+    static let lights = 16000, flakes = 260
     let device: MTLDevice
     var brand = SIMD4<Float>(1, 0.62, 0.81, 1), playing = false, hero = false, snow = false
     private let line: MTLCommandQueue, points: MTLRenderPipelineState, ocean: MTLRenderPipelineState

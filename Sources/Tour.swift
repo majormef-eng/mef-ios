@@ -31,8 +31,8 @@ import SwiftUI
         if let a = store.albums.dropFirst(5).first ?? store.albums.first { router.home = [.album(a.id, a.title, a.cover)]; await shot("05-album-soon", 0.5); await shot("06-album", 3) }
         if let t = chart.first { router.home = [.artist(t.artistId, t.artist, "")]; await shot("07-artist", 6) }
         router.home = [.settings]; await shot("08-settings"); router.home = [.looks]; await shot("09-looks")
-        router.home = [.visual]
-        for (i, n) in [(3, "galaxy"), (5, "tree")] { store.visual = i; if i == 3 { await shot("10-flying", 0.2) }; await shot("10-\(n)", 2) }
+        store.visual = 2; await shot("10-looks-ocean", 2)
+        router.home = [.storage]; await shot("10-storage")
         router.home = [.sound]; await shot("11-sound")
         store.sceneOn = true; store.visual = 2
         router.home = []; await shot("12-home-wide", 2); store.sceneOn = false
@@ -84,12 +84,29 @@ import SwiftUI
             Router.shared.player = true
             try? await Task.sleep(for: .seconds(2)); words.lyrics = true
             try? await Task.sleep(for: .seconds(2)); player.pause()
-            for i in 0..<8 {
-                player.seek(Double(line.start) / 1000 + 0.1 + Double(i) * 0.18)
-                try? await Task.sleep(for: .seconds(1.4)); print("SHOT sung-\(i)"); fflush(stdout); try? await Task.sleep(for: .seconds(1.6))
+            for i in 0..<4 {
+                player.seek(Double(line.start) / 1000 + 0.2 + Double(i) * 0.3)
+                try? await Task.sleep(for: .seconds(1.2)); print("SHOT sung-\(i)"); fflush(stdout); try? await Task.sleep(for: .seconds(1.4))
             }
-            player.resume(); try? await Task.sleep(for: .seconds(2)); print("SHOT sung-8"); fflush(stdout); try? await Task.sleep(for: .seconds(2))
+            // how even the page moves while the song plays: its place on every frame, and the largest change of its speed
+            player.seek(Double(line.start) / 1000 - 1); player.resume()
+            try? await Task.sleep(for: .seconds(2))
+            let meter = Meter(); meter.start(); try? await Task.sleep(for: .seconds(14)); meter.stop()
+            print(meter.report); fflush(stdout)
+            print("SHOT sung-9"); fflush(stdout); try? await Task.sleep(for: .seconds(2))
             return
+        }
+    }
+    @MainActor private final class Meter: NSObject {
+        private var link: CADisplayLink?, seen: [(t: Double, y: Double)] = []
+        func start() { let l = CADisplayLink(target: self, selector: #selector(tick(_:))); l.add(to: .main, forMode: .common); link = l }
+        func stop() { link?.invalidate(); link = nil }
+        @objc private func tick(_ l: CADisplayLink) { if let p = LyricPage.now { seen.append((l.targetTimestamp, p.probe)) } }
+        var report: String {
+            var speed: [Double] = [], change = 0.0, back = 0
+            for i in seen.indices.dropFirst() where seen[i].t - seen[i - 1].t > 0.001 { speed.append((seen[i].y - seen[i - 1].y) / (seen[i].t - seen[i - 1].t)) }
+            for i in speed.indices.dropFirst() { change = max(change, abs(speed[i] - speed[i - 1])); if speed[i] > 2 { back += 1 } }
+            return "SMOOTH frames=\(seen.count) way=\(Int((seen.first?.y ?? 0) - (seen.last?.y ?? 0))) fastest=\(Int(speed.map(abs).max() ?? 0)) pt/s largest change between frames=\(Int(change)) pt/s backwards=\(back)"
         }
     }
     private final class Net2: @unchecked Sendable { var down = false; var asked = 0 }

@@ -5,11 +5,21 @@ struct Corner: ToolbarContent {
     var body: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             let store = Store.shared
-            Button { if store.user == nil { store.showAuth = true } else { Router.shared.open(.profile("me")) } } label: {
+            Button { Router.shared.open(.settings) } label: {
                 if let u = store.user { Avatar(url: u.avatar, name: u.name, side: 36, hat: true) }
                 else { Image(systemName: "person.crop.circle.fill").font(.system(size: 32)).foregroundStyle(.white, .white.opacity(0.22)) }
-            }.buttonStyle(Press()).accessibilityLabel(store.user == nil ? "Войти" : "Профиль")
+            }.buttonStyle(Press()).accessibilityLabel("Профиль и настройки")
         }.sharedBackgroundVisibility(.hidden)
+    }
+}
+
+/// The face of a list that has no cover of its own: its newest cover, darkened, under the sign of the list.
+struct Shelfmark: View {
+    let icon: String, cover: String
+    var body: some View {
+        Color.clear.aspectRatio(1, contentMode: .fit).background { if cover.isEmpty { Look.raised } else { Cover(url: cover, corner: 0).scaleEffect(1.3).blur(radius: 5) } }
+            .overlay { Color.black.opacity(0.42) }.clipped()
+            .overlay { Image(systemName: icon).font(.system(size: 21, weight: .bold)).foregroundStyle(Store.shared.accent) }
     }
 }
 
@@ -20,6 +30,8 @@ struct HomeView: View {
     @State private var charts: [String: [Track]] = [:]
     @State private var tuning = false
     @State private var room = false
+    /// the lists have come over the ocean
+    @State private var over = false
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
@@ -49,7 +61,8 @@ struct HomeView: View {
                 }
             }.padding(.bottom, 28)
         }
-        .ignoresSafeArea(edges: .top).shade(.black, after: 330)
+        .ignoresSafeArea(edges: .top).shade(store.scene ? .black.opacity(0.55) : .black, after: 330)
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 170 } action: { _, v in withAnimation(.easeInOut(duration: 0.5)) { over = v } }
         .background { if store.scene { stage.ignoresSafeArea() } }
         .navigationTitle("Главная").toolbarTitleDisplayMode(.inlineLarge).toolbar { Corner() }
         .refreshable { await store.loadHome() }
@@ -58,10 +71,10 @@ struct HomeView: View {
     }
     private var on: Bool { player.isWave && player.playing }
     private var wave: some View { FieldView(mode: store.shownVisual, playing: player.playing, hero: true, snow: store.winter) }
-    /// the lights stay where they are while the page goes over them
+    /// The ocean under the whole page. It stays where it is and grows darker as the lists come over it.
     private var stage: some View {
-        VStack(spacing: 0) { wave.frame(height: 560); Spacer(minLength: 0) }
-            .overlay { LinearGradient(stops: [.init(color: .clear, location: 0.2), .init(color: .black.opacity(0.72), location: 0.62)], startPoint: .top, endPoint: .bottom) }
+        wave.overlay { LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: .black.opacity(0.35), location: 0.62), .init(color: .black.opacity(0.62), location: 1)], startPoint: .top, endPoint: .bottom) }
+            .overlay { Color.black.opacity(over ? 0.62 : 0) }
     }
     private var hero: some View {
         ZStack(alignment: .bottomLeading) {
@@ -101,8 +114,7 @@ struct HomeView: View {
                 ForEach(list) { q in
                     NavigationLink(value: q.page) {
                         HStack(spacing: 10) {
-                            if q.cover.isEmpty { Look.raised.frame(width: 56).overlay { Image(systemName: q.icon).font(.system(size: 20, weight: .semibold)).foregroundStyle(store.accent) } }
-                            else { Cover(url: q.cover, corner: 0).frame(width: 56) }
+                            if q.icon.isEmpty { Cover(url: q.cover, corner: 0).frame(width: 56) } else { Shelfmark(icon: q.icon, cover: q.cover).frame(width: 56) }
                             Text(q.title).font(.semi(13.5)).foregroundStyle(.white).lineLimit(2).multilineTextAlignment(.leading).padding(.trailing, 6)
                             Spacer(minLength: 0)
                         }.frame(height: 56).background(.white.opacity(0.1)).clipShape(.rect(cornerRadius: 6)).contentShape(.rect)
@@ -114,9 +126,9 @@ struct HomeView: View {
     /// likes, downloads, your playlists and the albums you played last: an even number of them
     private var shortcuts: [Quick] {
         var out: [Quick] = []
-        if !store.likes.isEmpty { out.append(Quick(id: "likes", title: "Любимые", cover: "", icon: "heart.fill", page: .likes)) }
-        if !store.downloads.isEmpty { out.append(Quick(id: "downloads", title: "Загрузки", cover: "", icon: "arrow.down", page: .downloads)) }
-        for p in store.playlists.prefix(3) { out.append(Quick(id: p.id, title: p.title, cover: p.cover, icon: "music.note.list", page: .playlist(p.id, p.title, p.cover))) }
+        if !store.likes.isEmpty { out.append(Quick(id: "likes", title: "Любимые", cover: store.likes[0].cover, icon: "heart.fill", page: .likes)) }
+        if !store.downloads.isEmpty { out.append(Quick(id: "downloads", title: "Загрузки", cover: store.downloads[0].cover, icon: "arrow.down", page: .downloads)) }
+        for p in store.playlists.prefix(3) { out.append(Quick(id: p.id, title: p.title, cover: p.cover, icon: p.cover.isEmpty ? "music.note.list" : "", page: .playlist(p.id, p.title, p.cover))) }
         for t in store.history where !t.albumId.isEmpty && !out.contains(where: { $0.id == t.albumId }) { if out.count >= 6 { break }; out.append(Quick(id: t.albumId, title: t.albumTitle, cover: t.cover, icon: "", page: .album(t.albumId, t.albumTitle, t.cover))) }
         return Array(out.prefix(out.count >= 6 ? 6 : out.count / 2 * 2))
     }
@@ -350,11 +362,7 @@ struct LibraryView: View {
                 line("Любимые", "heart", count(store.likes.count), .likes, needsUser: true)
                 line("Загрузки", "arrow.down.circle", count(store.downloads.count), .downloads)
                 line("С телефона", "folder", count(store.locals.count), .locals)
-                line("История", "clock", "", .history, needsUser: true)
-                line("Друзья", "person.2", store.unread > 0 ? "Новых: \(store.unread)" : "", .friends, needsUser: true)
-                line("Перенести музыку", "arrow.left.arrow.right", "", .importing, needsUser: true)
-                if store.isOwner { line("Разметка по словам", "crown", "", .owner) }
-                line("Настройки", "gearshape", "", .settings, last: true)
+                line("История", "clock", "", .history, needsUser: true, last: true)
             }.padding(.top, 4).cascade(0)
             Heading("Плейлисты").overlay(alignment: .bottomTrailing) {
                 Button { store.user == nil ? (store.showAuth = true) : (naming = true) } label: { Image(systemName: "plus").font(.system(size: 20, weight: .semibold)).foregroundStyle(store.accent).frame(width: 44, height: 44).contentShape(.rect) }.buttonStyle(Press()).padding(.trailing, 10).accessibilityLabel("Новый плейлист")

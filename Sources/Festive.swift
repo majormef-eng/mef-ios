@@ -91,7 +91,7 @@ struct AppIcon: Identifiable, Hashable {
     let id: String?, name: String, ink: Color, back: [Color]
     static let keys = ["pink", "red", "orange", "yellow", "lime", "green", "teal", "sky", "blue", "violet"]
     static func all(solid: Bool) -> [AppIcon] {
-        zip(keys, Look.accents).map { key, accent in
+        zip(keys, Look.accents.dropFirst()).map { key, accent in
             let c = Color(hex: accent.1)
             return solid ? AppIcon(id: "\(key)-solid", name: accent.0 + ", яркая", ink: Look.night, back: [c.mix(with: .white, by: 0.3), c, c.mix(with: .black, by: 0.25)])
                 : AppIcon(id: key == "pink" ? nil : key, name: accent.0, ink: c, back: [c.mix(with: Look.night, by: 0.72), Color(hex: 0x1B1122), Look.night])

@@ -83,7 +83,7 @@ struct Root: View {
 private extension Root {
     /// A touch on the Dynamic Island only opens the app, iOS does not say more. So whoever comes back to playing music finds the player open.
     func back(_ old: ScenePhase, _ new: ScenePhase) {
-        guard old == .background, new != .background, store.openPlayer, store.onboarded, Player.shared.playing, !router.player else { return }
+        guard old == .background, new != .background, store.onboarded, Player.shared.playing, !router.player else { return }
         let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
         guard window?.rootViewController?.presentedViewController == nil else { return }
         var now = Transaction()
@@ -110,11 +110,10 @@ struct Stack<Content: View>: View {
                     case .downloads: TrackPage(title: "Загрузки", icon: "arrow.down.circle.fill", tracks: Store.shared.downloads)
                     case .locals: TrackPage(title: LocalFiles.title, icon: "folder.fill", tracks: Store.shared.locals)
                     case .looks: LooksView()
-                    case .visual: VisualView()
+                    case .visual, .economy: LooksView()
                     case .sound: SoundView()
                     case .storage: StorageView()
                     case .owner: OwnerView()
-                    case .economy: EconomyView()
                     case .settings: SettingsView()
                     case .friends: FriendsView()
                     case .profile(let ref): ProfileView(ref: ref)

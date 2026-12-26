@@ -106,7 +106,7 @@ for(const m of (q.get('m')||'1,3,4,0,5').split(',').map(Number)){
  const f=(k,v)=>g.uniform1f(g.getUniformLocation(p,k),v), u=k=>g.getUniformLocation(p,k);
  g.viewport(0,0,c.width,c.height);g.clearColor(0,0,0,1);g.clear(g.COLOR_BUFFER_BIT);g.enable(g.BLEND);g.blendFunc(g.ONE,g.ONE);
  f('uTime',n('t',6));f('uBass',n('bass',.2));f('uKick',0);f('uPlay',1);f('uBlend',n('b',1));f('uSnow',n('snow',0));f('uHero',hero);g.uniform2f(u('uSize'),c.width,c.height);
- g.uniform1i(u('uFrom'),n('from',1));g.uniform1i(u('uTo'),m);g.uniform3f(u('uBrand'),1,.62,.81);g.drawArrays(g.POINTS,0,16000+(n('snow',0)?220:0));
+ g.uniform1i(u('uFrom'),n('from',1));g.uniform1i(u('uTo'),m);g.uniform3f(u('uBrand'),1,.62,.81);g.drawArrays(g.POINTS,0,16000+(n('snow',0)?260:0));
 }
 </script>'''.replace('@@', glsl)
 (here / 'build/mock').mkdir(parents=True, exist_ok=True)

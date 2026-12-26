@@ -134,7 +134,7 @@ struct PlayerView: View {
                     if let p = store.loading[t.id] { ProgressView(value: p).progressViewStyle(.circular).tint(.white) }
                     else { Image(systemName: store.isSaved(t) ? "checkmark.circle.fill" : "arrow.down.circle").contentTransition(.symbolEffect(.replace)) }
                 }.font(.system(size: 21)).frame(width: 46, height: 44).contentShape(.rect)
-            }.buttonStyle(Press()).foregroundStyle(Look.soft).accessibilityLabel("Скачать")
+            }.buttonStyle(Press()).foregroundStyle(store.isSaved(t) ? store.accent : Look.soft).accessibilityLabel("Скачать")
             Spacer(minLength: 0)
             RoutePicker().frame(width: 46, height: 44).accessibilityLabel("Наушники и колонки")
             Spacer(minLength: 0)

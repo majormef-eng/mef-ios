@@ -11,7 +11,7 @@ enum Look {
     static let soft = Color.white.opacity(0.72)
     static let dim = Color(hex: 0x98989F)
     static let line = Color.white.opacity(0.12)
-    static let accents: [(String, Int)] = [("Розовый", 0xFF9ECF), ("Красный", 0xFF7B7B), ("Оранжевый", 0xFFB36B), ("Жёлтый", 0xFFE07A), ("Фисташковый", 0xDCF4CA),
+    static let accents: [(String, Int)] = [("Белый", 0xFFFFFF), ("Розовый", 0xFF9ECF), ("Красный", 0xFF7B7B), ("Оранжевый", 0xFFB36B), ("Жёлтый", 0xFFE07A), ("Фисташковый", 0xDCF4CA),
         ("Зелёный", 0x8BEFA6), ("Бирюзовый", 0x7FE3DD), ("Голубой", 0x8CCBFF), ("Синий", 0x8E9BFF), ("Фиолетовый", 0xC6A2FF)]
     static let visuals = ["Глаз", "Планета", "Океан", "Галактика", "Сердце", "Новогодняя ель"]
     /// on the white button and on the accent
@@ -142,6 +142,11 @@ struct Cover: View {
     }
 }
 
+/// The switches in the colour of the app; a white knob needs a darker ground than white.
+extension View {
+    func switches() -> some View { tint(Store.shared.accent == Color(hex: 0xFFFFFF) ? Color(hex: 0x8E8E93) : Store.shared.accent) }
+}
+
 // ---------- parts
 
 /// The title of a part of a page; with `page` it opens the whole list.
@@ -201,7 +206,7 @@ struct TrackRow: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(track.title).font(.body(16)).foregroundStyle(on ? store.accent : Look.text)
                         HStack(spacing: 4) {
-                            if store.isSaved(track) { Image(systemName: "arrow.down.circle.fill").font(.system(size: 11)).foregroundStyle(Look.dim).transition(.scale.combined(with: .opacity)) }
+                            if store.isSaved(track) { Image(systemName: "arrow.down.circle.fill").font(.system(size: 11)).foregroundStyle(Store.shared.accent).transition(.scale.combined(with: .opacity)) }
                             if track.artist != album { Text(track.artist).font(.body(13.5)).foregroundStyle(bare ? Look.soft : Look.dim) }
                         }
                     }.lineLimit(1)

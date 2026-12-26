@@ -34,12 +34,11 @@ import SwiftUI
     var glass: Int { Economy.shared.lessGlass ? min(1, glassSet) : glassSet }
     /// 3D to the music
     var sceneOn = UserDefaults.standard.bool(forKey: "scene") { didSet { defaults.set(sceneOn, forKey: "scene") } }
-    var scene: Bool { sceneOn && !Economy.shared.noScene }
+    /// only the ocean fills the page: a figure that follows the lists would be in their way
+    var scene: Bool { sceneOn && shownVisual == 2 && !Economy.shared.noScene }
     /// the player: folds of silk in the colours of the cover, and a cover that stands in space
     var silk = UserDefaults.standard.object(forKey: "silk") as? Bool ?? true { didSet { defaults.set(silk, forKey: "silk") } }
     var depth = UserDefaults.standard.object(forKey: "depth") as? Bool ?? true { didSet { defaults.set(depth, forKey: "depth") } }
-    /// back in the app while music plays, also from the Dynamic Island: the player is already open
-    var openPlayer = UserDefaults.standard.object(forKey: "openPlayer") as? Bool ?? true { didSet { defaults.set(openPlayer, forKey: "openPlayer") } }
     var cacheLimit = UserDefaults.standard.object(forKey: "cacheLimit") as? Int ?? 1000 { didSet { defaults.set(cacheLimit, forKey: "cacheLimit") } }
     var autoLiked = UserDefaults.standard.bool(forKey: "autoLiked") { didSet { defaults.set(autoLiked, forKey: "autoLiked"); syncLiked() } }
     var wifiOnly = UserDefaults.standard.object(forKey: "wifiOnly") as? Bool ?? true { didSet { defaults.set(wifiOnly, forKey: "wifiOnly"); syncLiked() } }

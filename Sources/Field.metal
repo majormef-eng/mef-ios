@@ -135,9 +135,16 @@ static vec3 place(int m){ if(m==1)return vec3(.32,.27,1.04); if(m==3)return vec3
 static void light(int i ARG,thread vec2& at,thread float& px,thread vec4& ink){
   float unit=uSize.y/440.*2.;
   if(i>=16000){
-    float f=float(i), near=h1(f), x=h1(f+301.)*2.-1.; near*=near;
-    float y=fract(h1(f+607.)-uTime*(.018+.05*near));
-    at=vec2(x*1.1+.03*sin(uTime*(.3+near)+f),y*2.2-1.1); px=unit*(.8+4.2*near); ink=vec4(vec3(1.),0.)*(.34-.20*near)*smoothstep(-1.1,-.3,at.y)*uSnow; ink.a=1.+5.*near; return;
+    // three depths of snow: a fine crisp haze far away, clear flakes, and a few large soft ones in front of the eye
+    float f=float(i), kind=h1(f), s=h1(f+301.), k=h1(f+607.), fine=min(uSize.y,uSize.x*1.2)/220.;
+    bool front=kind>.945, mid=kind>.55&&!front;
+    float deep=front?1.:mid?.45+.35*s:.12+.25*s;
+    float y=fract(k-uTime*(.035+.085*deep)), way=uTime*(.25+.5*h1(f+911.))+f;
+    float x=fract(h1(f+1201.)+.012*uTime*(.4+deep))*2.-1.;
+    at=vec2(x*1.08+(.02+.05*deep)*sin(way)+.012*sin(way*2.7),y*2.3-1.15);
+    px=fine*(front?3.6+3.2*s:mid?1.05+.8*s:.5+.4*s);
+    float a=front?.07+.06*s:mid?.72+.25*s:.30+.32*s;
+    ink=vec4(vec3(.96,.98,1.)*a*smoothstep(-1.05,-.35,at.y)*uSnow,front?2.:1.); return;
   }
   P a=make(uTo,i PASS); vec3 w=mix(vec3(0.,0.,1.),place(uTo),uHero);
   if(uTo==2) a.a*=1.-smoothstep(.55,1.,uBlend);

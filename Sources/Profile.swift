@@ -17,7 +17,6 @@ struct ProfileView: View {
         .task { await load() }
         .refreshable { await load() }
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { if ref == "me" { ToolbarItem(placement: .topBarTrailing) { NavigationLink(value: Page.settings) { Image(systemName: "gearshape") }.accessibilityLabel("Настройки") } } }
         .sheet(isPresented: $editing, onDismiss: { Task { await load() } }) { if let p { ProfileEditor(user: p["user"]).sheetBack() } }
     }
     private func load() async { do { p = try await API.shared.get("profiles/" + ref) } catch is CancellationError {} catch { if p == nil { self.error = error.localizedDescription } } }

@@ -61,54 +61,6 @@ import SwiftUI
     }
 }
 
-struct EconomyView: View {
-    @Bindable private var eco = Economy.shared
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 24) {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 14) {
-                        Image(systemName: eco.active ? "leaf.fill" : "leaf").font(.title2).foregroundStyle(eco.active ? .white : Look.soft).contentTransition(.symbolEffect(.replace)).frame(width: 32)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(eco.active ? "Экономия работает" : "Сейчас выключена").font(.semi(17))
-                            Text(eco.active ? eco.reason : eco.set.mode == .auto ? "Включится сама, когда понадобится" : "Всё рисуется в полную силу").font(.body(14)).foregroundStyle(Look.dim)
-                        }
-                    }
-                    Picker("Режим", selection: $eco.set.mode) { Text("Выкл").tag(Economy.Mode.off); Text("Авто").tag(Economy.Mode.auto); Text("Всегда").tag(Economy.Mode.always) }.pickerStyle(.segmented)
-                }.padding(16).pane()
-                if eco.set.mode == .auto {
-                    Pane("Когда включать") {
-                        Toggle("В режиме энергосбережения iPhone", isOn: $eco.set.power)
-                        HStack { Text("При низком заряде"); Spacer(); Picker("При низком заряде", selection: $eco.set.battery) { Text("Нет").tag(0); ForEach([10, 20, 30, 50], id: \.self) { Text("\($0) %").tag($0) } } }
-                        Toggle("Когда телефон нагрелся", isOn: $eco.set.heat)
-                    }.transition(.opacity)
-                }
-                if eco.set.mode != .off {
-                    Pane("Что упрощать", note: "Музыка и её качество не меняются.") {
-                        Toggle("Волна и фон: 30 кадров вместо 60", isOn: $eco.set.frames)
-                        Toggle("Не показывать волну на весь экран", isOn: $eco.set.scene)
-                        Toggle("Меньше стекла", isOn: $eco.set.glass)
-                        Toggle("Убирать снег", isOn: $eco.set.snow)
-                        Toggle("Меньше движения", isOn: $eco.set.motion)
-                    }.transition(.opacity)
-                }
-                Pane("Интернет", note: "Текущий трек играет сразу и докачивается по ходу. Здесь выбирается, что загрузить заранее. Эти настройки работают всегда.") {
-                    choice("По Wi-Fi", $eco.set.wifi)
-                    choice("По мобильной сети", $eco.set.mobile)
-                    Toggle("Обложки поменьше по мобильной сети", isOn: $eco.set.covers)
-                }
-                if eco.set != Economy.Settings() {
-                    Button("Вернуть как было") { withAnimation(.smooth) { eco.set = Economy.Settings() } }.font(.semi(15)).soft()
-                }
-            }.padding(.horizontal, 20).padding(.vertical, 12).animation(.smooth(duration: 0.35), value: eco.set.mode)
-        }
-        .font(.body(16)).foregroundStyle(Look.text).navigationTitle("Экономия").navigationBarTitleDisplayMode(.inline)
-    }
-    private func choice(_ title: String, _ value: Binding<Economy.Preload>) -> some View {
-        HStack { Text(title).lineLimit(1); Spacer(); Picker(title, selection: value) { ForEach(Economy.Preload.allCases, id: \.self) { Text($0.name).tag($0) } } }
-    }
-}
-
 /// Answers of the catalog that were seen before: shown at once, while a fresh one is on its way.
 enum Recall {
     private static let folder: URL = {
