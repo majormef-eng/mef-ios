@@ -56,7 +56,3 @@ if status != 200 or json.loads(got) != data:
 for v in was:
     delete(v["downloadURL"].rsplit("/", 1)[1])
 print(f"MEF {version} ({build}) в источнике:\n{source}")
-
-# the download page follows
-import subprocess
-if subprocess.run([sys.executable, str(HERE / "../site/publish.py")]).returncode: print("Страница скачивания не обновилась")
