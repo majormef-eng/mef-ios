@@ -9,7 +9,7 @@ import SwiftUI
     static func run() async {
         guard let kind = ProcessInfo.processInfo.environment["MEF_TOUR"] else { return }
         let path = ProcessInfo.processInfo.environment["MEF_STREAM"] ?? ""
-        if kind == "stream" { await stream(path) } else { await look(path) }
+        if kind == "stream" { await stream(path) } else if kind == "note" { await sung(path) } else { await look(path) }
         print("TOUR DONE"); fflush(stdout)
     }
     /// every screen as a person with some music sees it
@@ -68,6 +68,28 @@ import SwiftUI
         store.showAuth = true; await shot("24-auth")
         store.showAuth = false; try? await Task.sleep(for: .seconds(1))
         words.splash = true; await shot("25-splash", 2)
+    }
+    /// the light on the words, stopped every 180 ms: on pause a picture shows exactly that moment
+    private static func sung(_ path: String) async {
+        let store = Store.shared, player = Player.shared
+        store.onboarded = true
+        for _ in 0..<60 where store.chart.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
+        guard let data = try? Data(contentsOf: URL(filePath: path)) else { return }
+        for t in store.chart.prefix(40) {
+            guard let o = try? await API.shared.get("lyrics", Store.lyricsQuery(t)), !o["words"].list.isEmpty else { continue }
+            let lines = LyricLine.staged(Lyrics(o).lines)
+            guard lines.count > 14, let line = lines.dropFirst(2).first(where: { $0.words.count > 5 }), let s = try? Stream(total: data.count, target: Player.cache.appending(path: Store.fileName(t.id) + ".m4a"), read: { r in data.subdata(in: r) }) else { continue }
+            player.inject(t, s); player.play([t])
+            try? await Task.sleep(for: .seconds(3))
+            Router.shared.player = true; words.lyrics = true
+            try? await Task.sleep(for: .seconds(1)); player.pause()
+            for i in 0..<8 {
+                player.seek(Double(line.start) / 1000 + 0.1 + Double(i) * 0.18)
+                try? await Task.sleep(for: .seconds(1.4)); print("SHOT sung-\(i)"); fflush(stdout); try? await Task.sleep(for: .seconds(1.6))
+            }
+            player.resume(); try? await Task.sleep(for: .seconds(2)); print("SHOT sung-8"); fflush(stdout); try? await Task.sleep(for: .seconds(2))
+            return
+        }
     }
     private final class Net2: @unchecked Sendable { var down = false; var asked = 0 }
     /// the player itself with tracks like YouTube's over a slow network. (HLS out of the same file was tried on
