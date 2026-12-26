@@ -130,7 +130,7 @@ static P sea(int i ARG){
 }
 static P make(int m,int i ARG){ if(m==1)return planet(i PASS); if(m==2)return sea(i PASS); if(m==3)return galaxy(i PASS); if(m==4)return heart(i PASS); if(m==5)return tree(i PASS); return eye(i PASS); }
 // where a figure stands above the title of the home page: to the side, a little cut by the edge
-static vec3 place(int m){ if(m==1)return vec3(.32,.27,1.04); if(m==3)return vec3(.14,.24,1.08); if(m==4)return vec3(0.,.24,.78); if(m==5)return vec3(.46,.12,.86); if(m==0)return vec3(0.,.22,.90); return vec3(0.,0.,1.); }
+static vec3 place(int m){ if(m==1)return vec3(.32,.27,1.04); if(m==3)return vec3(.14,.24,1.08); if(m==4)return vec3(0.,.24,.78); if(m==5)return vec3(.46,.03,.80); if(m==0)return vec3(0.,.22,.90); return vec3(0.,0.,1.); }
 // one light: its place on the screen, its size in pixels, its colour. After the figure come the flakes.
 static void light(int i ARG,thread vec2& at,thread float& px,thread vec4& ink){
   float unit=uSize.y/440.*2.;

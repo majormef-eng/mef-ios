@@ -23,7 +23,11 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
+                #if targetEnvironment(simulator)
+                if !Tour.words.low { hero }
+                #else
                 hero
+                #endif
                 if store.winter { NewYear() }
                 if let new = store.release { NewVersion(release: new).padding(.horizontal, Look.side).padding(.top, 14) }
                 quick
@@ -208,6 +212,9 @@ struct SearchView: View {
         .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Поиск").toolbarTitleDisplayMode(.inlineLarge).toolbar { Corner() }
         .searchable(text: $query, prompt: "Треки, альбомы, исполнители")
+        #if targetEnvironment(simulator)
+        .onChange(of: Tour.words.query) { query = Tour.words.query }
+        #endif
         .task(id: "\(run) \(query)") {
             let q = asked
             error = nil
@@ -440,7 +447,7 @@ struct TrackPage: View {
                     if let failed, tracks == nil { Notice(icon: "wifi.slash", title: "Не загрузилось", text: failed, retry: retry) }
                     else if tracks == nil { Waiting(rows: 8, bare: bare) }
                     else if list.isEmpty { Notice(icon: icon, title: "Здесь пока пусто", text: title == LocalFiles.title ? "Добавь музыку из приложения «Файлы»: MP3, M4A, FLAC или WAV." : "Треки появятся, когда ты их добавишь.") }
-                    else { TrackList(tracks: shown, ranked: ranked, bare: bare, remove: remove) }
+                    else { TrackList(tracks: shown, ranked: ranked, bare: bare, album: bare ? artist : "", remove: remove) }
                 }.transition(.opacity)
                 if !list.isEmpty { Text(total(list)).font(.body(13.5)).foregroundStyle(Look.soft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Look.side).padding(.top, 18) }
             }.padding(.bottom, 32)
@@ -500,7 +507,10 @@ struct Hero<Words: View>: View {
             .background {
                 Group {
                     if faces.count == 4 {
-                        Grid(horizontalSpacing: 0, verticalSpacing: 0) { GridRow { face(0); face(1) }; GridRow { face(2); face(3) } }.scaleEffect(1.05)
+                        GeometryReader { g in
+                            let w = g.size.width / 2 + 0.5, h = g.size.height / 2 + 0.5
+                            ForEach(0..<4, id: \.self) { i in Cover(url: faces[i], size: 544, corner: 0).scaledToFill().frame(width: w, height: h).clipped().offset(x: i % 2 == 0 ? 0 : w - 1, y: i < 2 ? 0 : h - 1) }
+                        }.clipped()
                     } else if let one = faces.first { Cover(url: one, size: 900, corner: 0).scaledToFill() }
                     else { Look.surface.overlay { if person { Image(systemName: "music.microphone").font(.system(size: 90, weight: .light)).foregroundStyle(.white.opacity(0.16)) } } }
                 }.visualEffect { v, g in
@@ -514,7 +524,6 @@ struct Hero<Words: View>: View {
             }
             .overlay(alignment: .bottomLeading) { words.padding(.horizontal, Look.side) }
     }
-    private func face(_ i: Int) -> some View { Cover(url: faces[i], size: 544, corner: 0) }
 }
 
 struct AlbumView: View {
@@ -558,7 +567,7 @@ struct ArtistView: View {
                 Hero(faces: face.isEmpty ? [] : [face], base: base, person: true) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(a?.name ?? name).font(.hero(40)).tracking(-1.2).lineLimit(2).minimumScaleFactor(0.6)
-                        if let l = a?.listeners, !l.isEmpty { Text("\(l) слушателей в месяц").font(.body(14.5)).foregroundStyle(Look.soft).transition(.opacity) }
+                        if let l = a?.listeners, !l.isEmpty { Text(ArtistView.crowd(l)).font(.body(14.5)).foregroundStyle(Look.soft).transition(.opacity) }
                     }.foregroundStyle(.white)
                 }
                 HStack(spacing: 10) {
@@ -597,6 +606,12 @@ struct ArtistView: View {
                 return try await Engine.shared.call("artist", [id])
             }
         }
+    }
+    /// "106M monthly audience" in the catalog's words
+    private static func crowd(_ l: String) -> String {
+        let n = l.split(separator: " ").first.map(String.init) ?? l
+        let say = n.hasSuffix("M") ? n.dropLast() + " млн" : n.hasSuffix("K") ? n.dropLast() + " тыс." : n.hasSuffix("B") ? n.dropLast() + " млрд" : Substring(n)
+        return say.replacingOccurrences(of: ".", with: ",").replacingOccurrences(of: "тыс,", with: "тыс.") + " слушателей в месяц"
     }
     @ViewBuilder private func releases(_ title: String, _ list: [Album]) -> some View {
         if !list.isEmpty {

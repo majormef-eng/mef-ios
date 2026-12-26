@@ -11,8 +11,8 @@ struct SettingsView: View {
             VStack(spacing: 24) {
                 if let new = store.release { NewVersion(release: new) }
                 Pane("Внешний вид", inset: 58) {
-                    link(.looks, "Оформление", "paintpalette", "Цвет, стекло, иконка")
-                    link(.visual, "Вид «Моей волны»", "water.waves", Look.visuals[store.shownVisual])
+                    link(.looks, "Оформление", "paintpalette", "Цвет, стекло")
+                    link(.visual, "Вид «Моей волны»", "water.waves", store.shownVisual == 5 ? "Ель" : Look.visuals[store.shownVisual])
                     Toggle(isOn: $store.sceneOn.animation(.smooth)) { row("Волна на весь экран", "rectangle.expand.vertical") }
                     Toggle(isOn: $store.winterOn.animation(.smooth)) { row("Зимний режим", "snowflake") }
                 }

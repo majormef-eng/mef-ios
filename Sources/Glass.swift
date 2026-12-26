@@ -5,7 +5,7 @@ import SwiftUI
 extension View {
     /// a panel that holds things
     func pane(_ radius: CGFloat = 14, tint: Color? = nil) -> some View {
-        background { RoundedRectangle(cornerRadius: radius).fill(Look.surface).overlay(RoundedRectangle(cornerRadius: radius).fill(tint ?? .clear)) }
+        background { RoundedRectangle(cornerRadius: radius).fill(.white.opacity(0.11)).overlay(RoundedRectangle(cornerRadius: radius).fill(tint ?? .clear)) }
     }
     /// a capsule to choose from: styles, presets, services
     func chip(_ on: Bool) -> some View { foregroundStyle(on ? .black : .white).background(on ? AnyShapeStyle(.white) : AnyShapeStyle(.white.opacity(0.13)), in: .capsule) }

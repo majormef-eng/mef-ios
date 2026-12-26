@@ -179,6 +179,8 @@ struct TrackRow: View {
     var rank: Int?
     /// a list of one album does not repeat its cover
     var bare = false
+    /// who made the album: said once above, not in every row
+    var album = ""
     var remove: ((Track) -> Void)?
     let play: () -> Void
     private let store = Store.shared
@@ -200,12 +202,12 @@ struct TrackRow: View {
                         Text(track.title).font(.body(16)).foregroundStyle(on ? store.accent : Look.text)
                         HStack(spacing: 4) {
                             if store.isSaved(track) { Image(systemName: "arrow.down.circle.fill").font(.system(size: 11)).foregroundStyle(Look.dim).transition(.scale.combined(with: .opacity)) }
-                            Text(track.artist).font(.body(13.5)).foregroundStyle(bare ? Look.soft : Look.dim)
+                            if track.artist != album { Text(track.artist).font(.body(13.5)).foregroundStyle(bare ? Look.soft : Look.dim) }
                         }
                     }.lineLimit(1)
                     Spacer(minLength: 4)
                     if let p = store.loading[track.id] { ProgressView(value: p).progressViewStyle(.circular).controlSize(.small).transition(.opacity) }
-                }.padding(.leading, Look.side).padding(.vertical, 5).frame(minHeight: 58).contentShape(.rect)
+                }.padding(.leading, Look.side).padding(.vertical, 5).frame(minHeight: bare ? 52 : 58).contentShape(.rect)
             }.buttonStyle(RowPress())
             Menu { TrackMenu(track: track, remove: remove) } label: {
                 Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(bare ? Look.soft : Look.dim).frame(width: 52, height: 48).contentShape(.rect)
@@ -260,11 +262,12 @@ struct TrackList: View {
     let tracks: [Track]
     var ranked = false
     var bare = false
+    var album = ""
     var remove: ((Track) -> Void)?
     var body: some View {
         LazyVStack(spacing: 0) {
             ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
-                TrackRow(track: t, rank: ranked || bare ? i + 1 : nil, bare: bare, remove: remove) { Player.shared.play(tracks, at: i) }
+                TrackRow(track: t, rank: ranked || bare ? i + 1 : nil, bare: bare, album: album, remove: remove) { Player.shared.play(tracks, at: i) }
             }
         }
     }

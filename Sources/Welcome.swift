@@ -47,11 +47,11 @@ private struct Wall: View {
                     VStack(spacing: 10) {
                         // the same six twice: when the first six are gone the column begins again unseen
                         ForEach(0..<rows * 2, id: \.self) { r in
-                            if covers.isEmpty { Color.clear.frame(width: side, height: side) } else { Cover(url: covers[(c * rows + r % rows) % covers.count], size: 300, corner: 10).frame(width: side) }
+                            Cover(url: covers.isEmpty ? "" : covers[(c * rows + r % rows) % covers.count], size: 300, corner: 10).frame(width: side, height: side)
                         }
-                    }.offset(y: up == on ? -long : 0).animation(still ? nil : .linear(duration: 60 + Double(c) * 9).repeatForever(autoreverses: false), value: on)
+                    }.fixedSize().offset(y: up == on ? -long : 0).animation(still ? nil : .linear(duration: 60 + Double(c) * 9).repeatForever(autoreverses: false), value: on)
                 }
-            }.rotationEffect(.degrees(-9)).offset(x: -side * 0.45, y: -side * 0.9)
+            }.fixedSize().frame(width: g.size.width, height: g.size.height, alignment: .top).rotationEffect(.degrees(-9)).offset(y: -side * 0.9)
         }.allowsHitTesting(false).accessibilityHidden(true).onAppear { on = true }
     }
 }

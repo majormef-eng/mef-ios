@@ -104,7 +104,7 @@ private final class LyricRow: CALayer {
         anchorPoint = CGPoint(x: 0, y: 0.5)
         for l in [song, dim, bright] { l.frame = bounds; l.actions = ["opacity": NSNull(), "sublayers": NSNull(), "position": NSNull(), "bounds": NSNull()] }
         addSublayer(song); song.addSublayer(dim); song.addSublayer(bright)
-        dim.opacity = 0.36; bright.opacity = 0
+        dim.opacity = 0.42; bright.opacity = 0
         // one light runs through the whole line; it passes the beginnings and the ends of the words when the voice does
         func knot(_ t: Double, _ x: Double) {
             if let l = knots.time.last, t <= l + 0.001 { knots.place[knots.place.count - 1] = max(knots.place[knots.place.count - 1], x) } else { knots.time.append(t); knots.place.append(x) }

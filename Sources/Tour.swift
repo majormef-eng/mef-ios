@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Walks through the app in the cloud's simulator, which takes a picture at every "SHOT". Not in the phone's build.
 @MainActor enum Tour {
-    @Observable final class Words { var track: Track?; var splash = false; var lyrics = false; var queue = false }
+    @Observable final class Words { var track: Track?; var splash = false; var lyrics = false; var queue = false; var low = false; var query = "" }
     static let words = Words()
     static func run() async {
         guard let kind = ProcessInfo.processInfo.environment["MEF_TOUR"] else { return }
@@ -32,13 +32,16 @@ import SwiftUI
         if let t = chart.first { router.home = [.artist(t.artistId, t.artist, "")]; await shot("07-artist", 6) }
         router.home = [.settings]; await shot("08-settings"); router.home = [.looks]; await shot("09-looks")
         router.home = [.visual]
-        for (i, n) in [(1, "planet"), (3, "galaxy"), (4, "heart"), (0, "eye"), (5, "tree")] { store.visual = i; if i == 3 { await shot("10-flying", 0.2) }; await shot("10-\(n)", 2) }
+        for (i, n) in [(3, "galaxy"), (5, "tree")] { store.visual = i; if i == 3 { await shot("10-flying", 0.2) }; await shot("10-\(n)", 2) }
         router.home = [.sound]; await shot("11-sound")
         store.sceneOn = true; store.visual = 2
         router.home = []; await shot("12-home-wide", 2); store.sceneOn = false
         router.tab = .library; await shot("13-library")
         router.tab = .search; await shot("14-search", 9)
-        router.tab = .home
+        words.query = "arctic"; await shot("14b-results", 8); words.query = ""
+        router.search = []; router.tab = .home
+        words.low = true; await shot("12b-home-low"); words.low = false
+        router.home = [.profile(Person.projectOwner)]; await shot("08b-profile", 5); router.home = []
         guard let data = try? Data(contentsOf: URL(filePath: path)) else { return }
         for t in chart.prefix(40) {
             guard let o = try? await API.shared.get("lyrics", Store.lyricsQuery(t)), !o["words"].list.isEmpty else { continue }
