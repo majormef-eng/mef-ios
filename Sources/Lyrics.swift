@@ -96,8 +96,8 @@ private final class LyricRow: CALayer {
     let song = CALayer(), dim = CALayer(), bright = CALayer(), glow = CALayer()
     struct Lit {
         var dim: CALayer, bright: CALayer, glow: CALayer, mask: CAGradientLayer, band: CAGradientLayer
-        /// the letters: where the middle of each one is, and its dim and its white picture
-        var letters: [(at: CGFloat, dim: CALayer, bright: CALayer)] = []
+        /// the letters: where the middle of each one is, and its dim, its white and its shining picture
+        var letters: [(at: CGFloat, dim: CALayer, bright: CALayer, glow: CALayer)] = []
     }
     var words: [Lit] = []
 
@@ -286,14 +286,14 @@ private final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizer
                 let last = range.location + range.length >= whole.length
                 let end = last ? box.width : ((edge + LyricPage.wide(whole.substring(to: range.location + range.length), font)) * scale).rounded() / scale
                 guard end > from else { return }
-                let a = CALayer(), b = CALayer()
-                for l in [a, b] {
+                let a = CALayer(), b = CALayer(), c = CALayer()
+                for l in [a, b, c] {
                     l.actions = quiet; l.contentsScale = scale
                     l.frame = CGRect(x: from, y: 0, width: end - from, height: box.height)
                     l.contentsRect = CGRect(x: from / box.width, y: 0, width: (end - from) / box.width, height: 1)
                 }
-                lit.dim.addSublayer(a); lit.bright.addSublayer(b)
-                lit.letters.append((at: min(p.rect.width, max(0, (from + end) / 2 - edge)), dim: a, bright: b))
+                lit.dim.addSublayer(a); lit.bright.addSublayer(b); lit.glow.addSublayer(c)
+                lit.letters.append((at: min(p.rect.width, max(0, (from + end) / 2 - edge)), dim: a, bright: b, glow: c))
                 from = end
             }
             r.dim.addSublayer(lit.dim); r.bright.insertSublayer(lit.bright, below: r.glow); r.glow.addSublayer(lit.glow)
@@ -312,7 +312,7 @@ private final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizer
             let images = pieces.map { (picture($0, .white.withAlphaComponent(0.93), false), picture($0, UIColor(red: 1, green: 0.985, blue: 0.955, alpha: 1), true)) }
             DispatchQueue.main.async {
                 CATransaction.begin(); CATransaction.setDisableActions(true)
-                for (l, i) in zip(layers, images) { l.letters.forEach { $0.dim.contents = i.0; $0.bright.contents = i.0 }; l.glow.contents = i.1 }
+                for (l, i) in zip(layers, images) { l.letters.forEach { $0.dim.contents = i.0; $0.bright.contents = i.0; $0.glow.contents = i.1 } }
                 CATransaction.commit()
             }
         }
@@ -385,20 +385,15 @@ private final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizer
             add(run(-tail / 2, box + tail / 2, tail * 0.24), l.band, "light", begin, long)
             // the letters rise one after another as the front goes over them
             var step = 0
-            for (i, one) in l.letters.enumerated() {
+            for one in l.letters {
                 let at = from + Double(one.at)
                 while step < steps, front[step] < at { step += 1 }
                 let when = begin + times[step] * long - 0.10
-                for (n, w) in [one.dim, one.bright].enumerated() {
+                for (n, w) in [one.dim, one.bright, one.glow].enumerated() {
                     let lift = CAKeyframeAnimation(keyPath: "transform.translation.y")
                     lift.values = [0, -3.4, -2]; lift.keyTimes = [0, 0.45, 1]
                     lift.timingFunctions = [CAMediaTimingFunction(controlPoints: 0.3, 0, 0.3, 1), CAMediaTimingFunction(controlPoints: 0.4, 0, 0.3, 1)]
                     add(lift, w, "lift\(n)", when, 0.75)
-                }
-                if i == l.letters.count / 2 {
-                    let lift = CABasicAnimation(keyPath: "transform.translation.y"); lift.fromValue = 0; lift.toValue = -2.6
-                    lift.timingFunction = CAMediaTimingFunction(controlPoints: 0.3, 0, 0.3, 1)
-                    add(lift, l.glow, "lift", when, 0.4)
                 }
             }
         }
@@ -406,7 +401,7 @@ private final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizer
     private func disarm(_ r: LyricRow) {
         guard r.armed else { return }
         r.armed = false
-        r.words.forEach { w in for l in [w.mask, w.band, w.glow] { l.removeAllAnimations() }; w.letters.forEach { $0.dim.removeAllAnimations(); $0.bright.removeAllAnimations() } }
+        r.words.forEach { w in for l in [w.mask, w.band] { l.removeAllAnimations() }; w.letters.forEach { one in for l in [one.dim, one.bright, one.glow] { l.removeAllAnimations() } } }
         r.bright.sublayers?.first?.mask?.removeAllAnimations()
     }
     /// puts the clock of a line on the clock of the song
