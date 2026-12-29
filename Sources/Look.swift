@@ -267,6 +267,7 @@ private struct TrackSheet: ViewModifier {
 private struct Actions: View {
     let asked: Asked, extra: [TrackAct]
     @State private var adding = false
+    @State private var saving = false
     private let store = Store.shared
     private let player = Player.shared
     var body: some View {
@@ -285,13 +286,19 @@ private struct Actions: View {
                             HStack(spacing: 14) { Cover(url: p.cover, corner: 7).frame(width: 40); Text(p.title).font(.body(17)); Spacer() }.padding(.horizontal, 20).frame(height: 54).contentShape(.rect)
                         }.buttonStyle(RowPress())
                     }
+                } else if saving {
+                    // only the owner comes here: which of the two is meant
+                    row("Назад", "chevron.left") { withAnimation(.smooth(duration: 0.3)) { saving = false } }
+                    row("Слушать без интернета", "arrow.down.circle") { close(); store.download(t) }
+                    row("Сохранить файлом", "square.and.arrow.up") { close(); store.handOut(t) }
                 } else {
                     if !t.isLocal { row(liked ? "Убрать из любимых" : "Мне нравится", liked ? "heart.fill" : "heart", lit: liked) { close(); store.toggleLike(t) } }
                     row("Играть следующим", "text.line.first.and.arrowtriangle.forward") { close(); player.playNext(t) }
                     row("Добавить в очередь", "text.badge.plus") { close(); player.enqueue(t) }
                     if !t.isLocal, !store.playlists.isEmpty { row("Добавить в плейлист", "music.note.list") { withAnimation(.smooth(duration: 0.3)) { adding = true } } }
                     if store.isSaved(t) { row(t.isLocal ? "Удалить файл" : "Удалить загрузку", "trash") { close(); store.removeDownload(t) } }
-                    else { row("Скачать", "arrow.down.circle") { close(); store.download(t) } }
+                    else { row("Скачать", "arrow.down.circle") { if store.isOwner { withAnimation(.smooth(duration: 0.3)) { saving = true } } else { close(); store.download(t) } } }
+                    if store.isOwner, store.isSaved(t) { row("Сохранить файлом", "square.and.arrow.up") { close(); store.handOut(t) } }
                     if !t.isLocal {
                         row("Радио по треку", "dot.radiowaves.left.and.right") { close(); player.playRadio(t) }
                         row("Открыть альбом", "square.stack") { close(); Router.shared.after { $0.album(of: t) } }
@@ -302,6 +309,9 @@ private struct Actions: View {
                 }
             }.foregroundStyle(Look.text).padding(.bottom, 20)
         }.scrollBounceBehavior(.basedOnSize)
+        #if targetEnvironment(simulator)
+        .onChange(of: Tour.words.choice) { saving = Tour.words.choice }
+        #endif
     }
     private func close() { store.asked = nil }
     private func add(_ t: Track, _ p: Playlist) {

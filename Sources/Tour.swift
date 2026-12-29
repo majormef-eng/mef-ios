@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Walks through the app in the cloud's simulator, which takes a picture at every "SHOT". Not in the phone's build.
 @MainActor enum Tour {
-    @Observable final class Words { var track: Track?; var splash = false; var lyrics = false; var queue = false; var low = false; /* 1 half, 2 whole */ var tuning = 0; var query = ""; var quick: [LyricLine] = []; var friends: [Person] = [] }
+    @Observable final class Words { var track: Track?; var splash = false; var lyrics = false; var queue = false; var low = false; /* 1 half, 2 whole */ var tuning = 0; var choice = false; var query = ""; var quick: [LyricLine] = []; var friends: [Person] = [] }
     static let words = Words()
     static func run() async {
         guard let kind = ProcessInfo.processInfo.environment["MEF_TOUR"] else { return }
@@ -67,6 +67,27 @@ import SwiftUI
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
         let pages = windows.flatMap(all).filter { $0.window != nil && !$0.isHidden && $0.bounds.height > 500 && $0.contentSize.height > $0.contentSize.width }
         pages.last?.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+    }
+    /// a song as a file: what is inside of it, and that only the owner gets one
+    private static func gift(_ t: Track, _ path: String, _ shot: (String, Double) async -> Void) async {
+        let store = Store.shared, cover = await Images.shared.load(t.cover, 900)?.jpegData(compressionQuality: 0.88)
+        for source in [URL(filePath: path), URL(filePath: path).deletingLastPathComponent().appending(path: "tone.mp3")] {
+            do {
+                let f = try await Handout.make(t, from: source, cover: cover, in: Handout.place()), a = AVURLAsset(url: f), all = try await a.load(.commonMetadata)
+                var seen: [String] = []
+                for i in all { let v = try await i.load(.value); seen.append("\(i.commonKey?.rawValue ?? "?")=\((v as? Data).map { "\($0.count) bytes" } ?? "\(v ?? "" as NSString)")") }
+                print("GIFT \(f.lastPathComponent) \((try? Data(contentsOf: f).count) ?? 0) bytes, \(try await a.load(.duration).seconds) s, playable \(try await a.load(.isPlayable)), \(seen.sorted())")
+            } catch { print("GIFT failed \(source.lastPathComponent): \(error)") }
+        }
+        try? FileManager.default.copyItem(at: URL(filePath: path), to: Store.music.appending(path: Store.fileName(t.id) + ".m4a"))
+        if let other = store.chart.last(where: { !store.isSaved($0) }) { store.asked = Asked(track: other); await shot("26a-actions-owner", 1.2); words.choice = true; await shot("26b-choice", 1); words.choice = false; store.asked = nil; try? await Task.sleep(for: .seconds(1)) }
+        store.handOut(t); await shot("26-gift", 5)
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController?.dismiss(animated: false)
+        let owner = store.user
+        store.user = User(JSON(["id": "somebody", "username": "friend", "displayName": "Друг", "avatar": ""]))
+        store.handOut(t); await shot("27-gift-refused", 0.6)
+        store.asked = Asked(track: t); await shot("27b-actions-friend", 1.2); store.asked = nil; try? await Task.sleep(for: .seconds(1))
+        store.user = owner
     }
     /// every screen as a person with some music sees it
     private static func look(_ path: String) async {
@@ -131,6 +152,7 @@ import SwiftUI
             store.asked = Asked(track: t); await shot("22b-actions", 1.2); store.asked = nil; try? await Task.sleep(for: .seconds(1))
             words.queue = false; await shot("23-paused", 1.2)
             print("TOUR time \(player.time) playing \(player.playing)")
+            await gift(t, path, shot)
             break
         }
         router.player = false; store.user = nil

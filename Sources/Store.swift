@@ -220,7 +220,9 @@ import SwiftUI
     /// audio files from this phone
     private(set) var locals: [Track] = [] { didSet { savedIds = Set((downloads + locals).map(\.id)) } }
     @ObservationIgnored private var savedIds: Set<String> = []
-    private(set) var loading: [String: Double] = [:]
+    var loading: [String: Double] = [:]
+    /// a file to give away is being made
+    @ObservationIgnored var handing = false
     static let music: URL = {
         var u = URL.applicationSupportDirectory.appending(path: "music")
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
