@@ -61,6 +61,13 @@ import SwiftUI
             return "\(seen.count) frames, longest gap \(Int(gaps.max() ?? 0)) ms, over 34 ms: \(gaps.filter { $0 > 34 }.count), over 50 ms: \(gaps.filter { $0 > 50 }.count)"
         }
     }
+    /// the page in front, held by a finger that is not there
+    private static func pull(_ y: CGFloat) {
+        func all(_ v: UIView) -> [UIScrollView] { (v as? UIScrollView).map { [$0] } ?? v.subviews.flatMap(all) }
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        let pages = windows.flatMap(all).filter { $0.window != nil && !$0.isHidden && $0.bounds.height > 500 && $0.contentSize.height > $0.contentSize.width }
+        pages.last?.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+    }
     /// every screen as a person with some music sees it
     private static func look(_ path: String) async {
         let store = Store.shared, router = Router.shared, player = Player.shared
@@ -78,8 +85,10 @@ import SwiftUI
         words.friends = zip(["Лёша", "Настя", "Дима", "Соня"], [4, 35, 15, 0]).map { n, i in Person(JSON(["id": n, "username": n.lowercased(), "displayName": n, "avatar": chart[i + 10].cover, "relation": "friend", "nowPlaying": i == 0 ? [String: Any]() : chart[i].body])) }
         store.visual = 2
         await shot("02-home", 4)
+        pull(170); await shot("02b-home-up", 1); pull(-110); await shot("02c-home-down", 1); pull(0)
         store.visual = 5; await shot("03-home-tree", 3)
         router.home = [.likes]; await shot("04-likes", 2.5)
+        pull(170); await shot("04b-likes-up", 1); pull(-110); await shot("04c-likes-down", 1)
         if let a = store.albums.dropFirst(5).first ?? store.albums.first { router.home = [.album(a.id, a.title, a.cover)]; await shot("05-album-soon", 0.5); await shot("06-album", 3) }
         if let t = chart.first { router.home = [.artist(t.artistId, t.artist, "")]; await shot("07-artist", 6) }
         router.home = [.settings]; await shot("08-settings"); router.home = [.looks]; await shot("09-looks")

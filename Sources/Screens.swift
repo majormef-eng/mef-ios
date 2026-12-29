@@ -71,7 +71,7 @@ struct HomeView: View {
                 wave.visualEffect { v, g in
                     let y = g.frame(in: .scrollView).minY, h = max(1, g.size.height)
                     return v.scaleEffect((h + max(0, y)) / h, anchor: .bottom).offset(y: y < 0 ? -y * 0.35 : 0)
-                }
+                }.clipShape(Above())
                 LinearGradient(stops: [.init(color: .clear, location: 0.48), .init(color: .black.opacity(0.62), location: 0.8), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
             }
             HStack(alignment: .bottom, spacing: 12) {
@@ -125,6 +125,9 @@ struct HomeView: View {
             }
     }
 }
+
+/// Open upwards, closed below: what stays behind the page does not look out from under its dark edge.
+private struct Above: Shape { func path(in r: CGRect) -> Path { Path(CGRect(x: r.minX, y: r.minY - 1200, width: r.width, height: r.height + 1200)) } }
 
 /// The wave in the style of one artist, as a list that can be looked through.
 struct MixView: View {
@@ -479,9 +482,9 @@ struct TrackPage: View {
                 }.padding(.top, 10).transition(.opacity)
             }.padding(.bottom, 32).background(alignment: .top) { Glow(url: face) }
         }
-        .ignoresSafeArea(edges: .top).shade(.black, after: 300)
+        .ignoresSafeArea(edges: .top).shade(.black, after: 330, cover: true)
         .background { Color.black.ignoresSafeArea() }
-        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 330 } action: { _, v in withAnimation(.easeOut(duration: 0.2)) { passed = v } }
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 365 } action: { _, v in withAnimation(.easeOut(duration: 0.2)) { passed = v } }
         .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) { Text(title).font(.semi(16)).lineLimit(1).opacity(passed ? 1 : 0) }
@@ -596,9 +599,9 @@ struct ArtistView: View {
                 }.transition(.opacity)
             }.padding(.bottom, 32).background(alignment: .top) { Glow(url: face) }
         }
-        .ignoresSafeArea(edges: .top).shade(.black, after: 300)
+        .ignoresSafeArea(edges: .top).shade(.black, after: 330, cover: true)
         .background { Color.black.ignoresSafeArea() }
-        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 330 } action: { _, v in withAnimation(.easeOut(duration: 0.2)) { passed = v } }
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 365 } action: { _, v in withAnimation(.easeOut(duration: 0.2)) { passed = v } }
         .navigationTitle(name).navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .principal) { Text(a?.name ?? name).font(.semi(16)).lineLimit(1).opacity(passed ? 1 : 0) } }
         .task(id: run) {

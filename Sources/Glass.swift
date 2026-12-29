@@ -16,7 +16,7 @@ extension View {
     func rowBack() -> some View { listRowBackground(Look.surface) }
     @ViewBuilder func sheetBack() -> some View { if Store.shared.glass == 2 { self } else { presentationBackground(Color(hex: 0x121213)) } }
     /// the page goes under the clock and the title: they get their ground once the picture has left
-    func shade(_ color: Color, after: CGFloat) -> some View { modifier(Shade(color: color, after: after)) }
+    func shade(_ color: Color, after: CGFloat, cover: Bool = false) -> some View { modifier(Shade(color: color, after: after, cover: cover)) }
     /// short messages, on top of whatever is open
     func toasts() -> some View { modifier(Toasts()) }
     /// the first screen arrives as a whole, one part a moment after another; everything else is simply there
@@ -93,11 +93,15 @@ struct Press: ButtonStyle {
 }
 
 private struct Shade: ViewModifier {
-    var color: Color, after: CGFloat
+    var color: Color, after: CGFloat, cover: Bool
     @State private var passed = false
     func body(content: Content) -> some View {
         content.scrollEdgeEffectHidden(true, for: .top)
             .onScrollGeometryChange(for: Bool.self) { [after] in $0.contentOffset.y > after } action: { _, v in withAnimation(.easeOut(duration: 0.22)) { passed = v } }
+            .overlay(alignment: .top) {
+                // over a cover the clock always has something dark behind it; it does not move with the page
+                if cover { LinearGradient(colors: [.black.opacity(0.42), .clear], startPoint: .top, endPoint: .bottom).frame(height: 120).ignoresSafeArea(edges: .top).allowsHitTesting(false) }
+            }
             .overlay(alignment: .top) {
                 LinearGradient(stops: [.init(color: color.opacity(0.96), location: 0), .init(color: color.opacity(0.86), location: 0.62), .init(color: color.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
                     .frame(height: 136).ignoresSafeArea(edges: .top).opacity(passed ? 1 : 0).allowsHitTesting(false)

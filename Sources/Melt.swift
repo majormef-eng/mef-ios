@@ -5,7 +5,9 @@ import SwiftUI
 /// the pictures, made once away from the screen's thread: nothing is masked or blurred while a page moves.
 struct Melted: @unchecked Sendable {
     /// how tall the picture is for its width
-    static let tall: CGFloat = 1.12
+    static let tall: CGFloat = 1.2
+    /// the cover begins this much lower than the picture: what is above it is the cover's own edge, gone soft
+    static let drop: CGFloat = 0.13
     let picture: UIImage, glow: UIImage
 }
 
@@ -33,22 +35,47 @@ extension Images {
     nonisolated private static func make(_ image: UIImage, _ shape: Shape) -> Melted? {
         guard let cg = image.cgImage else { return nil }
         let w = shape == .page ? 1179 : 618, h = shape == .page ? Int(1179 * Melted.tall) : 618
-        guard let picture = fade(cg, w, h, shape == .page ? 0.5 : 0.46), let glow = glow(cg) else { return nil }
+        guard let picture = fade(cg, w, h, 0.46, drop: shape == .page ? Double(w) * Melted.drop : 0), let glow = glow(cg) else { return nil }
         return Melted(picture: picture, glow: glow)
     }
     /// the top is whole, the last `part` of the height goes out softly
-    nonisolated private static func fade(_ cg: CGImage, _ w: Int, _ h: Int, _ part: Double) -> UIImage? {
+    nonisolated private static func fade(_ cg: CGImage, _ w: Int, _ h: Int, _ part: Double, drop: Double) -> UIImage? {
         let space = CGColorSpaceCreateDeviceRGB()
         guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
         c.interpolationQuality = .high
-        let k = max(Double(w) / Double(cg.width), Double(h) / Double(cg.height)), iw = Double(cg.width) * k, ih = Double(cg.height) * k
-        c.draw(cg, in: CGRect(x: (Double(w) - iw) / 2, y: (Double(h) - ih) * (ih > Double(h) * 1.02 ? 0.5 : 1), width: iw, height: ih))
+        let least = min(cg.width, cg.height), side = Double(h) - drop
+        guard let square = cg.cropping(to: CGRect(x: (cg.width - least) / 2, y: (cg.height - least) / 2, width: least, height: least)) else { return nil }
+        let place = CGRect(x: (Double(w) - side) / 2, y: 0, width: side, height: side)
+        c.draw(square, in: place)
+        if drop > 0 {
+            // the cover looks into a mirror above itself, the mirror melts: there is no edge between them
+            c.saveGState()
+            c.clip(to: CGRect(x: 0, y: side - 1, width: Double(w), height: drop + 1))
+            c.translateBy(x: 0, y: side * 2); c.scaleBy(x: 1, y: -1)
+            c.draw(square, in: place)
+            c.restoreGState()
+            let strip = CGRect(x: 0, y: 0, width: Double(w), height: drop.rounded())
+            if let top = c.makeImage()?.cropping(to: strip), let soft = melt(top, space) { c.draw(soft, in: CGRect(x: 0, y: Double(h) - strip.height, width: strip.width, height: strip.height)) }
+        }
         let stops: [(CGFloat, CGFloat)] = [(0, 0), (0.12, 0.03), (0.3, 0.2), (0.5, 0.5), (0.7, 0.81), (0.87, 0.965), (1, 1)]
         let parts: [CGFloat] = stops.flatMap { s -> [CGFloat] in [0, 0, 0, s.1] }, marks: [CGFloat] = stops.map { $0.0 }
         guard let g = CGGradient(colorSpace: space, colorComponents: parts, locations: marks, count: marks.count) else { return nil }
         c.setBlendMode(.destinationIn)
         c.drawLinearGradient(g, start: .zero, end: CGPoint(x: 0, y: Double(h) * part), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
         return c.makeImage().map { UIImage(cgImage: $0) }
+    }
+    /// a strip with nothing sharp left in it at its top, and gone at its bottom
+    nonisolated private static func melt(_ strip: CGImage, _ space: CGColorSpace) -> CGImage? {
+        let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        func sheet(_ w: Int, _ h: Int) -> CGContext? { let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: info); c?.interpolationQuality = .high; return c }
+        guard let tiny = sheet(14, 3), let out = sheet(strip.width, strip.height) else { return nil }
+        tiny.draw(strip, in: CGRect(x: 0, y: 0, width: 14, height: 3))
+        guard let few = tiny.makeImage(), let g = CGGradient(colorSpace: space, colorComponents: [0, 0, 0, 0, 0, 0, 0, 0.6, 0, 0, 0, 1], locations: [0, 0.4, 1], count: 3) else { return nil }
+        // a little larger than its place: the last row of small points is not stretched into a stripe
+        out.draw(few, in: CGRect(x: -20, y: -20, width: strip.width + 40, height: strip.height + 40))
+        out.setBlendMode(.destinationIn)
+        out.drawLinearGradient(g, start: .zero, end: CGPoint(x: 0, y: strip.height), options: [])
+        return out.makeImage()
     }
     /// the lower part of the cover, melted into a few soft colours that white words can stand on
     nonisolated private static func glow(_ cg: CGImage) -> UIImage? {
@@ -133,7 +160,8 @@ struct Glow: View {
     }
 }
 
-/// The picture on top of a page: albums, playlists, artists. Pulled down it grows, scrolled away it stays a little behind.
+/// The picture on top of a page: albums, playlists, artists. Pulled down it grows; scrolled away it goes with its page, so
+/// that the words always stand on the same dark part of it. The dark edge under the clock belongs to the screen: `shade`.
 struct Top: View {
     let url: String
     /// a list without a cover of its own: its sign on a quiet ground
@@ -147,10 +175,9 @@ struct Top: View {
                     else if url.isEmpty, !icon.isEmpty { Image(systemName: icon).font(.system(size: 72, weight: .medium)).foregroundStyle(.white.opacity(0.22)).padding(.top, 30).transition(.opacity) }
                 }.visualEffect { v, g in
                     let y = g.frame(in: .scrollView).minY, h = max(1, g.size.height)
-                    return v.scaleEffect((h + max(0, y)) / h, anchor: .bottom).offset(y: y < 0 ? -y * 0.22 : 0)
+                    return v.scaleEffect((h + max(0, y)) / h, anchor: .bottom)
                 }
             }
-            .overlay(alignment: .top) { LinearGradient(colors: [.black.opacity(0.42), .clear], startPoint: .top, endPoint: .bottom).frame(height: 120).allowsHitTesting(false) }
             .task(id: url) {
                 guard !url.isEmpty else { return }
                 if let q = await Images.shared.quick(url, .page), image == nil { withAnimation(.easeOut(duration: 0.18)) { image = q.picture } }
