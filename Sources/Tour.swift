@@ -86,7 +86,7 @@ import SwiftUI
         store.visual = 2
         await shot("02-home", 4)
         pull(170); await shot("02b-home-up", 1); pull(-110); await shot("02c-home-down", 1); pull(0)
-        store.visual = 5; await shot("03-home-tree", 3)
+        store.visual = 4; await shot("03b-home-heart", 3); store.visual = 5; await shot("03-home-tree", 3)
         router.home = [.likes]; await shot("04-likes", 2.5)
         pull(170); await shot("04b-likes-up", 1); pull(-110); await shot("04c-likes-down", 1)
         if let a = store.albums.dropFirst(5).first ?? store.albums.first { router.home = [.album(a.id, a.title, a.cover)]; await shot("05-album-soon", 0.5); await shot("06-album", 3) }

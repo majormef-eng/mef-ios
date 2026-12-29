@@ -113,3 +113,17 @@ for(const m of (q.get('m')||'1,3,4,0,5').split(',').map(Number)){
 </script>'''.replace('@@', glsl)
 (here / 'build/mock').mkdir(parents=True, exist_ok=True)
 (here / 'build/mock/field.html').write_text(page, 'utf8')
+
+# Android: the same lights and the same ocean in GLSL
+gl = glsl.split('void main(){')[0]
+main = 'void main(){' + glsl.split('void main(){')[1]
+ocean = metal[metal.index('static float swell'):metal.index('fragment float4 oceanFragment')] + 'void main() {' + metal[metal.index('// on a whole tall page') - 3:]
+ocean = re.sub(r'\bu\.(\w)(\w*)', lambda m: 'u' + m.group(1).upper() + m.group(2), ocean).replace('static ', '').replace('uBrand.rgb', 'uBrand').replace('in.uv', 'vUv')
+ocean = re.sub(r'return float4\((.*)\);\n}\s*$', r'o=float4(\1);\n}', ocean.strip()).replace('float2', 'vec2').replace('float3', 'vec3').replace('float4', 'vec4')
+kt = 'package com.example.linerandroid\n\n/** Made by ios/field.py out of ios/field.glsl: change it there. */\ninternal object FieldShader {\n    const val LIGHTS = """' + (gl + main).replace('$', '${"$"}') + '"""\n    const val POINT = """#version 300 es\nprecision highp float; in vec4 vInk; out vec4 o;\nvoid main(){ float d=length(gl_PointCoord*2.-1.); float k=1.-smoothstep(1.-vInk.a,1.,d); o=vec4(vInk.rgb*k,1.); }"""\n    const val WHOLE = """#version 300 es\nout vec2 vUv;\nvoid main(){ vec2 p=vec2((gl_VertexID&1)==1?1.:-1.,(gl_VertexID&2)==2?1.:-1.); vUv=p; gl_Position=vec4(p,0.,1.); }"""\n    const val OCEAN = """#version 300 es\nprecision highp float; precision highp int;\nin vec2 vUv; out vec4 o;\nuniform float uTime,uBass,uSea; uniform vec2 uSize; uniform vec3 uBrand;\n' + ocean + '"""\n}\n'
+(here / '../android/app/src/main/java/com/example/linerandroid/FieldShader.kt').write_text(kt, 'utf8', newline='\n')
+
+# Windows: the ocean in SkSL
+sk = ocean.replace('vec2', 'float2').replace('vec3', 'float3').replace('vec4', 'float4').replace('void main() {', 'half4 main(float2 xy) {\n  float2 vUv=float2(xy.x/uSize.x*2.0-1.0,1.0-xy.y/uSize.y*2.0);')
+sk = re.sub(r'o=float4\(c/\(1\.0\+c\*0\.25\)\*uSea,1\.0\);', 'return half4(half3(c/(1.0+c*0.25)*uSea),1.0);', sk)
+(here / '../windows/src/main/resources/ocean.sksl').write_text('// Made by ios/field.py out of ios/field.glsl: change it there.\nuniform float uTime;\nuniform float uBass;\nuniform float uSea;\nuniform float2 uSize;\nuniform float3 uBrand;\n' + sk, 'utf8', newline='\n')

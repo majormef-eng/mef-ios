@@ -26,7 +26,7 @@ P planet(int i ARG){
 P heart(int i ARG){
   P o; float row=floor(float(i)/160.), col=float(i)-row*160.; float th=(row+.5)/100.*PI, u=(col+.5*mod(row,2.))/160.*2.*PI;
   // the outline of a heart inflated to both sides, covered with even rows of lights
-  float x=16.*pow(sin(u),3.), y=13.*cos(u)-5.*cos(2.*u)-2.*cos(3.*u)-cos(4.*u)+2.5;
+  float su=sin(u), x=16.*su*su*su, y=13.*cos(u)-5.*cos(2.*u)-2.*cos(3.*u)-cos(4.*u)+2.5;
   float k=pow(sin(th),.62), z=cos(th)*7.4;
   vec3 q=vec3(x*k,y*k,z)/16.5;
   float beat=uPlay*.035*pow(.5+.5*sin(uTime*7.),6.)+.09*uKick+uBass*.06;
