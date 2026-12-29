@@ -143,11 +143,9 @@ final class DeckView: UIView, UIGestureRecognizerDelegate {
         guard c.url != url else { return }
         c.url = url
         c.task?.cancel()
-        if let m = Images.shared.ready(url, melted: .page) { c.plane.contents = m.picture.cgImage; return }
-        c.plane.contents = nil
+        c.plane.contents = Images.shared.soon(url)?.picture.cgImage
+        if Images.shared.ready(url, melted: .page) != nil { return }
         c.task = Task { [weak self, weak c] in
-            let first = await Images.shared.quick(url, .page)
-            self?.put(first, c, url)
             let best = await Images.shared.melt(url, .page)
             self?.put(best, c, url)
         }

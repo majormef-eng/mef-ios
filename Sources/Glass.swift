@@ -1,23 +1,39 @@
 import SwiftUI
 
-/// How much glass there is: 0 none, 1 the buttons, 2 the buttons and the windows that slide in (Настройки → Оформление).
-/// Lists and panels are never glass: what is read stays calm.
+/// How much glass there is (Настройки → Оформление). 0: none, the bar at the bottom is our own. 1: the bar, the buttons and frosted
+/// windows, as iOS does it. 2: clear glass everywhere, panels too, and the colours of the music under the settings.
+/// The states are Apple's own: Glass.identity, .regular, .clear. The view stays the same one, so a change of mind melts.
 extension View {
+    /// a control that floats over a page
+    func floating(_ shape: some Shape, flat: Color = .white.opacity(0.15), level: Int? = nil, touch: Bool = true) -> some View {
+        let g = level ?? Store.shared.glass
+        return background(g == 0 ? flat : .clear, in: shape).glassEffect(g == 0 ? .identity : g == 1 ? .regular.interactive(touch) : .clear.interactive(touch), in: shape)
+    }
     /// a panel that holds things
     func pane(_ radius: CGFloat = 22, tint: Color? = nil) -> some View {
-        background { RoundedRectangle(cornerRadius: radius).fill(Look.surface).overlay(RoundedRectangle(cornerRadius: radius).fill(tint ?? .clear)) }
+        let clear = Store.shared.glass == 2, shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background { shape.fill(clear ? Color.white.opacity(0.06) : Look.surface).overlay(shape.fill(tint ?? .clear)) }.glassEffect(clear ? .clear : .identity, in: shape)
     }
     /// a capsule to choose from: styles, presets, services
-    func chip(_ on: Bool) -> some View { foregroundStyle(on ? .black : .white).background(on ? AnyShapeStyle(.white) : AnyShapeStyle(.white.opacity(0.13)), in: .capsule) }
+    func chip(_ on: Bool) -> some View {
+        foregroundStyle(on ? .black : .white).background(on ? AnyShapeStyle(.white) : AnyShapeStyle(.white.opacity(0.13)), in: .capsule)
+            .overlay { if !on, Store.shared.glass == 2 { Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(0.34), .white.opacity(0.06), .white.opacity(0.2)], startPoint: .top, endPoint: .bottom), lineWidth: 0.7) } }
+    }
     /// the quiet button and the main one
-    @ViewBuilder func soft() -> some View { if Store.shared.glass > 0 { buttonStyle(.glass) } else { buttonStyle(Flat(main: false)) } }
+    @ViewBuilder func soft() -> some View { if Store.shared.glass == 2 { buttonStyle(.glass(.clear)) } else if Store.shared.glass == 1 { buttonStyle(.glass) } else { buttonStyle(Flat(main: false)) } }
+    /// under a page without a cover of its own: the colours of what plays, once everything is clear glass
+    func under() -> some View { background { Under().ignoresSafeArea() } }
     func main() -> some View { buttonStyle(Flat(main: true)) }
     /// what is behind the rows of a system list, and behind a sheet
     func rowBack() -> some View { listRowBackground(Color.white.opacity(0.11)) }
     /// Glass is the ground iOS itself gives to a sheet that is not at its full height: see `tall`.
     @ViewBuilder func sheetBack() -> some View {
         let page = scrollContentBackground(.hidden).tint(Store.shared.accent)
-        if Store.shared.glass == 2 { page } else { page.presentationBackground(Color(hex: 0x121213)) }
+        switch Store.shared.glass {
+        case 2: page
+        case 1: page.presentationBackground(.thickMaterial)
+        default: page.presentationBackground(Color(hex: 0x121213))
+        }
     }
     /// the page goes under the clock and the title: they get their ground once the picture has left
     func shade(_ color: Color, after: CGFloat, cover: String? = nil) -> some View { modifier(Shade(color: color, after: after, cover: cover)) }
@@ -32,6 +48,14 @@ extension PresentationDetent {
     static let tall = PresentationDetent.fraction(0.98)
 }
 
+private struct Under: View {
+    private let store = Store.shared
+    var body: some View {
+        let cover = Player.shared.track?.cover ?? store.history.first?.cover ?? store.likes.first?.cover ?? store.chart.first?.cover ?? ""
+        ZStack { Look.canvas; if store.glass == 2, !cover.isEmpty { Glow(url: cover).transition(.opacity) } }.animation(.easeInOut(duration: 0.4), value: store.glass)
+    }
+}
+
 /// The field to search with, at the top of its page; the lists go under it.
 struct Seeker: View {
     @Binding var text: String
@@ -41,9 +65,10 @@ struct Seeker: View {
         let field = HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white.opacity(0.8)).accessibilityHidden(true)
             TextField(hint, text: $text, prompt: Text(hint).foregroundStyle(.white.opacity(0.6))).font(.body(17)).foregroundStyle(.white).focused($typing).submitLabel(.search).autocorrectionDisabled()
-            if !text.isEmpty { Button { text = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(.white.opacity(0.6)).frame(width: 30, height: 44).contentShape(.rect) }.buttonStyle(Press()).accessibilityLabel("Стереть") }
-        }.padding(.leading, 16).padding(.trailing, text.isEmpty ? 16 : 9).frame(height: 48).contentShape(.capsule).onTapGesture { typing = true }
-        Group { if Store.shared.glass > 0 { field.glassEffect(.regular.interactive(), in: .capsule) } else { field.background(Look.raised, in: .capsule) } }
+            // its place is always there: the words in the field do not move when it comes
+            Button { text = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(.white.opacity(0.6)).frame(width: 30, height: 44).contentShape(.rect) }.buttonStyle(Press()).accessibilityLabel("Стереть").opacity(text.isEmpty ? 0 : 1).disabled(text.isEmpty).animation(.easeOut(duration: 0.15), value: text.isEmpty)
+        }.padding(.leading, 16).padding(.trailing, 9).frame(height: 48).contentShape(.capsule).onTapGesture { typing = true }
+        field.floating(.capsule, flat: Look.raised)
             .padding(.horizontal, Look.side).padding(.top, 4).padding(.bottom, 8)
     }
 }
@@ -55,11 +80,10 @@ struct Round: View {
     var on = false
     let run: () -> Void
     var body: some View {
-        Button(action: run) { Round.face(icon, side, on) }.buttonStyle(Press()).accessibilityLabel(name)
+        Button(action: run) { Round.face(icon, side, on) }.buttonStyle(Press(0.9)).accessibilityLabel(name)
     }
-    @ViewBuilder static func face(_ icon: String, _ side: CGFloat, _ on: Bool = false) -> some View {
-        let i = Image(systemName: icon).font(.system(size: side * 0.4, weight: .semibold)).foregroundStyle(on ? Store.shared.accent : .white).contentTransition(.symbolEffect(.replace)).frame(width: side, height: side).contentShape(.circle)
-        if Store.shared.glass > 0 { i.glassEffect(.regular.interactive(), in: .circle) } else { i.background(.white.opacity(0.15), in: .circle) }
+    static func face(_ icon: String, _ side: CGFloat, _ on: Bool = false) -> some View {
+        Image(systemName: icon).font(.system(size: side * 0.4, weight: .semibold)).foregroundStyle(on ? Store.shared.accent : .white).contentTransition(.symbolEffect(.replace)).frame(width: side, height: side).contentShape(.circle).floating(.circle)
     }
 }
 
@@ -85,7 +109,7 @@ struct PlayRound: View {
         Button(action: run) {
             Image(systemName: on ? "pause.fill" : "play.fill").font(.system(size: side * 0.4)).foregroundStyle(.black).contentTransition(.symbolEffect(.replace.downUp)).offset(x: on ? 0 : side * 0.03)
                 .frame(width: side, height: side).background(.white, in: .circle).contentShape(.circle)
-        }.buttonStyle(Press()).sensoryFeedback(.impact(weight: .medium), trigger: on).accessibilityLabel(on ? "Пауза" : "Слушать")
+        }.buttonStyle(Press(0.9)).sensoryFeedback(.impact(weight: .medium), trigger: on).accessibilityLabel(on ? "Пауза" : "Слушать")
     }
 }
 /// A quiet sign beside it.
@@ -94,7 +118,7 @@ struct Sign: View {
     var on = false
     let run: () -> Void
     var body: some View {
-        Button(action: run) { Image(systemName: icon).font(.system(size: 22, weight: .regular)).foregroundStyle(on ? Store.shared.accent : .white.opacity(0.82)).contentTransition(.symbolEffect(.replace)).frame(width: 46, height: 48).contentShape(.rect) }.buttonStyle(Press()).accessibilityLabel(name)
+        Button(action: run) { Image(systemName: icon).font(.system(size: 22, weight: .regular)).foregroundStyle(on ? Store.shared.accent : .white.opacity(0.82)).contentTransition(.symbolEffect(.replace)).frame(width: 46, height: 48).contentShape(.rect) }.buttonStyle(Press(0.86)).accessibilityLabel(name)
     }
 }
 
@@ -109,11 +133,14 @@ struct Flat: ButtonStyle {
     }
 }
 
-/// Everything that is pressed sinks a little under the finger and lights up.
+/// Everything that is pressed sinks under the finger by about the same few points, so a small sign shrinks more than a card,
+/// and comes back with a little spring.
 struct Press: ButtonStyle {
+    var to: CGFloat = 0.96
+    init(_ to: CGFloat = 0.96) { self.to = to }
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.scaleEffect(configuration.isPressed ? 0.96 : 1).opacity(configuration.isPressed ? 0.78 : 1)
-            .animation(.spring(duration: configuration.isPressed ? 0.16 : 0.36, bounce: configuration.isPressed ? 0 : 0.3), value: configuration.isPressed)
+        let on = configuration.isPressed
+        configuration.label.scaleEffect(on ? to : 1).opacity(on ? 0.8 : 1).animation(.spring(duration: on ? 0.13 : 0.42, bounce: on ? 0 : 0.38), value: on)
     }
 }
 
@@ -121,7 +148,8 @@ private struct Shade: ViewModifier {
     var color: Color, after: CGFloat, cover: String?
     @State private var passed = false
     func body(content: Content) -> some View {
-        content.scrollEdgeEffectHidden(true, for: .top)
+        // the bar draws nothing of its own, not even in its first moment
+        content.scrollEdgeEffectHidden(true, for: .top).toolbarBackgroundVisibility(.hidden, for: .navigationBar)
             .onScrollGeometryChange(for: Bool.self) { [after] in $0.contentOffset.y > after } action: { _, v in withAnimation(.easeOut(duration: 0.22)) { passed = v } }
             .overlay(alignment: .top) {
                 if let cover {
@@ -144,7 +172,7 @@ private struct Toasts: ViewModifier {
             ZStack {
                 if let text {
                     let label = Text(text).font(.semi(14)).foregroundStyle(Look.text).multilineTextAlignment(.center).padding(.horizontal, 18).padding(.vertical, 11)
-                    Group { if Store.shared.glass > 0 { label.glassEffect(.regular, in: .capsule) } else { label.background(Look.raised, in: .capsule) } }
+                    label.floating(.capsule, flat: Look.raised, touch: false)
                         .padding(.horizontal, 24).padding(.top, 6).transition(.move(edge: .top).combined(with: .opacity))
                 }
             }.animation(.spring(duration: 0.4), value: text)

@@ -14,18 +14,21 @@ struct Melted: @unchecked Sendable {
 }
 
 extension Images {
-    enum Shape: String { case page, card }
+    /// a page, a card on a shelf, and a page out of a small cover: quick enough to be made while the finger is still there
+    enum Shape: String { case page, card, sketch }
     func ready(_ url: String, melted shape: Shape) -> Melted? { melts.object(forKey: "\(shape.rawValue) \(url)" as NSString)?.value }
     func melt(_ url: String, _ shape: Shape) async -> Melted? {
         if let m = ready(url, melted: shape) { return m }
         guard !url.isEmpty, let full = await load(url, shape == .page ? 1200 : 600) else { return nil }
         return await bake(full, url, shape)
     }
-    /// out of whatever size is already here: something to show at once
-    func quick(_ url: String, _ shape: Shape) async -> Melted? {
-        if let m = ready(url, melted: shape) { return m }
-        guard let small = best(url) else { return nil }
-        return await Task.detached(priority: .userInitiated) { Images.make(small, shape) }.value
+    /// Out of whatever is already here, at once: a page moves in with its cover and its colours on it, nothing appears on it later.
+    func soon(_ url: String) -> Melted? {
+        if url.isEmpty { return nil }
+        if let m = ready(url, melted: .page) ?? ready(url, melted: .sketch) { return m }
+        guard let small = best(url), let made = Images.make(small, .sketch) else { return nil }
+        melts.setObject(Box(made), forKey: "sketch \(url)" as NSString, cost: 1 << 20)
+        return made
     }
     private func bake(_ image: UIImage, _ url: String, _ shape: Shape) async -> Melted? {
         guard let made = await Task.detached(priority: .userInitiated, operation: { Images.make(image, shape) }).value else { return nil }
@@ -36,8 +39,8 @@ extension Images {
 
     nonisolated private static func make(_ image: UIImage, _ shape: Shape) -> Melted? {
         guard let cg = image.cgImage else { return nil }
-        let w = shape == .page ? 1179 : 618, h = shape == .page ? Int(1179 * Melted.tall) : 618
-        guard let picture = fade(cg, w, h, 0.46, drop: shape == .page ? (Double(w) * Melted.drop).rounded() : 0), let glow = cloth(cg, shape == .page ? Melted.screen : [0, 1, 0, 1.33])?.image else { return nil }
+        let card = shape == .card, w = card ? 618 : shape == .page ? 1179 : 414, h = card ? 618 : Int(Double(w) * Melted.tall)
+        guard let picture = fade(cg, w, h, 0.46, drop: card ? 0 : (Double(w) * Melted.drop).rounded()), let glow = cloth(cg, card ? [0, 1, 0, 1.33] : Melted.screen)?.image else { return nil }
         return Melted(picture: picture, glow: glow)
     }
     /// the top is whole, the last `part` of the height goes out softly
@@ -178,26 +181,51 @@ struct Cloth: Sendable {
     let bytes: [UInt8], w: Int, h: Int
     var image: UIImage? {
         var px = bytes
-        guard let c = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        return c.makeImage().map { UIImage(cgImage: $0) }
+        let space = CGColorSpaceCreateDeviceRGB()
+        guard let c = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue), let small = c.makeImage(),
+              let large = CGContext(data: nil, width: w * 4, height: h * 4, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+        // enlarged once with care: the screen only stretches it, and its points must not be seen
+        large.interpolationQuality = .high
+        large.draw(small, in: CGRect(x: 0, y: 0, width: w * 4, height: h * 4))
+        return large.makeImage().map { UIImage(cgImage: $0) }
+    }
+}
+
+/// A picture that turns softly into another one. Core Animation does it, away from the page: nothing on the page is laid out
+/// or drawn again while it happens.
+struct Plate: UIViewRepresentable {
+    let image: UIImage?
+    var soft = 0.4
+    func makeUIView(context: Context) -> PlateView { let v = PlateView(); v.show(image, 0); return v }
+    func updateUIView(_ v: PlateView, context: Context) { v.show(image, soft) }
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: PlateView, context: Context) -> CGSize? { proposal.replacingUnspecifiedDimensions() }
+}
+final class PlateView: UIView {
+    private var shown: UIImage?
+    override init(frame: CGRect) { super.init(frame: frame); isUserInteractionEnabled = false; layer.contentsGravity = .resize }
+    required init?(coder: NSCoder) { nil }
+    func show(_ image: UIImage?, _ soft: Double) {
+        guard image !== shown else { return }
+        shown = image
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        if soft > 0, window != nil {
+            let f = CATransition()
+            f.type = .fade; f.duration = soft; f.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            layer.add(f, forKey: "soft")
+        }
+        layer.contents = image?.cgImage
+        CATransaction.commit()
     }
 }
 
 /// The colours of a cover behind a whole page. They stand still, only the cover itself leaves with the page.
 struct Glow: View {
     let url: String
-    @State private var image: UIImage?
+    @State private var done: (url: String, image: UIImage)?
     var body: some View {
-        ZStack {
-            Color.black
-            if let image = image ?? Images.shared.ready(url, melted: .page)?.glow { Image(uiImage: image).resizable().interpolation(.high).transition(.opacity) }
-        }
-        .task(id: url) {
-            guard !url.isEmpty else { return }
-            if let q = await Images.shared.quick(url, .page), image == nil { withAnimation(.easeOut(duration: 0.3)) { image = q.glow } }
-            if let m = await Images.shared.melt(url, .page) { withAnimation(.easeOut(duration: 0.3)) { image = m.glow } }
-        }
-        .accessibilityHidden(true)
+        Plate(image: done?.url == url ? done?.image : Images.shared.soon(url)?.glow ?? done?.image).background(.black)
+            .task(id: url) { if !url.isEmpty, let m = await Images.shared.melt(url, .page), !Task.isCancelled { done = (url, m.glow) } }
+            .accessibilityHidden(true)
     }
 }
 
@@ -207,23 +235,19 @@ struct Top: View {
     let url: String
     /// a list without a cover of its own: its sign on a quiet ground
     var icon = "music.note"
-    @State private var image: UIImage?
+    @State private var done: (url: String, image: UIImage)?
     var body: some View {
         Color.clear.aspectRatio(1 / Melted.tall, contentMode: .fit)
             .background {
-                Group {
-                    if let image = image ?? Images.shared.ready(url, melted: .page)?.picture { Image(uiImage: image).resizable().transition(.opacity) }
-                    else if url.isEmpty, !icon.isEmpty { Image(systemName: icon).font(.system(size: 72, weight: .medium)).foregroundStyle(.white.opacity(0.22)).padding(.top, 30).transition(.opacity) }
+                ZStack {
+                    if url.isEmpty, !icon.isEmpty { Image(systemName: icon).font(.system(size: 72, weight: .medium)).foregroundStyle(.white.opacity(0.22)).padding(.top, 30).transition(.opacity) }
+                    Plate(image: done?.url == url ? done?.image : Images.shared.soon(url)?.picture ?? done?.image)
                 }.visualEffect { v, g in
                     let y = g.frame(in: .scrollView).minY, h = max(1, g.size.height)
                     return v.scaleEffect((h + max(0, y)) / h, anchor: .bottom)
                 }
             }
-            .task(id: url) {
-                guard !url.isEmpty else { return }
-                if let q = await Images.shared.quick(url, .page), image == nil { withAnimation(.easeOut(duration: 0.18)) { image = q.picture } }
-                if let m = await Images.shared.melt(url, .page) { withAnimation(.easeOut(duration: 0.25)) { image = m.picture } }
-            }
+            .task(id: url) { if !url.isEmpty, let m = await Images.shared.melt(url, .page), !Task.isCancelled { done = (url, m.picture) } }
             .accessibilityHidden(true)
     }
 }

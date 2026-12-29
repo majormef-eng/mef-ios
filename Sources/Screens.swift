@@ -18,17 +18,14 @@ struct HomeView: View {
     private let player = Player.shared
     @State private var period = "week"
     @State private var charts: [String: [Track]] = [:]
-    @State private var tuning = false
-    @State private var height = PresentationDetent.medium
-    /// the lists have come over the ocean
-    @State private var over = false
+    @State private var place = Place()
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
                 #if targetEnvironment(simulator)
-                if !Tour.words.low { hero }
+                if !Tour.words.low { Hero() }
                 #else
-                hero
+                Hero()
                 #endif
                 if store.winter { NewYear() }
                 if let new = store.release { NewVersion(release: new).padding(.horizontal, Look.side).padding(.top, 14) }
@@ -51,50 +48,10 @@ struct HomeView: View {
             }.padding(.bottom, 28)
         }
         .ignoresSafeArea(edges: .top).shade(store.scene ? .black.opacity(0.6) : .black, after: 290)
-        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 150 } action: { _, v in withAnimation(.easeInOut(duration: 0.5)) { over = v } }
-        .background { if store.scene { stage.ignoresSafeArea() } }
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 150 } action: { _, v in withAnimation(.easeInOut(duration: 0.5)) { place.over = v } }
+        .background { if store.scene { Stage(place: place).ignoresSafeArea() } }
         .navigationTitle("Главная").toolbarTitleDisplayMode(.inlineLarge).toolbar { Corner() }
         .refreshable { await store.loadHome() }
-        .sheet(isPresented: $tuning) { WaveSettings().presentationDetents([.medium, .tall], selection: $height).sheetBack() }
-        #if targetEnvironment(simulator)
-        .onChange(of: Tour.words.tuning) { height = Tour.words.tuning == 2 ? .tall : .medium; tuning = Tour.words.tuning > 0 }
-        #endif
-    }
-    private var on: Bool { player.isWave && player.playing }
-    private var wave: some View { FieldView(mode: store.shownVisual, playing: player.playing, hero: true, snow: store.winter) }
-    /// The ocean under the whole page. It stays where it is and grows darker as the lists come over it.
-    private var stage: some View {
-        wave.overlay { LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: .black.opacity(0.14), location: 0.62), .init(color: .black.opacity(0.3), location: 1)], startPoint: .top, endPoint: .bottom) }
-            .overlay { Color.black.opacity(over ? 0.4 : 0) }
-    }
-    private var hero: some View {
-        ZStack(alignment: .bottomLeading) {
-            if store.scene { Color.clear }
-            else {
-                // pulled down it grows, scrolled away it stays a little behind
-                wave.visualEffect { v, g in
-                    let y = g.frame(in: .scrollView).minY, h = max(1, g.size.height)
-                    return v.scaleEffect((h + max(0, y)) / h, anchor: .bottom).offset(y: y < 0 ? -y * 0.35 : 0)
-                }.clipShape(Above())
-                LinearGradient(stops: [.init(color: .clear, location: 0.62), .init(color: .black.opacity(0.6), location: 0.86), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
-            }
-            HStack(alignment: .bottom, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Моя волна").font(.hero(32)).tracking(-1.1).foregroundStyle(.white)
-                    Text(like).font(.body(15)).tracking(-0.2).foregroundStyle(.white.opacity(0.64)).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                Round(icon: "slider.horizontal.3", name: "Настроить волну", side: 46) { tuning = true }.padding(.bottom, 6)
-                PlayRound(on: on) { player.isWave ? player.toggle() : player.playWave() }
-            }.padding(.horizontal, Look.side).padding(.bottom, 8).cascade(0)
-        }.frame(height: 420).frame(maxWidth: .infinity)
-    }
-    /// what the wave is made of: the names say more than "for you"
-    private var like: String {
-        if !store.style.isEmpty { return "В стиле: \(store.style)" }
-        var names: [String] = []
-        for t in store.forYou where !names.contains(t.artist) { names.append(t.artist); if names.count == 2 { break } }
-        return names.isEmpty ? "Музыка, которая не кончается" : names.joined(separator: ", ") + " и похожие"
     }
     @ViewBuilder private var picks: some View {
         if store.user != nil, !store.mixes.isEmpty {
@@ -121,12 +78,70 @@ struct HomeView: View {
                     HStack(spacing: 4) { Text(HomeView.periods.first { $0.0 == period }!.1).font(.body(15)); Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)) }.foregroundStyle(Look.dim).padding(.vertical, 12).contentShape(.rect)
                 }.padding(.trailing, Look.side)
             }
-        Group { if list.isEmpty { Waiting(rows: 4) } else { Columns(tracks: list, ranked: true).id(period) } }.transition(.opacity).animation(.easeOut(duration: 0.25), value: period)
+        ZStack(alignment: .top) { if list.isEmpty { Waiting(rows: 4, ranked: true).transition(.opacity) } else { Columns(tracks: list, ranked: true).id(period).transition(.opacity) } }.animation(.easeOut(duration: 0.25), value: period)
             .task(id: period) {
                 guard charts[period] == nil else { return }
                 do { let new = try await ChartView.read(period); withAnimation(.easeOut(duration: 0.25)) { charts[period] = new } }
                 catch is CancellationError {} catch { store.say(error.localizedDescription) }
             }
+    }
+}
+
+/// Whether the lists have come over the ocean.
+@MainActor @Observable private final class Place { var over = false }
+/// The ocean under the whole page. It stays where it is and grows darker as the lists come over it.
+private struct Stage: View {
+    let place: Place
+    var body: some View {
+        Sea(seen: true).overlay { LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: .black.opacity(0.14), location: 0.62), .init(color: .black.opacity(0.3), location: 1)], startPoint: .top, endPoint: .bottom) }
+            .overlay { Color.black.opacity(place.over ? 0.4 : 0) }
+    }
+}
+/// The wave behind the title: it alone knows whether the music plays, the page around it is not made again for that.
+private struct Sea: View {
+    var seen: Bool
+    var body: some View { FieldView(mode: Store.shared.shownVisual, playing: Player.shared.playing, hero: true, snow: Store.shared.winter, seen: seen) }
+}
+private struct Hero: View {
+    private let store = Store.shared
+    private let player = Player.shared
+    @State private var tuning = false
+    @State private var height = PresentationDetent.medium
+    @State private var seen = true
+    private var on: Bool { player.isWave && player.playing }
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            if store.scene { Color.clear }
+            else {
+                // pulled down it grows, scrolled away it stays a little behind
+                Sea(seen: seen).visualEffect { v, g in
+                    let y = g.frame(in: .scrollView).minY, h = max(1, g.size.height)
+                    return v.scaleEffect((h + max(0, y)) / h, anchor: .bottom).offset(y: y < 0 ? -y * 0.35 : 0)
+                }.clipShape(Above())
+                LinearGradient(stops: [.init(color: .clear, location: 0.62), .init(color: .black.opacity(0.6), location: 0.86), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
+            }
+            HStack(alignment: .bottom, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Моя волна").font(.hero(32)).tracking(-1.1).foregroundStyle(.white)
+                    Text(like).font(.body(15)).tracking(-0.2).foregroundStyle(.white.opacity(0.64)).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Round(icon: "slider.horizontal.3", name: "Настроить волну", side: 46) { tuning = true }.padding(.bottom, 6)
+                PlayRound(on: on) { player.isWave ? player.toggle() : player.playWave() }
+            }.padding(.horizontal, Look.side).padding(.bottom, 8).cascade(0)
+        }.frame(height: 420).frame(maxWidth: .infinity)
+        .onScrollVisibilityChange(threshold: 0.01) { seen = $0 }
+        .sheet(isPresented: $tuning) { WaveSettings().presentationDetents([.medium, .tall], selection: $height).sheetBack() }
+        #if targetEnvironment(simulator)
+        .onChange(of: Tour.words.tuning) { height = Tour.words.tuning == 2 ? .tall : .medium; tuning = Tour.words.tuning > 0 }
+        #endif
+    }
+    /// what the wave is made of: the names say more than "for you"
+    private var like: String {
+        if !store.style.isEmpty { return "В стиле: \(store.style)" }
+        var names: [String] = []
+        for t in store.forYou where !names.contains(t.artist) { names.append(t.artist); if names.count == 2 { break } }
+        return names.isEmpty ? "Музыка, которая не кончается" : names.joined(separator: ", ") + " и похожие"
     }
 }
 
@@ -188,9 +203,12 @@ struct WaveSettings: View {
 struct SearchView: View {
     private enum Part: String, CaseIterable { case all = "Всё", tracks = "Треки", albums = "Альбомы", artists = "Исполнители" }
     @State private var query = ""
-    @State private var tracks: [Track] = []
-    @State private var albums: [Album] = []
-    @State private var artists: [Album] = []
+    private struct Answer { var id = 0, tracks: [Track] = [], albums: [Album] = [], artists: [Album] = []; var none: Bool { tracks.isEmpty && albums.isEmpty && artists.isEmpty } }
+    @State private var answer = Answer()
+    private var tracks: [Track] { answer.tracks }
+    private var albums: [Album] { answer.albums }
+    private var artists: [Album] { answer.artists }
+    @State private var spot = ScrollPosition(edge: .top)
     @State private var part = Part.all
     @State private var busy = false
     @State private var error: String?
@@ -201,26 +219,30 @@ struct SearchView: View {
     @State private var shown = ""
     private var asked: String { query.trimmingCharacters(in: .whitespaces) }
     /// one of the four faces of the page: they melt into each other
-    private var face: Int { asked.isEmpty ? 0 : error != nil ? 2 : !tracks.isEmpty || !albums.isEmpty || !artists.isEmpty ? 3 : busy || shown != asked ? 1 : 4 }
+    private var face: Int { asked.isEmpty ? 0 : error != nil ? 2 : !answer.none ? 3 : busy || shown != asked ? 1 : 4 }
     private func show(_ o: JSON) {
-        withAnimation(.easeOut(duration: 0.25)) {
-            tracks = Track.list(o["tracks"]); albums = o["albums"].list.compactMap { Album($0) }; artists = o["artists"].list.compactMap { Album($0) }
-        }
+        var new = Answer(id: answer.id, tracks: Track.list(o["tracks"]), albums: o["albums"].list.compactMap { Album($0) }, artists: o["artists"].list.compactMap { Album($0) })
         shown = asked
+        // the same answer again: nothing on the page moves
+        if new.tracks.map(\.id) == tracks.map(\.id), new.albums.map(\.id) == albums.map(\.id), new.artists.map(\.id) == artists.map(\.id) { return }
+        new.id += 1
+        if !answer.none { spot.scrollTo(edge: .top) }
+        withAnimation(.easeOut(duration: 0.22)) { answer = new }
     }
     var body: some View {
         ScrollView {
-            Group {
+            // one over the other: what leaves does not push what comes
+            ZStack(alignment: .top) {
                 switch face {
-                case 0: start
-                case 1: Waiting(rows: 9).padding(.top, 12)
-                case 2: Notice(icon: "wifi.slash", title: "Поиск не ответил", text: error ?? "") { run += 1 }
-                case 3: results
-                default: Notice(icon: "magnifyingglass", title: "Ничего не нашлось", text: "Попробуй написать иначе.")
+                case 0: start.transition(.opacity)
+                case 1: Waiting(rows: 9).padding(.top, 12).transition(.opacity)
+                case 2: Notice(icon: "wifi.slash", title: "Поиск не ответил", text: error ?? "") { run += 1 }.transition(.opacity)
+                case 3: results.id(answer.id).transition(.opacity)
+                default: Notice(icon: "magnifyingglass", title: "Ничего не нашлось", text: "Попробуй написать иначе.").transition(.opacity)
                 }
-            }.transition(.opacity).padding(.bottom, 28)
+            }.frame(maxWidth: .infinity).padding(.bottom, 28).animation(.easeOut(duration: 0.22), value: face)
         }
-        .animation(.easeOut(duration: 0.22), value: face)
+        .scrollPosition($spot)
         .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Поиск").toolbarTitleDisplayMode(.inlineLarge).toolbar { Corner() }
         .safeAreaBar(edge: .top, spacing: 0) { Seeker(text: $query, hint: "Треки, альбомы, исполнители") }
@@ -230,7 +252,7 @@ struct SearchView: View {
         .task(id: "\(run) \(query)") {
             let q = asked
             error = nil
-            guard !q.isEmpty else { tracks = []; albums = []; artists = []; part = .all; return }
+            guard !q.isEmpty else { answer = Answer(id: answer.id + 1); part = .all; shown = ""; busy = false; return }
             if q != shown { shown = "" }
             do {
                 // the same words as before: the old answer at once, the new one after it
@@ -245,7 +267,7 @@ struct SearchView: View {
                 busy = false
                 saved = ([q] + recent.filter { $0.lowercased() != q.lowercased() }).prefix(12).joined(separator: "\n")
                 _ = try? await API.shared.post("events/search", ["query": q])
-            } catch is CancellationError {} catch { busy = false; if tracks.isEmpty && albums.isEmpty { self.error = error.localizedDescription } }
+            } catch is CancellationError {} catch { busy = false; if answer.none { self.error = error.localizedDescription } }
         }
     }
     private var start: some View {
@@ -297,19 +319,20 @@ struct SearchView: View {
                     }
                 }.padding(.horizontal, Look.side)
             }.padding(.top, 8).padding(.bottom, 6).sensoryFeedback(.selection, trigger: part)
-            Group {
+            ZStack(alignment: .top) {
                 switch part {
-                case .all:
+                case .all: VStack(spacing: 0) {
                     top
                     if !tracks.isEmpty { Heading("Треки"); TrackList(tracks: Array(tracks.prefix(5)), tap: { play(tracks, $0) }) }
                     if !albums.isEmpty { Heading("Альбомы"); Shelf(items: albums) { a in Button { open(a, artist: false) } label: { Card(title: a.title, note: a.artist, cover: a.cover, side: 148) }.buttonStyle(Press()) } }
                     if artists.count > 1 { Heading("Исполнители"); Shelf(items: artists) { a in Button { open(a, artist: true) } label: { Card(title: a.title, note: "", cover: a.cover, side: 112, round: true) }.buttonStyle(Press()) } }
                     if tracks.count > 5 { Heading("Ещё треки"); TrackList(tracks: Array(tracks.dropFirst(5)), tap: { play(tracks, $0 + 5) }) }
-                case .tracks: TrackList(tracks: tracks, tap: { play(tracks, $0) })
-                case .albums: ForEach(albums) { a in Button { open(a, artist: false) } label: { line(a, a.artist) }.buttonStyle(RowPress()) }
-                case .artists: ForEach(artists) { a in Button { open(a, artist: true) } label: { line(a, "Исполнитель", round: true) }.buttonStyle(RowPress()) }
+                    }.transition(.opacity)
+                case .tracks: TrackList(tracks: tracks, tap: { play(tracks, $0) }).transition(.opacity)
+                case .albums: VStack(spacing: 0) { ForEach(albums) { a in Button { open(a, artist: false) } label: { line(a, a.artist) }.buttonStyle(RowPress()) } }.transition(.opacity)
+                case .artists: VStack(spacing: 0) { ForEach(artists) { a in Button { open(a, artist: true) } label: { line(a, "Исполнитель", round: true) }.buttonStyle(RowPress()) } }.transition(.opacity)
                 }
-            }.transition(.opacity)
+            }
         }
     }
     private func line(_ a: Album, _ note: String, round: Bool = false) -> some View {
@@ -377,38 +400,57 @@ private struct GenreTile: View {
 
 // ---------- the library
 
+/// Your music: what you love stands first and large, the rest one touch away, and below it the people and records your likes are made of.
 struct LibraryView: View {
     private let store = Store.shared
     @State private var naming = false
     @State private var renaming: Playlist?
     @State private var name = ""
+    @State private var people: [Loved] = []
+    @State private var records: [Loved] = []
+    private struct Loved: Identifiable { let id: String, title: String, note: String, cover: String, page: Page }
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                line("Любимые", "heart", count(store.likes.count), .likes, needsUser: true)
-                line("Загрузки", "arrow.down.circle", count(store.downloads.count), .downloads)
-                line("С телефона", "folder", count(store.locals.count), .locals)
-                line("История", "clock", "", .history, needsUser: true, last: true)
-            }.padding(.top, 4).cascade(0)
-            Heading("Плейлисты").overlay(alignment: .bottomTrailing) {
-                Button { store.user == nil ? (store.showAuth = true) : (naming = true) } label: { Image(systemName: "plus").font(.system(size: 20, weight: .semibold)).foregroundStyle(store.accent).frame(width: 44, height: 44).contentShape(.rect) }.buttonStyle(Press()).padding(.trailing, 10).accessibilityLabel("Новый плейлист")
-            }.cascade(1)
-            if store.playlists.isEmpty { Text("Собери первый: нажми плюс, а потом добавляй треки через меню.").font(.body(15)).foregroundStyle(Look.dim).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Look.side) }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14, alignment: .top), GridItem(.flexible(), alignment: .top)], spacing: 20) {
-                ForEach(store.playlists) { p in
-                    NavigationLink(value: Page.playlist(p.id, p.title, p.cover)) {
+                LikesCard().padding(.horizontal, Look.side).padding(.top, 6).cascade(0)
+                HStack(spacing: 10) {
+                    tile("Загрузки", "arrow.down.circle", store.downloads.isEmpty ? "Пусто" : plural(store.downloads.count, "трек", "трека", "треков"), .downloads)
+                    tile("История", "clock", "Что играло", .history, needsUser: true)
+                    tile("С телефона", "folder", store.locals.isEmpty ? "Свои файлы" : plural(store.locals.count, "файл", "файла", "файлов"), .locals)
+                }.padding(.horizontal, Look.side).padding(.top, 10).cascade(1)
+                Heading("Плейлисты").cascade(2)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 14, alignment: .top), GridItem(.flexible(), alignment: .top)], spacing: 20) {
+                    Button { store.user == nil ? (store.showAuth = true) : (naming = true) } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Cover(url: p.cover, size: 400, corner: 12).padding(.bottom, 7)
-                            Text(p.title).font(.medium(15)).tracking(-0.15).foregroundStyle(.white).lineLimit(1)
-                            Text(plural(p.count, "трек", "трека", "треков")).font(.body(13.5)).foregroundStyle(Look.dim)
-                        }
-                    }.buttonStyle(Press())
-                    .contextMenu { Button("Переименовать", systemImage: "pencil") { name = p.title; renaming = p }; Button("Удалить", systemImage: "trash", role: .destructive) { store.attempt { try await API.shared.call("DELETE", "playlists/\(p.id)"); await store.loadLibrary() } } }
+                            Color.clear.aspectRatio(1, contentMode: .fit).overlay { Image(systemName: "plus").font(.system(size: 34, weight: .light)).foregroundStyle(.white) }.pane(12).padding(.bottom, 7)
+                            Text("Новый плейлист").font(.medium(15)).tracking(-0.15).foregroundStyle(.white)
+                            Text(store.playlists.isEmpty ? "Собери первый" : " ").font(.body(13.5)).foregroundStyle(Look.dim)
+                        }.lineLimit(1).contentShape(.rect)
+                    }.buttonStyle(Press(0.95))
+                    ForEach(store.playlists) { p in
+                        NavigationLink(value: Page.playlist(p.id, p.title, p.cover)) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Cover(url: p.cover, size: 400, corner: 12).padding(.bottom, 7)
+                                Text(p.title).font(.medium(15)).tracking(-0.15).foregroundStyle(.white).lineLimit(1)
+                                Text(plural(p.count, "трек", "трека", "треков")).font(.body(13.5)).foregroundStyle(Look.dim)
+                            }
+                        }.buttonStyle(Press(0.95))
+                        .contextMenu { Button("Переименовать", systemImage: "pencil") { name = p.title; renaming = p }; Button("Удалить", systemImage: "trash", role: .destructive) { store.attempt { try await API.shared.call("DELETE", "playlists/\(p.id)"); await store.loadLibrary() } } }
+                    }
+                }.padding(.horizontal, Look.side).cascade(3)
+                if people.count > 2 {
+                    Heading("Твои исполнители")
+                    Shelf(items: people) { a in NavigationLink(value: a.page) { Card(title: a.title, note: a.note, cover: a.cover, side: 104, round: true) }.buttonStyle(Press(0.94)) }
                 }
-            }.padding(.horizontal, Look.side).padding(.bottom, 28).cascade(2)
+                if records.count > 1 {
+                    Heading("Альбомы, которые ты любишь")
+                    Shelf(items: records) { a in NavigationLink(value: a.page) { Card(title: a.title, note: a.note, cover: a.cover, side: 148) }.buttonStyle(Press(0.95)) }
+                }
+            }.padding(.bottom, 28)
         }
         .navigationTitle("Медиатека").toolbarTitleDisplayMode(.inlineLarge).toolbar { Corner() }
         .refreshable { await store.loadLibrary() }
+        .task(id: store.likes.count) { gather() }
         .alert("Название плейлиста", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { p in
             TextField("Название", text: $name)
             Button("Сохранить") { let t = name; name = ""; store.attempt { try await API.shared.call("PATCH", "playlists/\(p.id)", body: ["title": t]); await store.loadLibrary() } }
@@ -420,18 +462,61 @@ struct LibraryView: View {
             Button("Отмена", role: .cancel) {}
         }
     }
-    private func count(_ n: Int) -> String { n == 0 ? "" : "\(n)" }
-    private func line(_ title: String, _ icon: String, _ note: String, _ page: Page, needsUser: Bool = false, last: Bool = false) -> some View {
+    /// who and what the likes are made of, the most loved first
+    private func gather() {
+        var by: [String: [Track]] = [:], of: [String: [Track]] = [:]
+        for t in store.likes {
+            if !t.artistId.isEmpty { by[t.artistId, default: []].append(t) }
+            if !t.albumId.isEmpty, !t.albumTitle.isEmpty { of[t.albumId, default: []].append(t) }
+        }
+        let a = by.values.sorted { ($0.count, $1[0].artist) > ($1.count, $0[0].artist) }.prefix(12).map { l in Loved(id: l[0].artistId, title: l[0].artist, note: plural(l.count, "трек", "трека", "треков"), cover: l[0].cover, page: .artist(l[0].artistId, l[0].artist, "")) }
+        let r = of.values.filter { $0.count > 1 }.sorted { ($0.count, $1[0].albumTitle) > ($1.count, $0[0].albumTitle) }.prefix(12).map { l in Loved(id: l[0].albumId, title: l[0].albumTitle, note: l[0].artist, cover: l[0].cover, page: .album(l[0].albumId, l[0].albumTitle, l[0].cover)) }
+        withAnimation(.easeOut(duration: 0.25)) { people = Array(a); records = Array(r) }
+    }
+    private func tile(_ title: String, _ icon: String, _ note: String, _ page: Page, needsUser: Bool = false) -> some View {
         Button { needsUser && store.user == nil ? (store.showAuth = true) : Router.shared.open(page) } label: {
-            HStack(spacing: 16) {
-                Image(systemName: icon).font(.system(size: 21)).foregroundStyle(store.accent).frame(width: 28)
-                Text(title).font(.body(19)).tracking(-0.4).foregroundStyle(.white)
-                Spacer()
-                Text(note).font(.body(16)).monospacedDigit().foregroundStyle(Look.dim).contentTransition(.numericText())
-                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Look.dim.opacity(0.7))
-            }.padding(.horizontal, Look.side).frame(height: 52).contentShape(.rect)
-                .overlay(alignment: .bottom) { if !last { Rectangle().fill(Look.line).frame(height: 0.5).padding(.leading, Look.side) } }
-        }.buttonStyle(RowPress())
+            VStack(alignment: .leading, spacing: 0) {
+                Image(systemName: icon).font(.system(size: 22)).foregroundStyle(store.accent).frame(height: 26)
+                Spacer(minLength: 0)
+                Text(title).font(.semi(15)).tracking(-0.3).foregroundStyle(.white).minimumScaleFactor(0.85)
+                Text(note).font(.body(12.5)).foregroundStyle(Look.dim).contentTransition(.opacity)
+            }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).frame(height: 76).padding(13).contentShape(.rect).pane(18)
+        }.buttonStyle(Press(0.94))
+    }
+}
+
+/// The likes: a wide card in the colours of the last one, with the newest covers laid out like a hand of cards.
+private struct LikesCard: View {
+    private let store = Store.shared
+    @State private var open = false
+    private var covers: [String] { var all: [String] = []; for t in store.likes where !t.cover.isEmpty && !all.contains(t.cover) { all.append(t.cover); if all.count == 3 { break } }; return all }
+    var body: some View {
+        let covers = covers, n = store.likes.count
+        ZStack(alignment: .bottomLeading) {
+            Button { store.user == nil && n == 0 ? (store.showAuth = true) : Router.shared.open(.likes) } label: {
+                ZStack(alignment: .leading) {
+                    Look.surface
+                    if let first = covers.first { Glow(url: first) }
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Любимые").font(.hero(28)).tracking(-1)
+                            Text(n == 0 ? (store.user == nil ? "Войди, и они будут на всех устройствах" : "Нажимай на сердце у трека") : plural(n, "трек", "трека", "треков")).font(.body(15)).foregroundStyle(.white.opacity(0.78)).contentTransition(.numericText())
+                        }.fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }.padding(18).frame(maxHeight: .infinity, alignment: .top)
+                    HStack { Spacer(minLength: 0)
+                        ZStack {
+                            ForEach(Array(covers.enumerated().reversed()), id: \.element) { i, c in
+                                Cover(url: c, size: 400, corner: 11).frame(width: 116).shadow(color: .black.opacity(0.28), radius: 10, y: 5)
+                                    .rotationEffect(.degrees(open ? Double(i) * 9 - 5 : 0), anchor: .bottomLeading).offset(x: open ? CGFloat(i) * 13 : 0)
+                            }
+                        }.padding(.trailing, 46)
+                    }
+                }.foregroundStyle(.white).frame(height: 172).clipShape(.rect(cornerRadius: 24, style: .continuous)).contentShape(.rect)
+            }.buttonStyle(Press(0.975))
+            if n > 0 { PlayRound(side: 50) { Player.shared.play(store.likes) }.padding(18) }
+        }
+        .onAppear { if !open { withAnimation(.spring(duration: 0.7, bounce: 0.32).delay(0.15)) { open = true } } }
     }
 }
 
@@ -442,7 +527,8 @@ struct TrackPage: View {
     let title: String
     var icon = "music.note"
     var cover = ""
-    var artist = ""
+    /// nil where there is none; empty while its name is on its way: its line is kept free
+    var artist: String?
     var artistId = ""
     var note = ""
     /// nil while they are on their way
@@ -456,7 +542,6 @@ struct TrackPage: View {
     @State private var filter = ""
     @State private var finding = false
     @State private var picking = false
-    @State private var passed = false
     enum Order: String, CaseIterable { case own = "Как в списке", title = "По названию", artist = "По исполнителю", length = "По длительности" }
     @State private var order = Order.own
     @FocusState private var typing: Bool
@@ -478,21 +563,21 @@ struct TrackPage: View {
                     HStack(spacing: 8) { Image(systemName: "magnifyingglass").foregroundStyle(Look.soft); TextField("Поиск по трекам", text: $filter).focused($typing).autocorrectionDisabled(); if !filter.isEmpty { Button { filter = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Look.soft) } } }
                         .font(.body(16)).padding(.horizontal, 14).frame(height: 42).background(.white.opacity(0.13), in: .capsule).padding(.horizontal, Look.side).padding(.top, 10).transition(.opacity)
                 }
-                Group {
-                    if let failed, tracks == nil { Notice(icon: "wifi.slash", title: "Не загрузилось", text: failed, retry: retry) }
-                    else if tracks == nil { Waiting(rows: 8, bare: bare) }
-                    else if list.isEmpty { Notice(icon: "plus.circle", title: "Здесь пока пусто", text: local ? "Добавь музыку из приложения «Файлы»: MP3, M4A, FLAC или WAV." : "Треки появятся, когда ты их добавишь.") }
-                    else { TrackList(tracks: shown, ranked: ranked, bare: bare, album: bare ? artist : "", remove: remove).id(order) }
-                }.padding(.top, 10).transition(.opacity)
+                // one over the other: what leaves does not push what comes
+                ZStack(alignment: .top) {
+                    if let failed, tracks == nil { Notice(icon: "wifi.slash", title: "Не загрузилось", text: failed, retry: retry).transition(.opacity) }
+                    else if tracks == nil { Waiting(rows: 8, bare: bare, ranked: ranked).transition(.opacity) }
+                    else if list.isEmpty { Notice(icon: "plus.circle", title: "Здесь пока пусто", text: local ? "Добавь музыку из приложения «Файлы»: MP3, M4A, FLAC или WAV." : "Треки появятся, когда ты их добавишь.").transition(.opacity) }
+                    else { TrackList(tracks: shown, ranked: ranked, bare: bare, album: bare ? artist ?? "" : "", remove: remove).id(order).transition(.opacity) }
+                }.padding(.top, 10)
             }.padding(.bottom, 32)
         }
         .ignoresSafeArea(edges: .top).shade(.black, after: 330, cover: face)
         .background { Glow(url: face).ignoresSafeArea() }
-        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 365 } action: { _, v in withAnimation(.easeOut(duration: 0.2)) { passed = v } }
-        .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+        .named(title)
         .toolbar {
-            ToolbarItem(placement: .principal) { Text(title).font(.semi(16)).lineLimit(1).opacity(passed ? 1 : 0) }
-            if list.count > 12 { ToolbarItem(placement: .topBarTrailing) { Button("Найти в списке", systemImage: "magnifyingglass") { withAnimation(.easeOut(duration: 0.22)) { finding.toggle(); filter = "" }; typing = finding } } }
+            // always in its place: a button that comes later moves the bar
+            ToolbarItem(placement: .topBarTrailing) { Button("Найти в списке", systemImage: "magnifyingglass") { withAnimation(.easeOut(duration: 0.22)) { finding.toggle(); filter = "" }; typing = finding }.disabled(list.isEmpty) }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.audio], allowsMultipleSelection: true) { r in if let urls = try? r.get() { Task { await Store.shared.importFiles(urls) } } }
     }
@@ -515,8 +600,8 @@ struct TrackPage: View {
         let about = [note, total(list)].filter { !$0.isEmpty }.joined(separator: ", ")
         return VStack(alignment: .leading, spacing: 0) {
             Text(title).font(.hero(36)).tracking(-1.5).lineLimit(2).minimumScaleFactor(0.6).shadow(color: .black.opacity(0.35), radius: 14).fixedSize(horizontal: false, vertical: true)
-            if !artist.isEmpty {
-                Button { Router.shared.open(.artist(artistId, artist, "")) } label: { Text(artist).font(.semi(17)).tracking(-0.3) }.buttonStyle(Press()).padding(.top, 4)
+            if let artist {
+                Button { Router.shared.open(.artist(artistId, artist, "")) } label: { Text(artist.isEmpty ? " " : artist).font(.semi(17)).tracking(-0.3).lineLimit(1).contentTransition(.opacity) }.buttonStyle(Press()).padding(.top, 4).disabled(artist.isEmpty)
             }
             Text(about.isEmpty ? " " : about).font(.body(14)).foregroundStyle(.white.opacity(0.78)).padding(.top, 3).contentTransition(.opacity)
             HStack(spacing: 2) {
@@ -526,22 +611,39 @@ struct TrackPage: View {
                     Sign(icon: all ? "checkmark.circle.fill" : "arrow.down.circle", name: "Скачать всё", on: all) { if all { Store.shared.say("Всё уже скачано") } else { list.forEach { Store.shared.download($0) } } }
                 }
                 Sign(icon: "text.badge.plus", name: "Добавить в очередь") { player.enqueue(shown) }
-                if list.count > 3, !ranked {
+                if !ranked, tracks == nil || list.count > 3 {
                     Menu { Picker("Порядок", selection: $order.animation(.smooth(duration: 0.35))) { ForEach(Order.allCases, id: \.self) { Text($0.rawValue).tag($0) } } } label: {
                         Image(systemName: "arrow.up.arrow.down").font(.system(size: 19)).foregroundStyle(order == .own ? .white.opacity(0.82) : Store.shared.accent).frame(width: 46, height: 48).contentShape(.rect)
                     }.accessibilityLabel("Порядок треков")
                 }
                 Spacer(minLength: 0)
                 Sign(icon: "shuffle", name: "Перемешать") { player.play(shown.shuffled()) }
-                PlayRound(on: mine(shown)) { mine(shown) || paused(shown) ? player.toggle() : player.play(shown) }.padding(.leading, 6)
+                PlayThese(tracks: shown).padding(.leading, 6)
             }.padding(.leading, -11).padding(.top, 6).disabled(list.isEmpty && !local).opacity(list.isEmpty && tracks != nil && !local ? 0 : 1)
         }.foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading)
     }
-    /// what plays now was started here
-    private func here(_ shown: [Track]) -> Bool { !player.isWave && !shown.isEmpty && player.queue.first?.id == shown.first?.id && player.queue.count == shown.count }
-    private func mine(_ shown: [Track]) -> Bool { player.playing && here(shown) }
-    private func paused(_ shown: [Track]) -> Bool { !player.playing && here(shown) }
 }
+
+/// The round button of a list. It alone watches the player: a song that begins does not make the whole page again.
+private struct PlayThese: View {
+    let tracks: [Track]
+    private let player = Player.shared
+    /// what plays now was started here
+    private var here: Bool { !player.isWave && !tracks.isEmpty && player.queue.first?.id == tracks.first?.id && player.queue.count == tracks.count }
+    var body: some View { let here = here; PlayRound(on: here && player.playing) { here ? player.toggle() : player.play(tracks) } }
+}
+
+/// The name in the bar once the large one has gone up. The page under it is not made again for that.
+private struct Named: ViewModifier {
+    let name: String
+    @State private var passed = false
+    func body(content: Content) -> some View {
+        content.onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 365 } action: { _, v in withAnimation(.easeOut(duration: 0.2)) { passed = v } }
+            .navigationTitle(name).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .principal) { Text(name).font(.semi(16)).lineLimit(1).opacity(passed ? 1 : 0) } }
+    }
+}
+private extension View { func named(_ name: String) -> some View { modifier(Named(name: name)) } }
 
 struct AlbumView: View {
     let id: String, title: String, cover: String
@@ -549,7 +651,7 @@ struct AlbumView: View {
     @State private var run = 0
     var body: some View {
         let a = reader.value, artistId = a?.tracks.first?.artistId ?? ""
-        TrackPage(title: a?.title ?? title, cover: cover.isEmpty ? a?.cover ?? "" : cover, artist: a?.artist ?? "", artistId: artistId, note: (a?.year ?? 0) > 0 ? "\(a!.year)" : "", tracks: a?.tracks, bare: true, failed: reader.error, retry: { run += 1 })
+        TrackPage(title: title.isEmpty ? a?.title ?? " " : title, cover: cover.isEmpty ? a?.cover ?? "" : cover, artist: a?.artist ?? "", artistId: artistId, note: (a?.year ?? 0) > 0 ? "\(a!.year)" : "", tracks: a?.tracks, bare: true, failed: reader.error, retry: { run += 1 })
             .task(id: run) { await reader.read("album " + id, { guard let a = Album($0) else { throw APIError(message: "Альбом не найден") }; return a }) { try await Engine.shared.call("album", [id]) } }
     }
 }
@@ -575,7 +677,6 @@ struct ArtistView: View {
     @State private var reader = Reader<Artist>()
     @State private var full = false
     @State private var run = 0
-    @State private var passed = false
     var body: some View {
         let a = reader.value, face = a?.cover.isEmpty == false ? a!.cover : cover
         ScrollView {
@@ -587,7 +688,7 @@ struct ArtistView: View {
                         words(a).padding(.horizontal, Look.side)
                     }
                 }
-                Group {
+                ZStack(alignment: .top) {
                     if let a {
                         VStack(spacing: 0) {
                             if !a.tracks.isEmpty { Heading("Популярное"); Columns(tracks: a.tracks, ranked: true) }
@@ -597,17 +698,16 @@ struct ArtistView: View {
                                 Heading("Об исполнителе")
                                 Text(a.bio).font(.body(15)).lineSpacing(3).foregroundStyle(Look.soft).lineLimit(full ? nil : 5).padding(.horizontal, Look.side).contentShape(.rect).onTapGesture { withAnimation(.smooth(duration: 0.35)) { full.toggle() } }
                             }
-                        }.padding(.top, -10)
-                    } else if let error = reader.error { Notice(icon: "wifi.slash", title: "Не загрузилось", text: error) { run += 1 } }
-                    else { Waiting(rows: 5).padding(.top, 60) }
-                }.transition(.opacity)
+                        }.padding(.top, -10).transition(.opacity)
+                    } else if let error = reader.error { Notice(icon: "wifi.slash", title: "Не загрузилось", text: error) { run += 1 }.transition(.opacity) }
+                    // the same heading and the same four rows: only what is in them comes
+                    else { VStack(spacing: 0) { Heading("Популярное"); Waiting(rows: 4, ranked: true) }.padding(.top, -10).transition(.opacity) }
+                }
             }.padding(.bottom, 32)
         }
         .ignoresSafeArea(edges: .top).shade(.black, after: 330, cover: face)
         .background { Glow(url: face).ignoresSafeArea() }
-        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 365 } action: { _, v in withAnimation(.easeOut(duration: 0.2)) { passed = v } }
-        .navigationTitle(name).navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .principal) { Text(a?.name ?? name).font(.semi(16)).lineLimit(1).opacity(passed ? 1 : 0) } }
+        .named(a?.name ?? name)
         .task(id: run) {
             await reader.read("artist " + (id.isEmpty ? name : id), { Artist($0) }) {
                 var id = id
@@ -626,7 +726,7 @@ struct ArtistView: View {
         return VStack(alignment: .leading, spacing: 0) {
             Text(a?.name ?? name).font(.hero(42)).tracking(-1.9).lineLimit(2).minimumScaleFactor(0.5).shadow(color: .black.opacity(0.35), radius: 14).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 2) {
-                Text(l.isEmpty ? " " : ArtistView.crowd(l)).font(.body(15)).tracking(-0.2).foregroundStyle(.white.opacity(0.8)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(l.isEmpty ? " " : ArtistView.crowd(l)).contentTransition(.opacity).font(.body(15)).tracking(-0.2).foregroundStyle(.white.opacity(0.8)).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
                 Sign(icon: "dot.radiowaves.left.and.right", name: "Радио по исполнителю") { if let t = a?.tracks.first { Player.shared.playRadio(t) } }
                 Sign(icon: "shuffle", name: "Перемешать") { if let t = a?.tracks { Player.shared.play(t.shuffled()) } }

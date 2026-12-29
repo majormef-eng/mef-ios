@@ -34,7 +34,10 @@ import SwiftUI
     /// snow and the holiday look: on in December and January until you decide
     var winterOn = UserDefaults.standard.object(forKey: "winter") as? Bool ?? [12, 1].contains(Calendar.current.component(.month, from: .now)) { didSet { defaults.set(winterOn, forKey: "winter") } }
     var winter: Bool { winterOn }
-    /// 0 no glass, 1 on the buttons, 2 everywhere (Glass.swift)
+    /// how much the phone is asked to do (Power.swift)
+    var power = Power(rawValue: UserDefaults.standard.object(forKey: "power") as? Int ?? 2) ?? .high { didSet { defaults.set(power.rawValue, forKey: "power") } }
+    var powerAsked = UserDefaults.standard.bool(forKey: "powerAsked") { didSet { defaults.set(powerAsked, forKey: "powerAsked") } }
+    /// 0 none, 1 as iOS does it, 2 clear and everywhere (Glass.swift)
     var glassSet = UserDefaults.standard.object(forKey: "glass") as? Int ?? 2 { didSet { defaults.set(glassSet, forKey: "glass") } }
     /// the same after the saving mode
     var glass: Int { Economy.shared.lessGlass ? min(1, glassSet) : glassSet }

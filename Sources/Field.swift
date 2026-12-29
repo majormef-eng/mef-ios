@@ -1,4 +1,5 @@
-import MetalKit
+import Metal
+import os
 import SwiftUI
 
 /// The layout of Field.metal's FieldUniforms.
@@ -15,65 +16,31 @@ struct FieldView: View {
     /// stands behind the title of the home page: a figure moves to the side
     var hero = false
     var snow = false
-    var body: some View { Field(mode: mode, playing: playing, hero: hero, snow: snow && !Economy.shared.noSnow, tint: Store.shared.accent, covered: Router.shared.player).accessibilityHidden(true) }
+    /// not scrolled away
+    var seen = true
+    var body: some View { Field(mode: mode, playing: playing, hero: hero, snow: snow && !Economy.shared.noSnow && Store.shared.power != .low, tint: Store.shared.accent, covered: Router.shared.covered || !seen).accessibilityHidden(true) }
 }
 
 private struct Field: UIViewRepresentable {
     var mode: Int, playing: Bool, hero: Bool, snow: Bool, tint: Color, covered: Bool
-    func makeCoordinator() -> FieldRenderer? { MTLCreateSystemDefaultDevice().flatMap { FieldRenderer($0) } }
-    func makeUIView(context: Context) -> MTKView {
-        let v = Still(frame: .zero, device: context.coordinator?.device)
-        v.part = 0.8
-        v.delegate = context.coordinator
-        v.colorPixelFormat = .bgra8Unorm
-        v.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
-        v.autoResizeDrawable = false
-        v.isUserInteractionEnabled = false
-        v.backgroundColor = .black
-        return v
+    func makeUIView(context: Context) -> UIView {
+        guard let device = MTLCreateSystemDefaultDevice(), let r = FieldRenderer(device) else { let v = UIView(); v.backgroundColor = .black; return v }
+        return LivingView(device, r, part: 0.8, clear: false)
     }
-    func updateUIView(_ v: MTKView, context: Context) {
-        v.preferredFramesPerSecond = Economy.shared.frames || UIAccessibility.isReduceMotionEnabled ? 30 : 60
-        (v as? Still)?.asleep = covered
-        guard let r = context.coordinator else { return }
+    func updateUIView(_ v: UIView, context: Context) {
+        guard let v = v as? LivingView, let r = v.painter as? FieldRenderer else { return }
         let c = tint.resolve(in: EnvironmentValues())
-        r.brand = [c.red, c.green, c.blue, 1]
-        r.playing = playing; r.hero = hero; r.snow = snow
-        r.show(mode)
+        r.wish.withLock { $0 = .init(brand: [c.red, c.green, c.blue, 1], playing: playing, hero: hero, snow: snow, mode: mode) }
+        v.rate = Economy.shared.frames || Store.shared.power != .high || UIAccessibility.isReduceMotionEnabled ? 30 : 60
+        v.asleep = covered
     }
 }
 
-/// A picture that moves only while somebody can see it, at a part of the screen's resolution.
-final class Still: MTKView {
-    var part = 0.6
-    /// covered by something: it stands still
-    var asleep = false { didSet { if asleep != oldValue { isPaused = asleep || window == nil } } }
-    private var watch: [NSObjectProtocol] = []
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        isPaused = window == nil || asleep
-        watch.forEach(NotificationCenter.default.removeObserver)
-        watch = window == nil ? [] : [
-            NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.isPaused = true } },
-            NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.isPaused = self?.asleep ?? true } },
-        ]
-    }
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        let s = contentScaleFactor * part, size = CGSize(width: max(1, bounds.width * s), height: max(1, bounds.height * s))
-        if drawableSize != size { drawableSize = size }
-    }
-    /// nobody looks at a picture that has been scrolled away or covered
-    var seen: Bool {
-        guard let window else { return false }
-        return convert(bounds, to: window).intersects(window.bounds)
-    }
-}
-
-@MainActor private final class FieldRenderer: NSObject, MTKViewDelegate {
+private final class FieldRenderer: Painter {
     static let lights = 16000, flakes = 260
-    let device: MTLDevice
-    var brand = SIMD4<Float>(1, 0.62, 0.81, 1), playing = false, hero = false, snow = false
+    /// what the page asks for; everything else belongs to the thread that draws
+    struct Wish { var brand = SIMD4<Float>(1, 0.62, 0.81, 1), playing = false, hero = false, snow = false, mode = -1 }
+    let wish = OSAllocatedUnfairLock(initialState: Wish())
     private let line: MTLCommandQueue, points: MTLRenderPipelineState, ocean: MTLRenderPipelineState
     private var from = -1, to = -1, changed = 0.0
     private var last = 0.0, clock = 6.0, pace = 0.5, bass = 0.0, kick = 0.0
@@ -92,18 +59,24 @@ final class Still: MTKView {
             do { return try device.makeRenderPipelineState(descriptor: d) } catch { Log.add("field \(f): \(error.localizedDescription)"); return nil }
         }
         guard let points = make("fieldVertex", "fieldFragment"), let ocean = make("wholeVertex", "oceanFragment") else { return nil }
-        self.device = device; self.line = line; self.points = points; self.ocean = ocean
+        self.line = line; self.points = points; self.ocean = ocean
     }
-    func show(_ mode: Int) {
+    private func show(_ mode: Int) {
         guard mode != to else { return }
         from = to < 0 ? mode : to
         // the first figure is simply there
         changed = to < 0 ? 0 : CACurrentMediaTime()
         to = mode
     }
-    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
-    func draw(in view: MTKView) {
-        guard (view as? Still)?.seen != false, let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable, let buffer = line.makeCommandBuffer(), let e = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
+    func paint(_ drawable: CAMetalDrawable) {
+        let w = wish.withLock { $0 }
+        guard w.mode >= 0, let buffer = line.makeCommandBuffer() else { return }
+        show(w.mode)
+        let brand = w.brand, playing = w.playing, hero = w.hero, snow = w.snow, pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = drawable.texture
+        pass.colorAttachments[0].loadAction = .clear; pass.colorAttachments[0].storeAction = .store
+        pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
+        guard let e = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
         let now = CACurrentMediaTime(), dt = min(0.1, max(0, now - last)), l = playing ? Pulse.now : Pulse.Level()
         last = now
         // the music speeds the clock up and slows it down, it never jumps
@@ -112,7 +85,7 @@ final class Still: MTKView {
         bass += (Double(l.bass) - bass) * (1 - exp(-dt / 0.09))
         kick += (Double(l.kick) - kick) * (1 - exp(-dt / (Double(l.kick) > kick ? 0.03 : 0.16)))
         let blend = Float(min(1, (now - changed) / 1.5))
-        var u = FieldUniforms(brand: brand, size: [Float(view.drawableSize.width), Float(view.drawableSize.height)], time: Float(clock), bass: Float(bass), kick: Float(kick),
+        var u = FieldUniforms(brand: brand, size: [Float(drawable.texture.width), Float(drawable.texture.height)], time: Float(clock), bass: Float(bass), kick: Float(kick),
                               play: Float((pace - 0.42) / 0.58), blend: blend, snow: snow ? 1 : 0, hero: hero ? 1 : 0)
         u.from = Int32(from); u.to = Int32(to)
         u.sea = to == 2 ? (from == 2 ? 1 : max(0, blend * 2 - 1)) : from == 2 ? max(0, 1 - blend * 3) : 0

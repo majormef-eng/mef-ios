@@ -15,7 +15,7 @@ import SwiftUI
     /// what moves, one thing after another, while the screen is filmed; every motion says how even its frames came
     private static func move(_ path: String) async {
         let store = Store.shared, router = Router.shared, player = Player.shared
-        store.onboarded = true
+        store.onboarded = true; store.powerAsked = true
         for _ in 0..<60 where store.chart.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
         let chart = store.chart
         guard chart.count > 40, let data = try? Data(contentsOf: URL(filePath: path)) else { return }
@@ -115,7 +115,7 @@ import SwiftUI
         func shot(_ name: String, _ wait: Double = 1.6) async { try? await Task.sleep(for: .seconds(wait)); print("SHOT \(name)"); fflush(stdout); try? await Task.sleep(for: .seconds(3)) }
         for _ in 0..<60 where store.chart.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
         store.onboarded = false; await shot("01-welcome", 4)
-        store.onboarded = true
+        store.onboarded = true; store.powerAsked = false; await shot("01b-power-high", 3); Power.middle.use(); await shot("01c-power-middle", 2); Power.low.use(); await shot("01d-power-low", 2); Power.high.use(); store.powerAsked = true
         let chart = store.chart
         guard chart.count > 40 else { return }
         store.user = User(JSON(["id": Person.projectOwner, "username": "mef", "displayName": "MEF", "avatar": chart[7].cover]))
@@ -134,7 +134,13 @@ import SwiftUI
         pull(170); await shot("04b-likes-up", 1); pull(-110); await shot("04c-likes-down", 1)
         if let a = store.albums.dropFirst(5).first ?? store.albums.first { router.home = [.album(a.id, a.title, a.cover)]; await shot("05-album-soon", 0.5); await shot("06-album", 3) }
         if let t = chart.first { router.home = [.artist(t.artistId, t.artist, "")]; await shot("07-artist", 6) }
-        router.home = [.settings]; await shot("08-settings"); router.home = [.looks]; await shot("09-looks")
+        for g in 0..<3 {
+            store.glassSet = g
+            router.home = [.settings]; await shot("08-settings-\(g)"); router.home = [.looks]; await shot("09-looks-\(g)", 1.2); pull(330); await shot("09b-looks-\(g)", 1)
+            router.home = []; await shot("09c-home-\(g)", 1.2)
+            store.asked = Asked(track: chart[2]); await shot("09d-actions-\(g)", 1.2); store.asked = nil; try? await Task.sleep(for: .seconds(1))
+        }
+        router.home = [.looks]
         store.visual = 2; await shot("10-looks-ocean", 2)
         router.home = [.youtube]; await shot("10a-youtube-off")
         YouTube.shared.picture(.init(text: "ABC-DEF-GHIJ", link: URL(string: "https://www.google.com/device")!), on: false); await shot("10b-youtube-code")
@@ -144,7 +150,7 @@ import SwiftUI
         store.sceneOn = true; store.visual = 2
         router.home = []; await shot("12-home-wide", 2); store.sceneOn = false
         router.tab = .friends; await shot("13a-friends")
-        router.tab = .library; await shot("13-library")
+        router.tab = .library; await shot("13-library", 2); pull(560); await shot("13b-library-low", 1); pull(0)
         router.tab = .search; await shot("14-search", 9)
         words.query = "arctic"; await shot("14b-results", 8); words.query = ""
         router.search = []; router.tab = .home
@@ -184,7 +190,7 @@ import SwiftUI
     /// the light on the words, stopped every 180 ms: on pause a picture shows exactly that moment
     private static func sung(_ path: String) async {
         let store = Store.shared, player = Player.shared
-        store.onboarded = true
+        store.onboarded = true; store.powerAsked = true
         for _ in 0..<60 where store.chart.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
         guard let data = try? Data(contentsOf: URL(filePath: path)) else { return }
         for t in store.chart.prefix(40) {

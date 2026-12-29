@@ -9,7 +9,7 @@ enum Look {
     static let raised = Color(hex: 0x2C2C2E)
     static let text = Color.white
     static let soft = Color.white.opacity(0.72)
-    static let dim = Color(hex: 0x98989F)
+    static let dim = Color.white.opacity(0.6)
     static let line = Color.white.opacity(0.12)
     static let accents: [(String, Int)] = [("Белый", 0xFFFFFF), ("Розовый", 0xFF9ECF), ("Красный", 0xFF7B7B), ("Оранжевый", 0xFFB36B), ("Жёлтый", 0xFFE07A), ("Фисташковый", 0xDCF4CA),
         ("Зелёный", 0x8BEFA6), ("Бирюзовый", 0x7FE3DD), ("Голубой", 0x8CCBFF), ("Синий", 0x8E9BFF), ("Фиолетовый", 0xC6A2FF)]
@@ -153,8 +153,9 @@ struct Cover: View {
             }
             .clipShape(.rect(cornerRadius: corner)).overlay { if edge { RoundedRectangle(cornerRadius: corner).strokeBorder(.white.opacity(0.1), lineWidth: 0.6) } }
             .task(id: url) {
-                image = Images.shared.ready(url, size)
-                if image == nil { let had = Images.shared.best(url) != nil, i = await Images.shared.load(url, size); withAnimation(had ? nil : .easeOut(duration: 0.22)) { image = i } }
+                if let r = Images.shared.ready(url, size) { if image != nil, image !== r { image = r }; return }
+                if image != nil { image = nil }
+                do { let had = Images.shared.best(url) != nil, i = await Images.shared.load(url, size); withAnimation(had ? nil : .easeOut(duration: 0.22)) { image = i } }
             }
             .accessibilityHidden(true)
     }
@@ -222,7 +223,7 @@ struct TrackRow: View {
                         Group { if bare && on { Bars(moving: player.playing, color: store.accent) } else { Text("\(rank)").font(bare ? .medium(15) : .semi(16)).monospacedDigit().foregroundStyle(bare ? .white.opacity(0.42) : Look.text) } }.frame(width: bare ? 24 : 22)
                     }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(track.title).font(on ? .semi(16) : .body(16)).tracking(-0.15).foregroundStyle(on ? store.accent : Look.text)
+                        Text(track.title).font(.body(16)).tracking(-0.15).foregroundStyle(on ? store.accent : Look.text)
                         HStack(spacing: 4) {
                             if store.isSaved(track) { Image(systemName: "arrow.down.circle.fill").font(.system(size: 11)).foregroundStyle(store.accent).transition(.scale.combined(with: .opacity)) }
                             if track.artist != album { Text(track.artist).font(.body(13.5)).foregroundStyle(.white.opacity(0.7)) }
@@ -234,9 +235,19 @@ struct TrackRow: View {
             }.buttonStyle(RowPress())
             Button { store.asked = Asked(track: track, remove: remove) } label: {
                 Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white.opacity(0.62)).frame(width: 50, height: 52).contentShape(.rect)
-            }.buttonStyle(Press()).accessibilityLabel("Действия с треком")
+            }.buttonStyle(Press(0.86)).accessibilityLabel("Действия с треком")
         }
         .animation(.smooth(duration: 0.3), value: on)
+        .contextMenu {
+            if !track.isLocal { let liked = store.likedIds.contains(track.id); Button(liked ? "Убрать из любимых" : "Мне нравится", systemImage: liked ? "heart.slash" : "heart") { store.toggleLike(track) } }
+            Button("Играть следующим", systemImage: "text.line.first.and.arrowtriangle.forward") { player.playNext(track) }
+            Button("Добавить в очередь", systemImage: "text.badge.plus") { player.enqueue(track) }
+            if !track.isLocal {
+                Button("Открыть альбом", systemImage: "square.stack") { Router.shared.album(of: track) }
+                Button("К исполнителю", systemImage: "person") { Router.shared.artist(of: track) }
+            }
+            Button("Ещё…", systemImage: "ellipsis") { store.asked = Asked(track: track, remove: remove) }
+        }
     }
 }
 
@@ -391,12 +402,15 @@ struct Card: View {
 /// Where rows will be in a moment: the page has its shape before its content.
 struct Waiting: View {
     var rows = 7
+    /// rows without a cover, with a number
     var bare = false
+    var ranked = false
     var body: some View {
         VStack(spacing: 0) {
             ForEach(0..<rows, id: \.self) { i in
                 HStack(spacing: 13) {
-                    if !bare { RoundedRectangle(cornerRadius: 6).frame(width: 48, height: 48) }
+                    if !bare { RoundedRectangle(cornerRadius: 7).frame(width: 48, height: 48) }
+                    if bare || ranked { RoundedRectangle(cornerRadius: 4).frame(width: 14, height: 11).frame(width: 23) }
                     VStack(alignment: .leading, spacing: 8) {
                         RoundedRectangle(cornerRadius: 4).frame(width: [168, 124, 190, 142][i % 4], height: 11)
                         RoundedRectangle(cornerRadius: 4).frame(width: [92, 110, 76, 100][i % 4], height: 9)
@@ -429,9 +443,12 @@ struct Notice: View {
         guard value == nil else { return }
         error = nil
         let born = Date.now
-        if !key.isEmpty, let old = await Recall.read(key), let v = try? make(old) { set(v, born) }
+        var before: JSON?
+        if !key.isEmpty, let old = await Recall.read(key), let v = try? make(old) { before = old; set(v, born) }
         do {
             let fresh = try await load(), v = try make(fresh)
+            // the same answer as last time: the page is not touched
+            if value != nil, let a = before?.raw as? NSObject, let b = fresh.raw as? NSObject, a == b { return }
             // the page is still sliding in: its rows wait until it stands
             let left = 0.42 - Date.now.timeIntervalSince(born)
             if value == nil, left > 0 { try await Task.sleep(for: .seconds(left)) }

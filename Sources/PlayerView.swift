@@ -109,46 +109,21 @@ struct PlayerView: View {
             if !t.isLocal {
                 Button { store.toggleLike(t) } label: {
                     Image(systemName: liked ? "heart.fill" : "heart").font(.system(size: 17, weight: .semibold)).foregroundStyle(liked ? store.accent : .white)
-                        .contentTransition(.symbolEffect(.replace)).symbolEffect(.bounce.up, value: liked).frame(width: 36, height: 36).background(.white.opacity(0.15), in: .circle).contentShape(.circle)
-                }.buttonStyle(Press()).accessibilityLabel("Мне нравится").sensoryFeedback(.impact(weight: .light), trigger: liked)
+                        .contentTransition(.symbolEffect(.replace)).symbolEffect(.bounce.up, value: liked).frame(width: 36, height: 36).contentShape(.circle).floating(.circle)
+                }.buttonStyle(Press(0.86)).accessibilityLabel("Мне нравится").sensoryFeedback(.impact(weight: .light), trigger: liked)
             }
-            Button { store.asked = Asked(track: t) } label: { Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).frame(width: 36, height: 36).background(.white.opacity(0.15), in: .circle).contentShape(.circle) }
-                .buttonStyle(Press()).accessibilityLabel("Действия с треком")
+            Button { store.asked = Asked(track: t) } label: { Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).frame(width: 36, height: 36).contentShape(.circle).floating(.circle) }
+                .buttonStyle(Press(0.86)).accessibilityLabel("Действия с треком")
         }.animation(.smooth(duration: 0.35), value: t.id)
     }
-    @State private var held: Double?
     private func panel(_ t: Track) -> some View {
         VStack(spacing: 0) {
             if let r = Rooms.shared.room { Button { room = true } label: { Label("\(r.status), \(r.count)", systemImage: "person.2.fill").font(.semi(13)).foregroundStyle(store.accent).contentTransition(.opacity) }.buttonStyle(Press()).padding(.bottom, 10) }
             if pane == .cover { head(t).padding(.bottom, 20).transition(.opacity.combined(with: .offset(y: -16))) }
-            line(t)
-            controls.padding(.top, 10)
+            TimeLine(track: t, small: pane != .cover)
+            Controls().padding(.top, 10)
             bottom(t).padding(.top, 16)
         }.padding(.horizontal, 26)
-    }
-    private func line(_ t: Track) -> some View {
-        let long = max(player.duration, 1), at = held ?? player.position
-        return VStack(spacing: 5) {
-            WaveLine(track: t, duration: player.duration, awake: router.player) { held = $0 }.frame(height: pane == .cover ? 58 : 40)
-            HStack { Text(clock(at)); Spacer(); Text("-" + clock(max(0, player.duration - at))) }.font(.medium(12)).monospacedDigit().foregroundStyle(.white.opacity(held == nil ? 0.74 : 1))
-        }
-        .accessibilityElement(children: .ignore).accessibilityLabel("Перемотка").accessibilityValue("\(clock(player.position)) из \(clock(player.duration))")
-        .accessibilityAdjustableAction { player.seek(min(long, max(0, player.position + ($0 == .increment ? 15 : -15)))) }
-    }
-    @State private var steps = (back: 0, on: 0)
-    private var controls: some View {
-        HStack(spacing: 0) {
-            Button { steps.back += 1; player.previous() } label: { Image(systemName: "backward.fill").font(.system(size: 32)).symbolEffect(.wiggle.left, value: steps.back) }.buttonStyle(Touch(side: 76)).accessibilityLabel("Предыдущий трек")
-            Spacer(minLength: 0)
-            Button { player.toggle() } label: {
-                ZStack {
-                    if player.buffering { ProgressView().controlSize(.large).tint(.white).transition(.opacity) }
-                    else { Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 48)).contentTransition(.symbolEffect(.replace.downUp)).transition(.opacity) }
-                }.animation(.easeOut(duration: 0.2), value: player.buffering)
-            }.buttonStyle(Touch(side: 88)).accessibilityLabel(player.playing ? "Пауза" : "Играть").sensoryFeedback(.impact(weight: .medium), trigger: player.playing)
-            Spacer(minLength: 0)
-            Button { steps.on += 1; player.next() } label: { Image(systemName: "forward.fill").font(.system(size: 32)).symbolEffect(.wiggle.right, value: steps.on) }.buttonStyle(Touch(side: 76)).accessibilityLabel("Следующий трек")
-        }.foregroundStyle(.white).padding(.horizontal, 16)
     }
     private func bottom(_ t: Track) -> some View {
         HStack(spacing: 0) {
@@ -167,7 +142,7 @@ struct PlayerView: View {
                         Button("Сохранить файлом", systemImage: "square.and.arrow.up") { store.handOut(t) }
                     } label: { sign }
                 } else { Button { store.isSaved(t) ? store.say("Трек уже скачан") : store.download(t) } label: { sign } }
-            }.buttonStyle(Press()).foregroundStyle(store.isSaved(t) ? store.accent : Look.soft).accessibilityLabel("Скачать")
+            }.buttonStyle(Press(0.88)).foregroundStyle(store.isSaved(t) ? store.accent : Look.soft).accessibilityLabel("Скачать")
             Spacer(minLength: 0)
             RoutePicker().frame(width: 46, height: 44).accessibilityLabel("Наушники и колонки")
             Spacer(minLength: 0)
@@ -179,7 +154,41 @@ struct PlayerView: View {
         return Button { withAnimation(PlayerView.move) { pane = on ? .cover : target } } label: {
             Image(systemName: icon).font(.system(size: 20, weight: .medium)).foregroundStyle(on ? .black : Look.soft)
                 .frame(width: 46, height: 34).background(.white.opacity(on ? 0.92 : 0), in: .capsule).frame(height: 44).contentShape(.rect)
-        }.buttonStyle(Press()).accessibilityLabel(title).accessibilityAddTraits(on ? .isSelected : [])
+        }.buttonStyle(Press(0.88)).sensoryFeedback(.selection, trigger: on).accessibilityLabel(title).accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// The time of the song. It changes several times a second: only this is made again for it, not the whole player.
+private struct TimeLine: View {
+    let track: Track, small: Bool
+    private let player = Player.shared
+    @State private var held: Double?
+    var body: some View {
+        let t = track, long = max(player.duration, 1), at = held ?? player.position
+        return VStack(spacing: 5) {
+            WaveLine(track: t, duration: player.duration, awake: Router.shared.player) { held = $0 }.frame(height: small ? 40 : 58)
+            HStack { Text(clock(at)); Spacer(); Text("-" + clock(max(0, player.duration - at))) }.font(.medium(12)).monospacedDigit().foregroundStyle(.white.opacity(held == nil ? 0.74 : 1))
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel("Перемотка").accessibilityValue("\(clock(player.position)) из \(clock(player.duration))")
+        .accessibilityAdjustableAction { player.seek(min(long, max(0, player.position + ($0 == .increment ? 15 : -15)))) }
+    }
+}
+private struct Controls: View {
+    private let player = Player.shared
+    @State private var steps = (back: 0, on: 0)
+    var body: some View {
+        HStack(spacing: 0) {
+            Button { steps.back += 1; player.previous() } label: { Image(systemName: "backward.fill").font(.system(size: 32)).symbolEffect(.wiggle.left, value: steps.back) }.buttonStyle(Touch(side: 76)).accessibilityLabel("Предыдущий трек")
+            Spacer(minLength: 0)
+            Button { player.toggle() } label: {
+                ZStack {
+                    if player.buffering { ProgressView().controlSize(.large).tint(.white).transition(.opacity) }
+                    else { Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 48)).contentTransition(.symbolEffect(.replace.downUp)).transition(.opacity) }
+                }.animation(.easeOut(duration: 0.2), value: player.buffering)
+            }.buttonStyle(Touch(side: 88)).accessibilityLabel(player.playing ? "Пауза" : "Играть").sensoryFeedback(.impact(weight: .medium), trigger: player.playing)
+            Spacer(minLength: 0)
+            Button { steps.on += 1; player.next() } label: { Image(systemName: "forward.fill").font(.system(size: 32)).symbolEffect(.wiggle.right, value: steps.on) }.buttonStyle(Touch(side: 76)).accessibilityLabel("Следующий трек")
+        }.foregroundStyle(.white).padding(.horizontal, 16)
     }
 }
 
@@ -196,16 +205,11 @@ private struct Touch: ButtonStyle {
 /// The colours of the cover behind the player: melted and moving, or standing still.
 private struct Light: View {
     let cover: String
-    @State private var glow: UIImage?
     var body: some View {
         ZStack {
-            Color.black
-            if let glow = glow ?? Images.shared.ready(cover, melted: .page)?.glow { Image(uiImage: glow).resizable().interpolation(.high).id(cover).transition(.opacity) }
+            Glow(url: cover)
             if !cover.isEmpty, Store.shared.silk, !Economy.shared.calm { SilkView(cover: cover, playing: Player.shared.playing, awake: Router.shared.player) }
         }.ignoresSafeArea()
-        .task(id: cover) {
-            if let q = await Images.shared.quick(cover, .page) { withAnimation(.smooth(duration: 0.6)) { glow = q.glow } }
-        }
     }
 }
 

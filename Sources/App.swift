@@ -54,6 +54,8 @@ enum Page: Hashable {
     private static func first(_ artists: String) -> String {
         artists.components(separatedBy: CharacterSet(charactersIn: ",;&")).first?.components(separatedBy: " feat").first?.trimmingCharacters(in: .whitespaces) ?? artists
     }
+    /// back to the first page of the open part
+    func root() { switch tab { case .home: home = []; case .friends: friends = []; case .library: library = []; case .search: search = [] } }
     private func push(_ p: Page) {
         switch tab {
         case .home: home.append(p)
@@ -81,8 +83,9 @@ enum Page: Hashable {
                 #endif
                 if !opened { Splash { opened = true }.zIndex(2) }
                 if !store.onboarded { Onboarding().transition(.opacity) }
+                else if !store.powerAsked, opened { PowerPage { store.powerAsked = true }.transition(.opacity).zIndex(1).onAppear { if UserDefaults.standard.object(forKey: "power") == nil, Power.fits != .high { Power.fits.use() } } }
             }
-            .animation(.easeInOut(duration: 0.45), value: store.onboarded)
+            .animation(.easeInOut(duration: 0.45), value: store.onboarded).animation(.easeInOut(duration: 0.45), value: store.powerAsked || !opened)
             .tint(store.accent)
             .preferredColorScheme(.dark)
             .task { Images.shared.limit(store.cacheLimit); Player.shared.prepare(); await store.start() }
@@ -94,20 +97,74 @@ enum Page: Hashable {
     }
 }
 
-struct Root: View {
+/// The pages under the player. They do not know whether it is open: opening it makes nothing here again.
+private struct Pages: View {
     @Bindable private var router = Router.shared
-    @Bindable private var store = Store.shared
-    @Environment(\.scenePhase) private var phase
+    private let store = Store.shared
     var body: some View {
+        let flat = store.glass == 0
         TabView(selection: $router.tab) {
             Tab("Главная", systemImage: "house.fill", value: Router.Tab.home) { Stack(path: $router.home) { HomeView() } }
             Tab("Друзья", systemImage: "person.2.fill", value: Router.Tab.friends) { Stack(path: $router.friends) { FriendsHome() } }.badge(store.unread)
             Tab("Медиатека", systemImage: "square.stack.fill", value: Router.Tab.library) { Stack(path: $router.library) { LibraryView() } }
             Tab("Поиск", systemImage: "magnifyingglass", value: Router.Tab.search, role: .search) { Stack(path: $router.search) { SearchView() } }
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
-        .tabViewBottomAccessory { MiniPlayer() }
-        .opacity(router.covered ? 0 : 1).accessibilityHidden(router.player)
+        // a bar that folds up changes the height of every page by 49 points, and an opened page jumps by them
+        .tabBarMinimizeBehavior(.never)
+        .modifier(Mini(on: !flat))
+        .overlay(alignment: .bottom) { if flat { FlatBar().transition(.move(edge: .bottom).combined(with: .opacity)) } }
+        .animation(.smooth(duration: 0.35), value: flat)
+    }
+}
+private struct Mini: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View {
+        if #available(iOS 26.1, *) { content.tabViewBottomAccessory(isEnabled: on) { MiniPlayer() } } else { content.tabViewBottomAccessory { if on { MiniPlayer() } } }
+    }
+}
+/// The bar of iOS is always glass. Whoever wants none gets this one: the same places, a plain ground.
+private struct FlatBar: View {
+    static let height: CGFloat = 116
+    private let router = Router.shared, store = Store.shared
+    var body: some View {
+        VStack(spacing: 6) {
+            MiniPlayer().frame(height: 54).background(Look.raised, in: .rect(cornerRadius: 14, style: .continuous)).padding(.horizontal, 8)
+            HStack(spacing: 0) {
+                tab(.home, "Главная", "house.fill"); tab(.friends, "Друзья", "person.2.fill", store.unread); tab(.library, "Медиатека", "square.stack.fill"); tab(.search, "Поиск", "magnifyingglass")
+            }.frame(height: 50)
+        }.padding(.top, 6).frame(height: FlatBar.height, alignment: .top)
+            .background { Color(hex: 0x0E0E0F).overlay(alignment: .top) { Rectangle().fill(Look.line).frame(height: 0.5) }.ignoresSafeArea(edges: .bottom) }
+            .ignoresSafeArea(.keyboard)
+    }
+    private func tab(_ t: Router.Tab, _ name: String, _ icon: String, _ count: Int = 0) -> some View {
+        let on = router.tab == t
+        return Button { on ? router.root() : (router.tab = t) } label: {
+            VStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 21, weight: .medium)).frame(height: 26)
+                    .overlay(alignment: .topTrailing) { if count > 0 { Text("\(count)").font(.semi(11)).foregroundStyle(.white).padding(.horizontal, 5).frame(minWidth: 17, minHeight: 17).background(.red, in: .capsule).offset(x: 11, y: -5) } }
+                Text(name).font(.medium(10.5))
+            }.foregroundStyle(on ? store.accent : .white.opacity(0.5)).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect)
+        }.buttonStyle(Press(0.9)).accessibilityAddTraits(on ? .isSelected : [])
+    }
+    /// a page ends above the bar
+    struct Floor: ViewModifier {
+        func body(content: Content) -> some View {
+            let flat = Store.shared.glass == 0
+            content.toolbarVisibility(flat ? .hidden : .automatic, for: .tabBar).safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: flat ? FlatBar.height : 0).allowsHitTesting(false) }
+        }
+    }
+}
+/// What is wholly behind the player is not drawn.
+private struct Veil: ViewModifier {
+    private let router = Router.shared
+    func body(content: Content) -> some View { content.opacity(router.covered ? 0 : 1).accessibilityHidden(router.player) }
+}
+
+struct Root: View {
+    @Bindable private var store = Store.shared
+    @Environment(\.scenePhase) private var phase
+    var body: some View {
+        Pages().modifier(Veil())
         .overlay { Curtain().ignoresSafeArea(.keyboard) }
         .sheet(isPresented: $store.showAuth) { AuthView().presentationDetents([.tall]).sheetBack() }
         .trackSheet()
@@ -132,7 +189,7 @@ struct Stack<Content: View>: View {
     @ViewBuilder let content: () -> Content
     var body: some View {
         NavigationStack(path: $path) {
-            Fresh { content() }.scrollContentBackground(.hidden).background(Look.canvas).navigationDestination(for: Page.self) { page in
+            Fresh { content() }.modifier(FlatBar.Floor()).scrollContentBackground(.hidden).background(Look.canvas).navigationDestination(for: Page.self) { page in
                 Group {
                     switch page {
                     case .album(let id, let title, let cover): AlbumView(id: id, title: title, cover: cover)
@@ -156,7 +213,7 @@ struct Stack<Content: View>: View {
                     case .profile(let ref): ProfileView(ref: ref)
                     case .importing: ImportView()
                     }
-                }.scrollContentBackground(.hidden).background(Look.canvas)
+                }.modifier(FlatBar.Floor()).scrollContentBackground(.hidden).background(Look.canvas)
             }
         }
     }
