@@ -29,12 +29,28 @@ import SwiftUI
             let f = Frames(); f.start(); print("MOVE \(name) at \(Int(CACurrentMediaTime() * 1000) - began) ms"); run()
             try? await Task.sleep(for: .seconds(seconds)); f.stop(); print("FRAMES \(name): \(f.report)"); fflush(stdout)
         }
-        await film("album") { let m = store.mixes[1]; router.open(.mix(m.id, m.title, m.cover)) }
-        await film("back") { router.home = [] }
-        store.likes = chart
-        await film("likes") { router.open(.likes) }
-        await film("artist") { router.open(.artist(chart[0].artistId, chart[0].artist, "")) }
+        // pages nobody has seen yet: their songs and covers come while the page is moving in
+        let fresh = store.albums.dropFirst(3).prefix(3)
+        for (n, a) in fresh.enumerated() { await film("album\(n)", 2.6) { router.open(.album(a.id, a.title, a.cover)) }; await film("back\(n)", 1.2) { router.home = [] } }
+        if let a = fresh.first { await film("album-again", 1.8) { router.open(.album(a.id, a.title, a.cover)) }; await film("back-again", 1) { router.home = [] } }
+        await film("artist", 3.4) { router.open(.artist(chart[0].artistId, chart[0].artist, "")) }
+        await film("back-artist", 1) { router.home = [] }
+        await film("likes", 1.8) { router.open(.likes) }
+        await film("tap-row", 1.8) { player.play(store.likes, at: 2) }
+        await film("scroll", 1.6) { glide(0, 620, 1.2) }
+        await film("scroll-back", 1.6) { glide(620, 0, 1.2) }
+        await film("actions", 1.8) { store.asked = Asked(track: chart[2]) }
+        await film("actions-away", 1) { store.asked = nil }
+        await film("settings", 1.6) { router.home = [.settings] }
+        await film("looks", 1.8) { router.home = [.settings, .looks] }
         router.home = []; try? await Task.sleep(for: .seconds(1))
+        await film("home-scroll", 1.8) { glide(0, 900, 1.4) }
+        await film("home-scroll-back", 1.6) { glide(900, 0, 1.2) }
+        await film("tab-search", 2) { router.tab = .search }
+        await film("search", 6) { words.query = "arctic monkeys" }
+        await film("search-more", 5) { words.query = "arctic monkeys am" }
+        await film("search-album", 2.6) { if let a = store.albums.last { router.open(.album(a.id, a.title, a.cover)) } }
+        router.search = []; words.query = ""; try? await Task.sleep(for: .seconds(1)); router.tab = .home; try? await Task.sleep(for: .seconds(1))
         await film("tab") { router.tab = .library }
         await film("tab2") { router.tab = .home }
         await film("player", 2) { router.player = true }
@@ -49,6 +65,10 @@ import SwiftUI
         await film("again", 1.4) { router.player = true }
         // a finger draws it down a little and lets it go, then all the way
         await film("draw", 1.6) { Task { for i in 0..<30 { router.pull = CGFloat(i) * 9; try? await Task.sleep(for: .milliseconds(12)) }; router.fall = 2; router.player = false } }
+    }
+    /// the page in front goes from one place to another, evenly, like after a throw
+    private static func glide(_ from: CGFloat, _ to: CGFloat, _ seconds: Double) {
+        Task { let t0 = CACurrentMediaTime(); while true { let k = min(1, (CACurrentMediaTime() - t0) / seconds), e = 1 - pow(1 - k, 3); pull(from + (to - from) * e); if k >= 1 { break }; try? await Task.sleep(for: .milliseconds(8)) } }
     }
     private static let began = Int(CACurrentMediaTime() * 1000)
     @MainActor private final class Frames: NSObject {
