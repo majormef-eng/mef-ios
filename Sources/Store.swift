@@ -259,7 +259,7 @@ import SwiftUI
             while let next = waiting.first {
                 pass.renew()
                 do { try await fetch(next); done += 1; if done == 1 && waiting.count == 1 { say("Скачано: \(next.title)") } }
-                catch { Log.add("download \(next.id): \(error.localizedDescription)"); say("Не удалось скачать «\(next.title)». \(error.localizedDescription)") }
+                catch { Log.add("download \(next.id): \(error.localizedDescription)"); Silence.shared.add(next, error, quiet: done > 0); if Silence.shared.asks == nil { say(error.localizedDescription.hasPrefix("Память") ? error.localizedDescription : "«\(next.title)» сейчас не скачать") } }
                 loading[next.id] = nil
                 waiting.removeAll { $0.id == next.id }
             }

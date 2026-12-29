@@ -51,8 +51,41 @@ import SwiftUI
 
 // ---------- the cover of the player
 
+/// How the cover in front floats: slow circles that never repeat, and a breath with the bass. It has a clock of its own that
+/// comes to rest on pause; the place in the song is nothing to it, so a finger on the time line does not shake the picture.
+@MainActor private final class Sway: NSObject {
+    var show: (CATransform3D) -> Void = { _ in }
+    private var link: CADisplayLink?, last = 0.0, phase = 0.0, pace = 0.0, breath = 0.0, ear = Pulse.Ear()
+    func run(_ on: Bool) {
+        guard on != (link != nil) else { return }
+        link?.invalidate(); link = nil
+        guard on else { return }
+        let l = CADisplayLink(target: self, selector: #selector(tick)), top: Float = Store.shared.power == .high && !Economy.shared.frames ? 120 : 60
+        l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: top, preferred: top)
+        l.add(to: .main, forMode: .common)
+        link = l; last = 0
+    }
+    @objc private func tick(_ l: CADisplayLink) {
+        let now = l.targetTimestamp, dt = last == 0 ? 0 : min(0.05, max(0, now - last)), p = Player.shared, on = p.playing && !p.buffering
+        last = now
+        let before = (phase, breath)
+        // it sets off and comes to rest like something heavy
+        pace += ((on ? 1 : 0) - pace) * (1 - exp(-dt / (on ? 1.2 : 1.5)))
+        phase += dt * pace
+        let bass = on ? Double(ear.listen().bass) : 0
+        breath += (bass - breath) * (1 - exp(-dt / (bass > breath ? 0.12 : 0.6)))
+        if abs(phase - before.0) < 0.00002, abs(breath - before.1) < 0.0002, dt > 0 { return }
+        var t = CATransform3DMakeTranslation(5 * sin(phase * 0.23), 4 * sin(phase * 0.31 + 0.8) - 3, 0)
+        t = CATransform3DRotate(t, 0.082 * sin(phase * 0.42) + 0.024 * sin(phase * 0.97), 0, 1, 0)
+        t = CATransform3DRotate(t, 0.046 * sin(phase * 0.33) + 0.016 * sin(phase * 0.81), 1, 0, 0)
+        t = CATransform3DRotate(t, 0.008 * sin(phase * 0.27), 0, 0, 1)
+        let k = 1 + 0.02 * breath
+        show(CATransform3DScale(t, k, k, 1))
+    }
+}
+
 /// The covers of the queue lie side by side, each from edge to edge. A finger moves them sideways and nothing else: the
-/// next song to the left, the one before to the right. How the cover turns in space is the music's business.
+/// next song to the left, the one before to the right. How the cover floats in space is the music's business.
 struct Deck: UIViewRepresentable {
     let queue: [Track], index: Int, deep: Bool
     /// on the screen: otherwise the clock rests
@@ -63,23 +96,23 @@ struct Deck: UIViewRepresentable {
 }
 
 final class DeckView: UIView, UIGestureRecognizerDelegate {
-    /// outer is the place in the row, tilt softens a jump of the song, clock lives in the song's time, plane is the picture
+    /// outer is the place in the row, plane is the picture that floats in it
     @MainActor private final class Card {
-        let outer = CALayer(), tilt = CALayer(), clock = CALayer(), plane = CALayer()
+        let outer = CALayer(), plane = CALayer()
         var url = "?", task: Task<Void, Never>?
         init() {
-            for l in [outer, tilt, clock, plane] { l.actions = DeckView.quiet }
+            for l in [outer, plane] { l.actions = DeckView.quiet }
             var far = CATransform3DIdentity
             far.m34 = -1 / 900
-            outer.sublayerTransform = far; clock.sublayerTransform = far
+            outer.sublayerTransform = far
             plane.contentsGravity = .resize
             // the picture is a little larger than its place: it must not look over to its neighbour
             outer.masksToBounds = true
-            clock.addSublayer(plane); tilt.addSublayer(clock); outer.addSublayer(tilt)
+            outer.addSublayer(plane)
         }
     }
     fileprivate static let quiet: [String: CAAction] = ["contents": NSNull(), "position": NSNull(), "transform": NSNull(), "bounds": NSNull(), "opacity": NSNull(), "sublayers": NSNull(), "sublayerTransform": NSNull()]
-    private let time = SongTime()
+    private let sway = Sway()
     private var cards: [Int: Card] = [:]
     private var queue: [Track] = [], index = -1, deep = true, drag: CGFloat = 0, held = false
     private var wide: CGFloat = 0
@@ -93,13 +126,16 @@ final class DeckView: UIView, UIGestureRecognizerDelegate {
         let pan = UIPanGestureRecognizer(target: self, action: #selector(moved(_:)))
         pan.delegate = self
         addGestureRecognizer(pan)
-        time.jumped = { [weak self] in self?.soften($0, $1) }
+        sway.show = { [weak self] t in self?.float(t) }
         isAccessibilityElement = true
         accessibilityLabel = "Обложка"
     }
     required init?(coder: NSCoder) { nil }
-    var awake = false { didSet { if awake != oldValue { time.run(awake && window != nil) } } }
-    override func didMoveToWindow() { super.didMoveToWindow(); time.run(awake && window != nil) }
+    var awake = false { didSet { if awake != oldValue { move() } } }
+    override func didMoveToWindow() { super.didMoveToWindow(); move() }
+    private func move() { sway.run(awake && window != nil && deep && !UIAccessibility.isReduceMotionEnabled) }
+    /// the cover in front, as it floats right now; its neighbours stand straight
+    private func float(_ t: CATransform3D) { still { for (i, c) in cards { c.plane.transform = i == index ? t : CATransform3DIdentity } } }
     override func layoutSubviews() {
         super.layoutSubviews()
         guard abs(bounds.width - wide) > 0.5 else { return }
@@ -111,7 +147,6 @@ final class DeckView: UIView, UIGestureRecognizerDelegate {
     private func size(_ c: Card) {
         let tall = wide * Melted.tall
         c.outer.anchorPoint = .zero; c.outer.bounds = CGRect(x: 0, y: 0, width: wide, height: tall); c.outer.position.y = 0
-        for l in [c.tilt, c.clock] { l.bounds = c.outer.bounds; l.position = CGPoint(x: wide / 2, y: tall / 2) }
         c.plane.bounds = CGRect(x: 0, y: 0, width: wide * DeckView.zoom, height: tall * DeckView.zoom)
         c.plane.position = CGPoint(x: wide / 2, y: tall / 2)
     }
@@ -135,7 +170,7 @@ final class DeckView: UIView, UIGestureRecognizerDelegate {
             for i in near { if let c = cards[i], list.indices.contains(i) { fill(c, list[i].cover) } }
         }
         if moved { glide(0) } else if !held { still { for (i, c) in cards { c.outer.position.x = place(i) } } }
-        if deep != self.deep || moved || cards[at]?.plane.animationKeys() == nil { self.deep = deep; live() }
+        if deep != self.deep { self.deep = deep; move(); if !deep { float(CATransform3DIdentity) } }
         for i in cards.keys where !near.contains(i) && !moved { if let c = cards.removeValue(forKey: i) { drop(c) } }
     }
     private func drop(_ c: Card) { c.task?.cancel(); c.outer.removeFromSuperlayer() }
@@ -156,38 +191,6 @@ final class DeckView: UIView, UIGestureRecognizerDelegate {
         fade.duration = 0.22
         c.plane.add(fade, forKey: "contents")
         c.plane.contents = m.picture.cgImage
-    }
-
-    // ---------- the turn, in the time of the song
-
-    private static let turns: [(key: String, by: Double, every: Double)] = [("transform.rotation.y", 0.075, 15), ("transform.rotation.x", 0.042, 21), ("transform.translation.x", 6, 27)]
-    private func live() {
-        for (i, c) in cards {
-            c.plane.removeAnimation(forKey: "0"); c.plane.removeAnimation(forKey: "1"); c.plane.removeAnimation(forKey: "2")
-            guard i == index, deep, !UIAccessibility.isReduceMotionEnabled else { continue }
-            time.follow(c.clock)
-            for (n, t) in DeckView.turns.enumerated() {
-                let a = CABasicAnimation(keyPath: t.key)
-                // from the middle: the song begins with a cover that stands straight
-                a.fromValue = -t.by; a.toValue = t.by
-                a.duration = t.every / 2; a.autoreverses = true; a.repeatCount = .infinity
-                a.timingFunction = CAMediaTimingFunction(controlPoints: 0.3642, 0, 0.6358, 1)
-                a.beginTime = 0.0001 - t.every / 4; a.fillMode = .both; a.isRemovedOnCompletion = false
-                a.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
-                c.plane.add(a, forKey: "\(n)")
-            }
-        }
-    }
-    private static func at(_ time: Double, _ n: Int) -> Double { turns[n].by * sin(2 * .pi * time / turns[n].every) }
-    /// a jump in the song is a soft turn, not a jerk
-    private func soften(_ old: Double, _ new: Double) {
-        guard deep, let c = cards[index], !UIAccessibility.isReduceMotionEnabled else { return }
-        for n in 0..<2 {
-            let a = CABasicAnimation(keyPath: DeckView.turns[n].key)
-            a.fromValue = DeckView.at(old, n) - DeckView.at(new, n); a.toValue = 0
-            a.duration = 0.7; a.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
-            c.tilt.add(a, forKey: "soft\(n)")
-        }
     }
 
     // ---------- the finger

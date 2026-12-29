@@ -124,7 +124,7 @@ extension Images {
         let across = (0..<fw).map { mirror(x0 + $0) }
         var near = [[Float]](repeating: [Float](repeating: 0, count: fw * fh), count: 3)
         for y in 0..<fh { let j = mirror(y0 + y) * n; for x in 0..<fw { for k in 0..<3 { near[k][y * fw + x] = Float(small[(j + across[x]) * 4 + k]) / 255 } } }
-        for _ in 0..<2 { for k in 0..<3 { near[k] = soften(near[k], fw, fh, 4, across: true); near[k] = soften(near[k], fw, fh, 4, across: false) } }
+        for _ in 0..<3 { for k in 0..<3 { near[k] = soften(near[k], fw, fh, 5, across: true); near[k] = soften(near[k], fw, fh, 5, across: false) } }
         var far = near
         for _ in 0..<3 { for k in 0..<3 { far[k] = soften(far[k], fw, fh, 11, across: true); far[k] = soften(far[k], fw, fh, 11, across: false) } }
         var out = [UInt8](repeating: 255, count: w * h * 4)

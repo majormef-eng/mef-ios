@@ -149,6 +149,8 @@ import SwiftUI
         router.home = [.sound]; await shot("11-sound")
         store.sceneOn = true; store.visual = 2
         router.home = []; await shot("12-home-wide", 2); store.sceneOn = false
+        router.home = [.likes]; Silence.shared.add(store.likes[1], APIError(code: "AGE_RESTRICTED", message: "")); await shot("10d-needs-youtube", 2); Silence.shared.asks = nil
+        Silence.shared.add(store.likes[3], APIError(message: "")); pull(300); await shot("10e-pale", 1.5); router.home = []; for t in store.likes.prefix(5) { Silence.shared.plays(t) }
         router.tab = .friends; await shot("13a-friends")
         router.tab = .library; await shot("13-library", 2); pull(560); await shot("13b-library-low", 1); pull(0)
         router.tab = .search; await shot("14-search", 9)

@@ -52,7 +52,7 @@ private struct Under: View {
     private let store = Store.shared
     var body: some View {
         let cover = Player.shared.track?.cover ?? store.history.first?.cover ?? store.likes.first?.cover ?? store.chart.first?.cover ?? ""
-        ZStack { Look.canvas; if store.glass == 2, !cover.isEmpty { Glow(url: cover).transition(.opacity) } }.animation(.easeInOut(duration: 0.4), value: store.glass)
+        ZStack { Look.canvas; if store.glass == 2, !cover.isEmpty { Glow(url: cover).opacity(0.6).transition(.opacity) } }.animation(.easeInOut(duration: 0.4), value: store.glass)
     }
 }
 

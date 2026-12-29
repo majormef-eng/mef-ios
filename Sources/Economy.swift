@@ -23,6 +23,7 @@ import SwiftUI
     /// why it is on, for the settings page
     private(set) var reason = ""
     private(set) var mobile = false
+    @ObservationIgnored private(set) var online = true
     @ObservationIgnored private let network = NWPathMonitor()
 
     var frames: Bool { active && set.frames }
@@ -41,7 +42,7 @@ import SwiftUI
         for name in [Notification.Name.NSProcessInfoPowerStateDidChange, ProcessInfo.thermalStateDidChangeNotification, UIDevice.batteryLevelDidChangeNotification, UIDevice.batteryStateDidChangeNotification] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.look() } }
         }
-        network.pathUpdateHandler = { [weak self] path in MainActor.assumeIsolated { let m = path.isExpensive || path.isConstrained; if self?.mobile != m { self?.mobile = m } } }
+        network.pathUpdateHandler = { [weak self] path in MainActor.assumeIsolated { self?.online = path.status == .satisfied; let m = path.isExpensive || path.isConstrained; if self?.mobile != m { self?.mobile = m } } }
         network.start(queue: .main)
         look()
     }

@@ -243,7 +243,7 @@ struct LooksView: View {
                 }
             }.padding(.horizontal, Look.side).padding(.bottom, 32)
         }
-        .under().switches().font(.body(16)).foregroundStyle(Look.text).sensoryFeedback(.selection, trigger: store.visual).navigationTitle("Оформление").navigationBarTitleDisplayMode(.inline)
+        .switches().font(.body(16)).foregroundStyle(Look.text).sensoryFeedback(.selection, trigger: store.visual).navigationTitle("Оформление").navigationBarTitleDisplayMode(.inline)
     }
     private func part<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) { Text(title).font(.bold(20)).tracking(-0.2).accessibilityAddTraits(.isHeader); content() }
@@ -262,7 +262,6 @@ struct LooksView: View {
 private struct GlassChoice: View {
     private let store = Store.shared
     @Environment(\.accessibilityReduceTransparency) private var dull
-    private var cover: String { Player.shared.track?.cover ?? store.history.first?.cover ?? store.likes.first?.cover ?? store.chart.first?.cover ?? "" }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) { ForEach(0..<3, id: \.self) { sample($0) } }
@@ -280,7 +279,11 @@ private struct GlassChoice: View {
         return Button { withAnimation(.smooth(duration: 0.4)) { store.glassSet = level } } label: {
             VStack(spacing: 9) {
                 Color.clear.aspectRatio(0.84, contentMode: .fit)
-                    .overlay { Cover(url: cover, size: 400, corner: 0, edge: false).scaledToFill() }
+                    // something with colours to look through, the same for everyone
+                    .overlay {
+                        MeshGradient(width: 3, height: 3, points: [[0, 0], [0.5, 0], [1, 0], [0, 0.45], [0.6, 0.55], [1, 0.4], [0, 1], [0.45, 1], [1, 1]],
+                                     colors: [Color(hex: 0x3A1C71), Color(hex: 0x8E2DE2), Color(hex: 0x4776E6), Color(hex: 0xD7385E), Color(hex: 0xFF8C42), Color(hex: 0x6A3093), Color(hex: 0xFFB347), Color(hex: 0xE8505B), Color(hex: 0x14213D)])
+                    }
                     .overlay {
                         VStack(spacing: 8) {
                             RoundedRectangle(cornerRadius: 12).fill(.clear).overlay { VStack(alignment: .leading, spacing: 6) { bar(38); bar(24) }.frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 11) }

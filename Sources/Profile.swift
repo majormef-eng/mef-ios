@@ -12,14 +12,24 @@ struct ProfileView: View {
         Group {
             if let p { page(p) }
             else if let error { Notice(icon: "wifi.slash", title: "Не загрузилось", text: error) { self.error = nil; Task { await load() } } }
-            else { ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity) }
+            else { ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity) }
         }
         .task { await load() }
         .refreshable { await load() }
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $editing, onDismiss: { Task { await load() } }) { if let p { ProfileEditor(user: p["user"]).presentationDetents([.tall]).sheetBack() } }
     }
-    private func load() async { do { p = try await API.shared.get("profiles/" + ref) } catch is CancellationError {} catch { if p == nil { self.error = error.localizedDescription } } }
+    /// first what was here last time, then the fresh one in the same place; nothing moves when they are the same
+    private func load() async {
+        let key = "profile " + ref
+        if p == nil, let old = await Recall.read(key), old["user"].exists { p = old }
+        do {
+            let new = try await API.shared.get("profiles/" + ref)
+            if let a = p?.raw as? NSObject, let b = new.raw as? NSObject, a == b { return }
+            withAnimation(.easeOut(duration: 0.25)) { p = new }
+            Recall.keep(key, new)
+        } catch is CancellationError {} catch { if p == nil { self.error = error.localizedDescription } }
+    }
     private func page(_ p: JSON) -> some View {
         let u = p["user"], name = u["displayName"].str.isEmpty ? u["username"].str : u["displayName"].str, base = tint ?? Images.shared.known(u["avatar"].str) ?? Look.canvas
         return ScrollView {

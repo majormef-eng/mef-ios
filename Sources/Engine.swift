@@ -40,7 +40,8 @@ import Foundation
         script.onReply = { id, json in
             let r = JSON.parse(Data(json.utf8))
             Task { @MainActor in
-                Engine.shared.finish(id, r["ok"].bool ? .success(r["data"]) : .failure(APIError(status: r["error"]["status"].int, message: r["error"]["message"].str)))
+                if !r["ok"].bool { Log.add("catalog said: \(r["error"]["code"].str) \(r["error"]["message"].str)") }
+                Engine.shared.finish(id, r["ok"].bool ? .success(r["data"]) : .failure(APIError.catalog(r["error"])))
             }
         }
         script.onProgress = { json in let p = JSON.parse(Data(json.utf8)); Task { @MainActor in Engine.shared.onProgress(p) } }

@@ -36,7 +36,7 @@ struct HomeView: View {
                     if !store.history.isEmpty {
                         Heading("Недавно", page: .history)
                         Shelf(items: Array(store.history.prefix(15))) { t in
-                            Button { player.play(store.history, at: store.history.firstIndex(of: t) ?? 0) } label: { Card(title: t.title, note: t.artist, cover: t.cover, side: 148) }.buttonStyle(Press())
+                            Button { player.play(store.history, at: store.history.firstIndex(of: t) ?? 0) } label: { Card(title: t.title, note: t.artist, cover: t.cover, side: 148).pale(t) }.buttonStyle(Press())
                         }
                     }
                     chart
@@ -496,7 +496,8 @@ private struct LikesCard: View {
             Button { store.user == nil && n == 0 ? (store.showAuth = true) : Router.shared.open(.likes) } label: {
                 ZStack(alignment: .leading) {
                     Look.surface
-                    if let first = covers.first { Glow(url: first) }
+                    // as tall as on a page: squeezed into the card its colours would turn into stripes
+                    if let first = covers.first { Glow(url: first).frame(height: 760).frame(height: 172).clipped() }
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("Любимые").font(.hero(28)).tracking(-1)

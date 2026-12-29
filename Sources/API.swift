@@ -3,8 +3,15 @@ import Security
 
 struct APIError: LocalizedError {
     var status = 0
+    var code = ""
     var message: String
     var errorDescription: String? { message }
+    /// What the catalog said, in the words of the app. Its own words go into the report about an error and are never shown.
+    static func catalog(_ e: JSON) -> APIError {
+        let said = e["message"].str
+        let plain = said.range(of: "[а-яё]", options: [.regularExpression, .caseInsensitive]) != nil && !said.localizedCaseInsensitiveContains("liner")
+        return APIError(status: e["status"].int, code: e["code"].str, message: plain ? said : "Не получилось загрузить. Попробуй ещё раз")
+    }
 }
 
 /// The signed-in session and the entrance to YouTube live in the keychain.

@@ -31,7 +31,7 @@ import SwiftUI
                 // without the net, or while Safari is in front, the code still waits
                 guard let r = try? await Engine.shared.call("youtubeClaim", []), !Task.isCancelled else { continue }
                 switch r["status"].str {
-                case "signed_in": Keychain.youtube = r["token"].str; show(r); Store.shared.say("YouTube подключён"); return
+                case "signed_in": Keychain.youtube = r["token"].str; show(r); share(); Store.shared.say("YouTube подключён на всех твоих устройствах"); return
                 case "expired": Store.shared.say("Код устарел. Получи новый"); return
                 case "denied": Store.shared.say("Google отклонил вход"); return
                 default: break
@@ -49,8 +49,31 @@ import SwiftUI
         guard let r = try? await Engine.shared.call("youtubeAccount", []) else { known = false; return }
         if r["signedIn"].bool { show(r) } else { forget(); Store.shared.say("Вход в YouTube больше не действует") }
     }
+    /// The entrance is one for the account of MEF: what was done on another device is done here too.
+    func sync() async {
+        guard let me = Store.shared.user?.id else { return }
+        let owner = UserDefaults.standard.string(forKey: "youtubeOf")
+        // somebody else's entrance stays with them
+        if let owner, owner != me { forget(); _ = try? await Engine.shared.call("youtubeOut", []) }
+        guard let r = try? await API.shared.get("me/youtube") else { return }
+        let token = r["token"].str
+        if !r["known"].bool { if on { share() }; return }
+        UserDefaults.standard.set(me, forKey: "youtubeOf")
+        if token.isEmpty { if on { forget(); _ = try? await Engine.shared.call("youtubeOut", []) } }
+        else if token != Keychain.youtube {
+            Keychain.youtube = token; on = true; known = false
+            _ = try? await Engine.shared.call("youtubeSession", [token])
+            await look()
+        }
+    }
+    private func share() {
+        guard let me = Store.shared.user?.id, let token = Keychain.youtube else { return }
+        UserDefaults.standard.set(me, forKey: "youtubeOf")
+        Task { _ = try? await API.shared.call("PUT", "me/youtube", body: ["token": token]) }
+    }
     func out() {
-        forget(); Store.shared.say("YouTube отключён")
+        forget(); Store.shared.say("YouTube отключён на всех твоих устройствах")
+        if Store.shared.user != nil { Task { _ = try? await API.shared.call("DELETE", "me/youtube") } }
         Task { _ = try? await Engine.shared.call("youtubeOut", []) }
     }
     private func forget() { Keychain.youtube = nil; on = false; known = false; name = ""; email = "" }
@@ -78,7 +101,7 @@ struct YouTubeView: View {
                     Text("Треки 18+ теперь играют, если возраст в аккаунте подтверждён.").foregroundStyle(Look.soft)
                     Button("Отключить") { youtube.out() }.font(.semi(15)).soft()
                 } else {
-                    Text("Треки 18+ YouTube включает только взрослому аккаунту. Подключи свой, и они будут играть. Пароль MEF не узнает.").foregroundStyle(Look.soft)
+                    Text("Треки 18+ YouTube включает только взрослому аккаунту. Подключи свой, и они будут играть. Достаточно войти на одном устройстве. Пароль MEF не узнает.").foregroundStyle(Look.soft)
                     PlayButton(title: youtube.busy ? "Подключаю…" : "Подключить YouTube", icon: "play.rectangle.fill", wide: true) { youtube.start() }
                 }
             }.padding(.horizontal, Look.side).padding(.top, 12).padding(.bottom, 32).animation(.smooth(duration: 0.3), value: youtube.code?.text).animation(.smooth(duration: 0.3), value: youtube.on)

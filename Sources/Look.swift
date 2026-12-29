@@ -212,7 +212,7 @@ struct TrackRow: View {
     var body: some View {
         let on = player.track?.id == track.id
         HStack(spacing: 0) {
-            Button(action: play) {
+            Button { Silence.shared.pale(track) ? Silence.shared.touch(track, play) : play() } label: {
                 HStack(spacing: 12) {
                     if !bare {
                         Cover(url: track.cover).frame(width: 48, height: 48).overlay {
@@ -226,12 +226,13 @@ struct TrackRow: View {
                         Text(track.title).font(.body(16)).tracking(-0.15).foregroundStyle(on ? store.accent : Look.text)
                         HStack(spacing: 4) {
                             if store.isSaved(track) { Image(systemName: "arrow.down.circle.fill").font(.system(size: 11)).foregroundStyle(store.accent).transition(.scale.combined(with: .opacity)) }
+                            if let word = Silence.shared.word(track) { Text(word).font(.semi(11.5)).padding(.horizontal, 6).frame(height: 17).background(.white.opacity(0.24), in: .rect(cornerRadius: 5)).transition(.opacity) }
                             if track.artist != album { Text(track.artist).font(.body(13.5)).foregroundStyle(.white.opacity(0.7)) }
                         }
                     }.lineLimit(1)
                     Spacer(minLength: 4)
                     if let p = store.loading[track.id] { ProgressView(value: p).progressViewStyle(.circular).controlSize(.small).transition(.opacity) }
-                }.padding(.leading, Look.side).frame(minHeight: 60).contentShape(.rect)
+                }.padding(.leading, Look.side).frame(minHeight: 60).contentShape(.rect).pale(track)
             }.buttonStyle(RowPress())
             Button { store.asked = Asked(track: track, remove: remove) } label: {
                 Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white.opacity(0.62)).frame(width: 50, height: 52).contentShape(.rect)
@@ -272,6 +273,9 @@ private struct TrackSheet: ViewModifier {
         let store = Store.shared
         content.sheet(item: Binding(get: { Router.shared.player == inPlayer ? store.asked : nil }, set: { if $0 == nil { store.asked = nil } })) { a in
             Actions(asked: a, extra: extra).presentationDetents([.fraction(0.66), .tall]).presentationDragIndicator(.visible).sheetBack()
+        }
+        .sheet(item: Binding(get: { Router.shared.player == inPlayer ? Silence.shared.asks : nil }, set: { if $0 == nil { Silence.shared.asks = nil } })) { t in
+            NeedsYouTube(track: t) { Silence.shared.asks = nil }.presentationDetents([.height(440)]).presentationDragIndicator(.visible).sheetBack()
         }
     }
 }

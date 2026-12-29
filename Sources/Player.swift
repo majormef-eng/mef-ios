@@ -200,7 +200,9 @@ import SwiftUI
     // ---------- loading
 
     private func step(_ n: Int) {
-        if index + n < queue.count { index += n; load() }
+        // what is known not to play is passed over without a word
+        let to = queue.indices.first { $0 >= index + n && !Silence.shared.pale(queue[$0]) } ?? index + n
+        if to < queue.count { index = to; load() }
         else if repeating == .all { index = 0; load() }
         else if rooms.room != nil { rooms.publish(false) } else { pause() }
     }
@@ -250,6 +252,7 @@ import SwiftUI
                 Log.add("sounds \(t.id) after \(Int(Date.now.timeIntervalSince(born) * 1000)) ms")
                 buffering = false
                 failures = 0
+                Silence.shared.plays(t)
                 if playing { try? AVAudioSession.sharedInstance().setActive(true) }
                 // in a room the common clock starts the music
                 if rooms.room != nil { rooms.align() } else if playing { start() }
@@ -264,7 +267,11 @@ import SwiftUI
                 if !whole, !t.isLocal, streams[t.id] != nil { streams.removeValue(forKey: t.id)?.close(); return load(at: from, play: playing, whole: true) }
                 buffering = false
                 failures += 1
-                Store.shared.say("Не удалось включить «\(t.title)». \(error.localizedDescription)")
+                if !Economy.shared.online { Store.shared.say("Нет интернета. Скачанная музыка есть в медиатеке") }
+                else {
+                    Silence.shared.add(t, error)
+                    if Silence.shared.asks == nil { Store.shared.say(t.isLocal ? error.localizedDescription : "«\(t.title)» сейчас недоступна") }
+                }
                 // skip a broken track, but do not run through the whole queue
                 if failures < 3, index + 1 < queue.count { step(1) } else { failures = 0; if rooms.room?.host == true { rooms.publish(false) } else { pause() } }
             }
@@ -320,7 +327,7 @@ import SwiftUI
         guard let t = track else { return }
         Log.add("recover \(t.id) at \(Int(time)): \(error.localizedDescription)")
         failures += 1
-        if failures > 2 { failures = 0; pause(); Store.shared.say("Музыка остановилась. \(error.localizedDescription)"); return }
+        if failures > 2 { failures = 0; pause(); Store.shared.say("Музыка остановилась. Нажми, чтобы продолжить"); return }
         let at = time
         streams.removeValue(forKey: t.id)?.close()
         load(at: at, play: playing, whole: true)

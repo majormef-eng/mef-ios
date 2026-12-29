@@ -170,7 +170,8 @@ struct Root: View {
         .sheet(isPresented: $store.showAuth) { AuthView().presentationDetents([.tall]).sheetBack() }
         .trackSheet()
         .toasts()
-        .onChange(of: phase) { old, new in back(old, new); Pulse.watched = phase != .background; if phase == .active { Task { await store.resync() } } }
+        .onChange(of: phase) { old, new in back(old, new); Pulse.watched = phase != .background; if phase == .active { Task { await store.resync(); await YouTube.shared.sync() } } }
+        .task(id: store.user?.id) { await YouTube.shared.sync() }
     }
 }
 

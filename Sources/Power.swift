@@ -58,8 +58,10 @@ struct PowerPage: View {
         VStack(spacing: 0) {
             GeometryReader { g in
                 ZStack {
-                    Glow(url: cover)
-                    if !cover.isEmpty, store.silk { SilkView(cover: cover, playing: true, swell: 2).transition(.opacity) }
+                    Group {
+                        Glow(url: cover)
+                        if !cover.isEmpty, store.silk { SilkView(cover: cover, playing: true, swell: 2).transition(.opacity) }
+                    }.frame(width: g.size.width, height: g.size.width * 2.17).frame(height: g.size.height)
                     VStack(spacing: 22) {
                         TimelineView(.animation(paused: !store.depth)) { c in
                             let t = c.date.timeIntervalSinceReferenceDate, k = store.depth ? 1.0 : 0
@@ -77,14 +79,14 @@ struct PowerPage: View {
                             Image(systemName: "magnifyingglass").font(.system(size: 19, weight: .medium)).frame(width: 52, height: 52).floating(.circle, flat: Look.raised)
                         }.foregroundStyle(.white).padding(.horizontal, 24)
                     }.padding(.top, 44)
-                }.frame(width: g.size.width, height: g.size.height)
-            }.ignoresSafeArea(edges: .top).clipped()
+                }.frame(width: g.size.width, height: g.size.height).clipped()
+            }.ignoresSafeArea(edges: .top)
             VStack(alignment: .leading, spacing: 0) {
                 Text("Как будет выглядеть MEF").font(.bold(26)).tracking(-0.7).foregroundStyle(.white)
-                Text("Выбери и посмотри наверху. Поменять можно в настройках, «Оформление».").font(.body(15)).foregroundStyle(Look.dim).padding(.top, 4).padding(.bottom, 16)
+                Text("Выбери и посмотри наверху. Поменять можно в настройках, «Оформление».").font(.body(15)).foregroundStyle(Look.dim).fixedSize(horizontal: false, vertical: true).padding(.top, 4).padding(.bottom, 16)
                 PowerChoice()
                 PlayButton(title: "Готово", icon: "checkmark", wide: true, run: done).padding(.top, 16)
-            }.padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 8).background { Look.canvas.ignoresSafeArea() }
+            }.fixedSize(horizontal: false, vertical: true).padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 8).background { Look.canvas.ignoresSafeArea() }
         }.background(Look.canvas)
     }
 }
