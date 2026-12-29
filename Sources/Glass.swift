@@ -16,12 +16,8 @@ extension View {
     func rowBack() -> some View { listRowBackground(Color.white.opacity(0.11)) }
     /// Glass is the ground iOS itself gives to a sheet that is not at its full height: see `tall`.
     @ViewBuilder func sheetBack() -> some View {
-        #if targetEnvironment(simulator)
-        if Tour.words.ground == 1 { scrollContentBackground(.hidden).presentationBackground { Color.clear.glassEffect(.regular, in: .rect).ignoresSafeArea() } }
-        else if Store.shared.glass == 2 { scrollContentBackground(.hidden) } else { scrollContentBackground(.hidden).presentationBackground(Color(hex: 0x121213)) }
-        #else
-        if Store.shared.glass == 2 { scrollContentBackground(.hidden) } else { scrollContentBackground(.hidden).presentationBackground(Color(hex: 0x121213)) }
-        #endif
+        let page = scrollContentBackground(.hidden).tint(Store.shared.accent)
+        if Store.shared.glass == 2 { page } else { page.presentationBackground(Color(hex: 0x121213)) }
     }
     /// the page goes under the clock and the title: they get their ground once the picture has left
     func shade(_ color: Color, after: CGFloat, cover: String? = nil) -> some View { modifier(Shade(color: color, after: after, cover: cover)) }
@@ -33,12 +29,7 @@ extension View {
 
 extension PresentationDetent {
     /// The highest a sheet goes. At `large` iOS lays something opaque under it and the glass is gone; a little lower it stays.
-    @MainActor static var tall: PresentationDetent {
-        #if targetEnvironment(simulator)
-        if Tour.words.ground == 2 { return .fraction(0.98) }
-        #endif
-        return .fraction(0.93)
-    }
+    static let tall = PresentationDetent.fraction(0.98)
 }
 
 /// The field to search with, at the top of its page; the lists go under it.
