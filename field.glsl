@@ -100,11 +100,11 @@ P tree(int i ARG){
 P sea(int i ARG){
   P o; float row=floor(float(i)/160.), col=float(i)-row*160.; float z=.7+row*.075, x=(col-79.5+.5*mod(row,2.))*.085;
   float h=.5*sin(x*1.7+uTime*.9+z*.6)+.3*sin(z*2.3-x*.8+uTime*1.35);
-  o.at=vec3(x*1.5/z,(h*.15-1.)*1.5/z+.36,0.); o.a=.55*exp(-z*.10)*(.3+.7*clamp(h*.62+.5,0.,1.)); o.size=.9/z+.35; o.col=white(.2 PASS); return o;
+  o.at=vec3(x*1.5/z,(h*.15-1.)*1.5/z+.25,0.); o.a=.55*exp(-z*.10)*(.3+.7*clamp(h*.62+.5,0.,1.)); o.size=.9/z+.35; o.col=white(.2 PASS); return o;
 }
 P make(int m,int i ARG){ if(m==1)return planet(i PASS); if(m==2)return sea(i PASS); if(m==3)return galaxy(i PASS); if(m==4)return heart(i PASS); if(m==5)return tree(i PASS); return eye(i PASS); }
-// where a figure stands above the title of the home page: to the side, a little cut by the edge
-vec3 place(int m){ if(m==1)return vec3(.32,.27,1.04); if(m==3)return vec3(.14,.24,1.08); if(m==4)return vec3(0.,.24,.78); if(m==5)return vec3(.46,.03,.80); if(m==0)return vec3(0.,.22,.90); return vec3(0.,0.,1.); }
+// where a figure stands above the title of the home page: below the signs at the top, never under them
+vec3 place(int m){ if(m==1)return vec3(.32,.05,1.04); if(m==3)return vec3(.14,.03,1.08); if(m==4)return vec3(0.,0.,.78); if(m==5)return vec3(.46,-.08,.80); if(m==0)return vec3(0.,0.,.90); return vec3(0.,0.,1.); }
 // one light: its place on the screen, its size in pixels, its colour. After the figure come the flakes.
 void light(int i ARG,OUT vec2 at,OUT float px,OUT vec4 ink){
   float unit=uSize.y/440.*2.;

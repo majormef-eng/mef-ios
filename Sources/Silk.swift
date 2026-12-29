@@ -1,7 +1,7 @@
 import MetalKit
 import SwiftUI
 
-/// The colours of the cover, melted and drifting with the music.
+/// The colours around the cover, drifting with the music.
 struct SilkView: UIViewRepresentable {
     let cover: String
     var playing: Bool
@@ -50,10 +50,10 @@ struct SilkView: UIViewRepresentable {
         guard let state = try? device.makeRenderPipelineState(descriptor: d) else { return nil }
         self.device = device; self.line = line; self.state = state
     }
-    func show(_ p: Palette) {
-        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: Palette.side, height: Palette.side, mipmapped: false)
+    func show(_ p: Cloth) {
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: p.w, height: p.h, mipmapped: false)
         guard let t = device.makeTexture(descriptor: d) else { return }
-        t.replace(region: MTLRegionMake2D(0, 0, Palette.side, Palette.side), mipmapLevel: 0, withBytes: p.bytes, bytesPerRow: Palette.side * 4)
+        t.replace(region: MTLRegionMake2D(0, 0, p.w, p.h), mipmapLevel: 0, withBytes: p.bytes, bytesPerRow: p.w * 4)
         old = new; new = t
         changed = CACurrentMediaTime()
     }
@@ -76,42 +76,9 @@ struct SilkView: UIViewRepresentable {
     }
 }
 
-/// The cover shrunk to 32 by 32, softened, a bit richer, never too bright for white text.
-struct Palette: Sendable {
-    static let side = 32
-    let bytes: [UInt8]
-    init?(_ cg: CGImage) {
-        let n = Palette.side
-        var px = [UInt8](repeating: 0, count: n * n * 4)
-        guard let c = CGContext(data: &px, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        c.interpolationQuality = .high
-        c.draw(cg, in: CGRect(x: 0, y: 0, width: n, height: n))
-        var p = (0..<3).map { k in (0..<n * n).map { Float(px[$0 * 4 + k]) / 255 } }
-        for _ in 0..<3 {
-            for across in [true, false] {
-                p = p.map { from in (0..<n * n).map { at in
-                    let x = at % n, y = at / n
-                    var sum: Float = 0
-                    for k in -3...3 { sum += across ? from[y * n + min(n - 1, max(0, x + k))] : from[min(n - 1, max(0, y + k)) * n + x] }
-                    return sum / 7
-                } }
-            }
-        }
-        var out = [UInt8](repeating: 255, count: n * n * 4)
-        for i in 0..<n * n {
-            let gray = 0.3 * p[0][i] + 0.59 * p[1][i] + 0.11 * p[2][i]
-            let rgb = (0..<3).map { min(1, max(0, gray + (p[$0][i] - gray) * 1.65)) }
-            let luma = 0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2]
-            // dark covers get a little lift, light ones are held down
-            let k = min(3, (0.07 + 0.33 * pow(luma, 0.88)) / max(luma, 0.02))
-            for c in 0..<3 { out[i * 4 + c] = UInt8(min(1, max(0, rgb[c] * k + 0.012)) * 255) }
-        }
-        bytes = out
-    }
-}
 extension Images {
-    func palette(_ url: String) async -> Palette? {
-        guard let cg = await load(url, 120)?.cgImage else { return nil }
-        return await Task.detached(priority: .userInitiated) { Palette(cg) }.value
+    func palette(_ url: String) async -> Cloth? {
+        guard let cg = await load(url, 400)?.cgImage else { return nil }
+        return await Task.detached(priority: .userInitiated) { Images.cloth(cg, Melted.screen) }.value
     }
 }

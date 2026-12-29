@@ -142,7 +142,7 @@ struct ProfileEditor: View {
                 Section { Toggle("Помнить, что я слушаю", isOn: $history) } footer: { Text("Нужно для топов в профиле и подбора волны.") }.rowBack()
                 if !error.isEmpty { Text(error).foregroundStyle(Color(hex: 0xFF8A8A)).rowBack() }
             }
-            .font(.body(16)).scrollContentBackground(.hidden).foregroundStyle(Look.text)
+            .font(.body(16)).scrollContentBackground(.hidden).containerBackground(.clear, for: .navigation).foregroundStyle(Look.text)
             .navigationTitle("Профиль").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
@@ -198,7 +198,7 @@ struct FriendsView: View {
                 if lists.allSatisfy({ $0.1.isEmpty }) { Notice(icon: "person.2", title: "Пока никого", text: "Найди друга по нику в поиске сверху.").listRowBackground(Color.clear) }
             }
         }
-        .scrollContentBackground(.hidden).navigationTitle("Найти друга").navigationBarTitleDisplayMode(.inline).searchable(text: $query, prompt: "Ник")
+        .scrollContentBackground(.hidden).navigationTitle("Найти друга").navigationBarTitleDisplayMode(.inline).safeAreaBar(edge: .top, spacing: 0) { Seeker(text: $query, hint: "Ник") }
         .task(id: query) {
             let q = query.trimmingCharacters(in: CharacterSet(charactersIn: " @"))
             if q.count >= 2 {

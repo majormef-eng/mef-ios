@@ -13,14 +13,34 @@ extension View {
     @ViewBuilder func soft() -> some View { if Store.shared.glass > 0 { buttonStyle(.glass) } else { buttonStyle(Flat(main: false)) } }
     func main() -> some View { buttonStyle(Flat(main: true)) }
     /// what is behind the rows of a system list, and behind a sheet
-    func rowBack() -> some View { listRowBackground(Look.surface) }
-    @ViewBuilder func sheetBack() -> some View { if Store.shared.glass == 2 { self } else { presentationBackground(Color(hex: 0x121213)) } }
+    func rowBack() -> some View { listRowBackground(Color.white.opacity(0.11)) }
+    /// iOS makes a sheet opaque once it is pulled up to its full height: ours has glass of its own, the same at every height
+    @ViewBuilder func sheetBack() -> some View {
+        if Store.shared.glass == 2 { scrollContentBackground(.hidden).presentationBackground { Color.clear.glassEffect(.regular.tint(.black.opacity(0.28)), in: .rect).ignoresSafeArea() } }
+        else { scrollContentBackground(.hidden).presentationBackground(Color(hex: 0x121213)) }
+    }
     /// the page goes under the clock and the title: they get their ground once the picture has left
-    func shade(_ color: Color, after: CGFloat, cover: Bool = false) -> some View { modifier(Shade(color: color, after: after, cover: cover)) }
+    func shade(_ color: Color, after: CGFloat, cover: String? = nil) -> some View { modifier(Shade(color: color, after: after, cover: cover)) }
     /// short messages, on top of whatever is open
     func toasts() -> some View { modifier(Toasts()) }
     /// the first screen arrives as a whole, one part a moment after another; everything else is simply there
     func cascade(_ index: Int) -> some View { modifier(Cascade(index: index)) }
+}
+
+/// The field to search with, at the top of its page; the lists go under it.
+struct Seeker: View {
+    @Binding var text: String
+    let hint: String
+    @FocusState private var typing: Bool
+    var body: some View {
+        let field = HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white.opacity(0.8)).accessibilityHidden(true)
+            TextField(hint, text: $text, prompt: Text(hint).foregroundStyle(.white.opacity(0.6))).font(.body(17)).foregroundStyle(.white).focused($typing).submitLabel(.search).autocorrectionDisabled()
+            if !text.isEmpty { Button { text = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(.white.opacity(0.6)).frame(width: 30, height: 44).contentShape(.rect) }.buttonStyle(Press()).accessibilityLabel("Стереть") }
+        }.padding(.leading, 16).padding(.trailing, text.isEmpty ? 16 : 9).frame(height: 48).contentShape(.capsule).onTapGesture { typing = true }
+        Group { if Store.shared.glass > 0 { field.glassEffect(.regular.interactive(), in: .capsule) } else { field.background(Look.raised, in: .capsule) } }
+            .padding(.horizontal, Look.side).padding(.top, 4).padding(.bottom, 8)
+    }
 }
 
 /// A round button that floats over a page.
@@ -93,18 +113,22 @@ struct Press: ButtonStyle {
 }
 
 private struct Shade: ViewModifier {
-    var color: Color, after: CGFloat, cover: Bool
+    var color: Color, after: CGFloat, cover: String?
     @State private var passed = false
     func body(content: Content) -> some View {
         content.scrollEdgeEffectHidden(true, for: .top)
             .onScrollGeometryChange(for: Bool.self) { [after] in $0.contentOffset.y > after } action: { _, v in withAnimation(.easeOut(duration: 0.22)) { passed = v } }
             .overlay(alignment: .top) {
-                // over a cover the clock always has something dark behind it; it does not move with the page
-                if cover { LinearGradient(colors: [.black.opacity(0.42), .clear], startPoint: .top, endPoint: .bottom).frame(height: 120).ignoresSafeArea(edges: .top).allowsHitTesting(false) }
-            }
-            .overlay(alignment: .top) {
-                LinearGradient(stops: [.init(color: color.opacity(0.96), location: 0), .init(color: color.opacity(0.86), location: 0.62), .init(color: color.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 136).ignoresSafeArea(edges: .top).opacity(passed ? 1 : 0).allowsHitTesting(false)
+                if let cover {
+                    // the same colours that lie behind the page: its rows go out into them, not into something dark
+                    GeometryReader { g in
+                        Glow(url: cover).frame(width: g.size.width, height: g.size.height).frame(height: 136, alignment: .top).clipped()
+                            .mask { LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.94), location: 0.62), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
+                    }.ignoresSafeArea().opacity(passed ? 1 : 0).allowsHitTesting(false)
+                } else {
+                    LinearGradient(stops: [.init(color: color.opacity(0.96), location: 0), .init(color: color.opacity(0.86), location: 0.62), .init(color: color.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 136).ignoresSafeArea(edges: .top).opacity(passed ? 1 : 0).allowsHitTesting(false)
+                }
             }
     }
 }

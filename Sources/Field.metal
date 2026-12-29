@@ -126,11 +126,11 @@ static P tree(int i ARG){
 static P sea(int i ARG){
   P o; float row=floor(float(i)/160.), col=float(i)-row*160.; float z=.7+row*.075, x=(col-79.5+.5*mod(row,2.))*.085;
   float h=.5*sin(x*1.7+uTime*.9+z*.6)+.3*sin(z*2.3-x*.8+uTime*1.35);
-  o.at=vec3(x*1.5/z,(h*.15-1.)*1.5/z+.36,0.); o.a=.55*exp(-z*.10)*(.3+.7*clamp(h*.62+.5,0.,1.)); o.size=.9/z+.35; o.col=white(.2 PASS); return o;
+  o.at=vec3(x*1.5/z,(h*.15-1.)*1.5/z+.25,0.); o.a=.55*exp(-z*.10)*(.3+.7*clamp(h*.62+.5,0.,1.)); o.size=.9/z+.35; o.col=white(.2 PASS); return o;
 }
 static P make(int m,int i ARG){ if(m==1)return planet(i PASS); if(m==2)return sea(i PASS); if(m==3)return galaxy(i PASS); if(m==4)return heart(i PASS); if(m==5)return tree(i PASS); return eye(i PASS); }
-// where a figure stands above the title of the home page: to the side, a little cut by the edge
-static vec3 place(int m){ if(m==1)return vec3(.32,.27,1.04); if(m==3)return vec3(.14,.24,1.08); if(m==4)return vec3(0.,.24,.78); if(m==5)return vec3(.46,.03,.80); if(m==0)return vec3(0.,.22,.90); return vec3(0.,0.,1.); }
+// where a figure stands above the title of the home page: below the signs at the top, never under them
+static vec3 place(int m){ if(m==1)return vec3(.32,.05,1.04); if(m==3)return vec3(.14,.03,1.08); if(m==4)return vec3(0.,0.,.78); if(m==5)return vec3(.46,-.08,.80); if(m==0)return vec3(0.,0.,.90); return vec3(0.,0.,1.); }
 // one light: its place on the screen, its size in pixels, its colour. After the figure come the flakes.
 static void light(int i ARG,thread vec2& at,thread float& px,thread vec4& ink){
   float unit=uSize.y/440.*2.;
@@ -187,7 +187,7 @@ fragment float4 oceanFragment(Whole in [[stage_in]], constant FieldUniforms& u [
   // on a whole tall page the water keeps the size it has behind the title and simply goes on below it
   float whole=u.size.y>u.size.x*1.6?1.0:0.0, ref=mix(u.size.y,u.size.x*1.25,whole);
   float2 uv=float2(in.uv.x*u.size.x/ref*1.125,1.125-(1.0-in.uv.y)*0.5*u.size.y/ref*2.25);
-  float px=2.25/ref, horizon=0.36, f=1.5, r=1.078;
+  float px=2.25/ref, horizon=0.25, f=1.5, r=1.078;
   float amp=0.15+0.10*u.bass, y=uv.y-horizon;
   float3 brand=u.brand.rgb, light=mix(brand,float3(1.0),0.3);
   float glow=exp(-abs(y)*(y>0.0?3.4:8.0))*exp(-uv.x*uv.x*0.9)*(0.30+0.22*u.bass);

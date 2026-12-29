@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Walks through the app in the cloud's simulator, which takes a picture at every "SHOT". Not in the phone's build.
 @MainActor enum Tour {
-    @Observable final class Words { var track: Track?; var splash = false; var lyrics = false; var queue = false; var low = false; var query = ""; var quick: [LyricLine] = []; var friends: [Person] = [] }
+    @Observable final class Words { var track: Track?; var splash = false; var lyrics = false; var queue = false; var low = false; /* 1 half, 2 whole */ var tuning = 0; var query = ""; var quick: [LyricLine] = []; var friends: [Person] = [] }
     static let words = Words()
     static func run() async {
         guard let kind = ProcessInfo.processInfo.environment["MEF_TOUR"] else { return }
@@ -86,6 +86,8 @@ import SwiftUI
         store.visual = 2
         await shot("02-home", 4)
         pull(170); await shot("02b-home-up", 1); pull(-110); await shot("02c-home-down", 1); pull(0)
+        store.visual = 0; await shot("02d-home-eye", 3)
+        store.glassSet = 2; words.tuning = 1; await shot("02e-sheet-half", 2); words.tuning = 2; await shot("02f-sheet-whole", 2); words.tuning = 0; try? await Task.sleep(for: .seconds(1))
         store.visual = 4; await shot("03b-home-heart", 3); store.visual = 5; await shot("03-home-tree", 3)
         router.home = [.likes]; await shot("04-likes", 2.5)
         pull(170); await shot("04b-likes-up", 1); pull(-110); await shot("04c-likes-down", 1)

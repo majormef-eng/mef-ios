@@ -23,7 +23,7 @@ struct MiniPlayer: View {
     }
 }
 
-/// The cover fills the top of the screen from edge to edge and melts into its own colours. While you read the words or
+/// The cover fills the top of the screen from edge to edge and goes on below in its own colours. While you read the words or
 /// look at the queue it flies into the corner and back.
 struct PlayerView: View {
     /// the clock above and the line below: the player fills the screen and keeps its words out of them
@@ -54,7 +54,6 @@ struct PlayerView: View {
                         .frame(width: w, height: tall)
                         .scaleEffect(small ? k : 1).offset(x: small ? x : 0, y: small ? y : 0)
                         .opacity(small ? 0 : 1).allowsHitTesting(!small)
-                    LinearGradient(colors: [.black.opacity(0.38), .clear], startPoint: .top, endPoint: .bottom).frame(height: clock + 62).opacity(small ? 0 : 1).allowsHitTesting(false)
                     Cover(url: t.cover, size: 400, corner: 9).frame(width: PlayerView.mini, height: PlayerView.mini).id(t.id).transition(.opacity)
                         .scaleEffect(small ? 1 : 1 / k * 0.7).offset(x: small ? x : 0, y: small ? clock + 20 : clock + tall * 0.3)
                         .opacity(small ? 1 : 0).allowsHitTesting(small)
@@ -90,7 +89,7 @@ struct PlayerView: View {
             .background { Light(cover: t.cover) }
             .accessibilityAction(.escape) { router.player = false }
             .sheet(isPresented: $room) { RoomView().presentationDetents([.medium, .large]).sheetBack() }
-            .sheet(isPresented: $sound) { NavigationStack { SoundView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { sound = false } } } }.sheetBack() }
+            .sheet(isPresented: $sound) { NavigationStack { SoundView().containerBackground(.clear, for: .navigation).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { sound = false } } } }.sheetBack() }
             .trackSheet(inPlayer: true, extra: [
                 TrackAct(name: "Звук и эквалайзер", icon: "slider.vertical.3") { sound = true },
                 TrackAct(name: Rooms.shared.room == nil ? "Слушать вместе" : "Комната", icon: "person.2") { room = true },
@@ -104,7 +103,7 @@ struct PlayerView: View {
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
                 Button { Router.shared.album(of: t) } label: { Text(t.title).font(small ? .semi(16) : .bold(24)).tracking(small ? -0.1 : -0.5).lineLimit(1) }.buttonStyle(Press())
-                Button { Router.shared.artist(of: t) } label: { Text(t.artist).font(.body(small ? 15 : 19)).tracking(-0.2).foregroundStyle(.white.opacity(0.66)).lineLimit(1) }.buttonStyle(Press())
+                Button { Router.shared.artist(of: t) } label: { Text(t.artist).font(.body(small ? 15 : 19)).tracking(-0.2).foregroundStyle(.white.opacity(0.78)).lineLimit(1) }.buttonStyle(Press())
             }.id(t.id).transition(.blurReplace)
             Spacer(minLength: 4)
             if !t.isLocal {
@@ -131,7 +130,7 @@ struct PlayerView: View {
         let long = max(player.duration, 1), at = held ?? player.position
         return VStack(spacing: 5) {
             WaveLine(track: t, duration: player.duration, awake: router.player) { held = $0 }.frame(height: pane == .cover ? 58 : 40)
-            HStack { Text(clock(at)); Spacer(); Text("-" + clock(max(0, player.duration - at))) }.font(.medium(12)).monospacedDigit().foregroundStyle(.white.opacity(held == nil ? 0.55 : 1))
+            HStack { Text(clock(at)); Spacer(); Text("-" + clock(max(0, player.duration - at))) }.font(.medium(12)).monospacedDigit().foregroundStyle(.white.opacity(held == nil ? 0.74 : 1))
         }
         .accessibilityElement(children: .ignore).accessibilityLabel("Перемотка").accessibilityValue("\(clock(player.position)) из \(clock(player.duration))")
         .accessibilityAdjustableAction { player.seek(min(long, max(0, player.position + ($0 == .increment ? 15 : -15)))) }

@@ -55,7 +55,7 @@ fragment float4 oceanFragment(Whole in [[stage_in]], constant FieldUniforms& u [
   // on a whole tall page the water keeps the size it has behind the title and simply goes on below it
   float whole=u.size.y>u.size.x*1.6?1.0:0.0, ref=mix(u.size.y,u.size.x*1.25,whole);
   float2 uv=float2(in.uv.x*u.size.x/ref*1.125,1.125-(1.0-in.uv.y)*0.5*u.size.y/ref*2.25);
-  float px=2.25/ref, horizon=0.36, f=1.5, r=1.078;
+  float px=2.25/ref, horizon=0.25, f=1.5, r=1.078;
   float amp=0.15+0.10*u.bass, y=uv.y-horizon;
   float3 brand=u.brand.rgb, light=mix(brand,float3(1.0),0.3);
   float glow=exp(-abs(y)*(y>0.0?3.4:8.0))*exp(-uv.x*uv.x*0.9)*(0.30+0.22*u.bass);
@@ -132,7 +132,7 @@ sk = re.sub(r'o=float4\(c/\(1\.0\+c\*0\.25\)\*uSea,1\.0\);', 'return half4(half3
 hl = re.sub(r'rot\(([^()]*)\)\*(\w+\.\w+)', r'mul(rot(\1),\2)', body)
 hl = re.sub(r'\bline\b', 'lne', hl)
 # a wide window has its own places: the figure stands on the right
-hl = re.sub(r'(?m)^vec3 place\(int m\).*$', 'vec3 place(int m){ if(m==1)return vec3(.42,.08,1.05); if(m==3)return vec3(.36,.06,1.0); if(m==4)return vec3(.46,.05,.84); if(m==5)return vec3(.46,-.02,.92); if(m==0)return vec3(.40,.05,1.); return vec3(0.,0.,1.); }', hl)
+hl = re.sub(r'(?m)^vec3 place\(int m\).*$', 'vec3 place(int m){ if(m==1)return vec3(.42,-.03,1.05); if(m==3)return vec3(.36,-.05,1.0); if(m==4)return vec3(.46,-.06,.84); if(m==5)return vec3(.46,-.09,.90); if(m==0)return vec3(.40,-.06,1.); return vec3(0.,0.,1.); }', hl)
 # its points are larger than those of a phone: the lights are a little wider and brighter
 hl = hl.replace('w.z*1.1*3.4/z', 'w.z*1.42*3.4/z').replace('a.col*clamp(a.a,0.,1.4)', 'a.col*clamp(a.a*1.3,0.,1.5)')
 hl = re.sub(r'\b(vec[234])\(([\d.]+)\)', r'((\1)\2)', hl)

@@ -19,6 +19,7 @@ struct HomeView: View {
     @State private var period = "week"
     @State private var charts: [String: [Track]] = [:]
     @State private var tuning = false
+    @State private var height = PresentationDetent.medium
     /// the lists have come over the ocean
     @State private var over = false
     var body: some View {
@@ -54,14 +55,17 @@ struct HomeView: View {
         .background { if store.scene { stage.ignoresSafeArea() } }
         .navigationTitle("Главная").toolbarTitleDisplayMode(.inlineLarge).toolbar { Corner() }
         .refreshable { await store.loadHome() }
-        .sheet(isPresented: $tuning) { WaveSettings().presentationDetents([.medium, .large]).sheetBack() }
+        .sheet(isPresented: $tuning) { WaveSettings().presentationDetents([.medium, .large], selection: $height).sheetBack() }
+        #if targetEnvironment(simulator)
+        .onChange(of: Tour.words.tuning) { height = Tour.words.tuning == 2 ? .large : .medium; tuning = Tour.words.tuning > 0 }
+        #endif
     }
     private var on: Bool { player.isWave && player.playing }
     private var wave: some View { FieldView(mode: store.shownVisual, playing: player.playing, hero: true, snow: store.winter) }
     /// The ocean under the whole page. It stays where it is and grows darker as the lists come over it.
     private var stage: some View {
-        wave.overlay { LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: .black.opacity(0.35), location: 0.62), .init(color: .black.opacity(0.62), location: 1)], startPoint: .top, endPoint: .bottom) }
-            .overlay { Color.black.opacity(over ? 0.62 : 0) }
+        wave.overlay { LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: .black.opacity(0.14), location: 0.62), .init(color: .black.opacity(0.3), location: 1)], startPoint: .top, endPoint: .bottom) }
+            .overlay { Color.black.opacity(over ? 0.4 : 0) }
     }
     private var hero: some View {
         ZStack(alignment: .bottomLeading) {
@@ -72,7 +76,7 @@ struct HomeView: View {
                     let y = g.frame(in: .scrollView).minY, h = max(1, g.size.height)
                     return v.scaleEffect((h + max(0, y)) / h, anchor: .bottom).offset(y: y < 0 ? -y * 0.35 : 0)
                 }.clipShape(Above())
-                LinearGradient(stops: [.init(color: .clear, location: 0.48), .init(color: .black.opacity(0.62), location: 0.8), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
+                LinearGradient(stops: [.init(color: .clear, location: 0.62), .init(color: .black.opacity(0.6), location: 0.86), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
             }
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -164,13 +168,13 @@ struct WaveSettings: View {
             Form {
                 Section("Какую музыку включать") {
                     Picker("Подбор", selection: $store.discovery) { Text("Баланс").tag("balanced"); Text("Больше открытий").tag("fresh"); Text("Знакомые треки").tag("familiar") }.pickerStyle(.inline).labelsHidden()
-                }
+                }.rowBack()
                 Section("В стиле") {
                     if !styles.isEmpty { Picker("Твои исполнители", selection: $style) { Text("Любой").tag(""); ForEach(styles, id: \.self) { Text($0).tag($0) }; if !style.isEmpty, !styles.contains(style) { Text(style).tag(style) } } }
                     TextField("Исполнитель или жанр", text: $style)
-                }
-                Section { Button("Собрать новую волну", systemImage: "arrow.clockwise") { keep(); Player.shared.playWave() } }
-            }
+                }.rowBack()
+                Section { Button("Собрать новую волну", systemImage: "arrow.clockwise") { keep(); Player.shared.playWave() } }.rowBack()
+            }.containerBackground(.clear, for: .navigation)
             .task { if let o = try? await API.shared.get("wave/styles") { styles = o.list.map { $0["id"].str } } }
             .navigationTitle("Моя волна").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово", action: keep) } }
@@ -219,7 +223,7 @@ struct SearchView: View {
         .animation(.easeOut(duration: 0.22), value: face)
         .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Поиск").toolbarTitleDisplayMode(.inlineLarge).toolbar { Corner() }
-        .searchable(text: $query, prompt: "Треки, альбомы, исполнители")
+        .safeAreaBar(edge: .top, spacing: 0) { Seeker(text: $query, hint: "Треки, альбомы, исполнители") }
         #if targetEnvironment(simulator)
         .onChange(of: Tour.words.query) { query = Tour.words.query }
         #endif
@@ -480,10 +484,10 @@ struct TrackPage: View {
                     else if list.isEmpty { Notice(icon: "plus.circle", title: "Здесь пока пусто", text: local ? "Добавь музыку из приложения «Файлы»: MP3, M4A, FLAC или WAV." : "Треки появятся, когда ты их добавишь.") }
                     else { TrackList(tracks: shown, ranked: ranked, bare: bare, album: bare ? artist : "", remove: remove).id(order) }
                 }.padding(.top, 10).transition(.opacity)
-            }.padding(.bottom, 32).background(alignment: .top) { Glow(url: face) }
+            }.padding(.bottom, 32)
         }
-        .ignoresSafeArea(edges: .top).shade(.black, after: 330, cover: true)
-        .background { Color.black.ignoresSafeArea() }
+        .ignoresSafeArea(edges: .top).shade(.black, after: 330, cover: face)
+        .background { Glow(url: face).ignoresSafeArea() }
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 365 } action: { _, v in withAnimation(.easeOut(duration: 0.2)) { passed = v } }
         .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -514,7 +518,7 @@ struct TrackPage: View {
             if !artist.isEmpty {
                 Button { Router.shared.open(.artist(artistId, artist, "")) } label: { Text(artist).font(.semi(17)).tracking(-0.3) }.buttonStyle(Press()).padding(.top, 4)
             }
-            Text(about.isEmpty ? " " : about).font(.body(14)).foregroundStyle(.white.opacity(0.64)).padding(.top, 3).contentTransition(.opacity)
+            Text(about.isEmpty ? " " : about).font(.body(14)).foregroundStyle(.white.opacity(0.78)).padding(.top, 3).contentTransition(.opacity)
             HStack(spacing: 2) {
                 if local { Sign(icon: "plus.circle", name: "Добавить файлы") { picking = true } }
                 else {
@@ -597,10 +601,10 @@ struct ArtistView: View {
                     } else if let error = reader.error { Notice(icon: "wifi.slash", title: "Не загрузилось", text: error) { run += 1 } }
                     else { Waiting(rows: 5).padding(.top, 60) }
                 }.transition(.opacity)
-            }.padding(.bottom, 32).background(alignment: .top) { Glow(url: face) }
+            }.padding(.bottom, 32)
         }
-        .ignoresSafeArea(edges: .top).shade(.black, after: 330, cover: true)
-        .background { Color.black.ignoresSafeArea() }
+        .ignoresSafeArea(edges: .top).shade(.black, after: 330, cover: face)
+        .background { Glow(url: face).ignoresSafeArea() }
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 365 } action: { _, v in withAnimation(.easeOut(duration: 0.2)) { passed = v } }
         .navigationTitle(name).navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .principal) { Text(a?.name ?? name).font(.semi(16)).lineLimit(1).opacity(passed ? 1 : 0) } }
@@ -622,7 +626,7 @@ struct ArtistView: View {
         return VStack(alignment: .leading, spacing: 0) {
             Text(a?.name ?? name).font(.hero(42)).tracking(-1.9).lineLimit(2).minimumScaleFactor(0.5).shadow(color: .black.opacity(0.35), radius: 14).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 2) {
-                Text(l.isEmpty ? " " : ArtistView.crowd(l)).font(.body(15)).tracking(-0.2).foregroundStyle(.white.opacity(0.66)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(l.isEmpty ? " " : ArtistView.crowd(l)).font(.body(15)).tracking(-0.2).foregroundStyle(.white.opacity(0.8)).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
                 Sign(icon: "dot.radiowaves.left.and.right", name: "Радио по исполнителю") { if let t = a?.tracks.first { Player.shared.playRadio(t) } }
                 Sign(icon: "shuffle", name: "Перемешать") { if let t = a?.tracks { Player.shared.play(t.shuffled()) } }

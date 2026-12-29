@@ -1,13 +1,15 @@
 import CoreImage
 import SwiftUI
 
-/// A cover that fills the top of a screen from edge to edge and melts away below. The fading and the blur are part of
+/// A cover that fills the top of a screen from edge to edge and goes on below in its own colours. The fading and the blur are part of
 /// the pictures, made once away from the screen's thread: nothing is masked or blurred while a page moves.
 struct Melted: @unchecked Sendable {
     /// how tall the picture is for its width
     static let tall: CGFloat = 1.2
     /// the cover begins this much lower than the picture: what is above it is the cover's own edge, gone soft
     static let drop: CGFloat = 0.13
+    /// the part of the sheet around the cover that fills the screen, in covers: from the left, to the right, from above, down to
+    static let screen: [Float] = [0.0327, 0.9673, -0.1215, 1.906]
     let picture: UIImage, glow: UIImage
 }
 
@@ -35,7 +37,7 @@ extension Images {
     nonisolated private static func make(_ image: UIImage, _ shape: Shape) -> Melted? {
         guard let cg = image.cgImage else { return nil }
         let w = shape == .page ? 1179 : 618, h = shape == .page ? Int(1179 * Melted.tall) : 618
-        guard let picture = fade(cg, w, h, 0.46, drop: shape == .page ? (Double(w) * Melted.drop).rounded() : 0), let glow = glow(cg) else { return nil }
+        guard let picture = fade(cg, w, h, 0.46, drop: shape == .page ? (Double(w) * Melted.drop).rounded() : 0), let glow = cloth(cg, shape == .page ? Melted.screen : [0, 1, 0, 1.33])?.image else { return nil }
         return Melted(picture: picture, glow: glow)
     }
     /// the top is whole, the last `part` of the height goes out softly
@@ -57,6 +59,7 @@ extension Images {
             let strip = CGRect(x: 0, y: 0, width: Double(w), height: drop.rounded())
             if let top = c.makeImage()?.cropping(to: strip), let soft = melt(top, space) { c.draw(soft, in: CGRect(x: 0, y: Double(h) - strip.height, width: strip.width, height: strip.height)) }
         }
+        calm(c, w, h, part, drop, side)
         let stops: [(CGFloat, CGFloat)] = [(0, 0), (0.12, 0.03), (0.3, 0.2), (0.5, 0.5), (0.7, 0.81), (0.87, 0.965), (1, 1)]
         let parts: [CGFloat] = stops.flatMap { s -> [CGFloat] in [0, 0, 0, s.1] }, marks: [CGFloat] = stops.map { $0.0 }
         guard let g = CGGradient(colorSpace: space, colorComponents: parts, locations: marks, count: marks.count) else { return nil }
@@ -77,29 +80,62 @@ extension Images {
         out.drawLinearGradient(g, start: .zero, end: CGPoint(x: 0, y: strip.height), options: [])
         return out.makeImage()
     }
-    /// the lower part of the cover, melted into a few soft colours that white words can stand on
-    nonisolated private static func glow(_ cg: CGImage) -> UIImage? {
-        let w = 40, h = 88
-        var px = [UInt8](repeating: 0, count: w * h * 4)
-        let info = CGImageAlphaInfo.premultipliedLast.rawValue, space = CGColorSpaceCreateDeviceRGB()
-        guard let c = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space, bitmapInfo: info) else { return nil }
+    nonisolated private static func smooth(_ k: Float) -> Float { let v = min(1, max(0, k)); return v * v * (3 - 2 * v) }
+    /// White words are read on it: what is lighter than this is held back, everything else keeps its own colour.
+    nonisolated private static func held(_ luma: Float, _ k: Float) -> Float { luma <= 0.32 ? 1 : 1 + ((0.32 + (luma - 0.32) * 0.2) / luma - 1) * k }
+    /// light parts of a cover are held back where its name stands, and a little under the clock
+    nonisolated private static func calm(_ c: CGContext, _ w: Int, _ h: Int, _ part: Double, _ drop: Double, _ side: Double) {
+        c.flush()
+        guard let data = c.data else { return }
+        let long = c.bytesPerRow
+        for y in 0..<h {
+            let from = Double(h - y) / (Double(h) * part), top = Double(y) / (Double(w) * 0.36), at = (Double(y) - drop) / side
+            let low: Float = 1 - smooth(Float(from))
+            let up: Float = drop > 0 ? 0.75 * (1 - smooth(Float(top))) : 0
+            let name: Float = smooth(Float((at - 0.5) / 0.35))
+            let k = max(low, max(up, name))
+            if k <= 0.002 { continue }
+            let row = data.advanced(by: y * long).assumingMemoryBound(to: UInt8.self)
+            for x in 0..<w {
+                let p = row + x * 4
+                let luma = (0.11 * Float(p[0]) + 0.59 * Float(p[1]) + 0.3 * Float(p[2])) / 255
+                if luma <= 0.32 { continue }
+                let m = held(luma, k)
+                p[0] = UInt8(Float(p[0]) * m); p[1] = UInt8(Float(p[1]) * m); p[2] = UInt8(Float(p[2]) * m)
+            }
+        }
+    }
+    /// The cover goes on past its own edges: it looks into a mirror there, and the further from it, the softer it gets. Where the
+    /// cover goes out, the same colours lie under it: no border is seen and nothing has to be darkened.
+    nonisolated static func cloth(_ cg: CGImage, _ part: [Float]) -> Cloth? {
+        let n = 64, pad = 34, w = Int(((part[1] - part[0]) * 64).rounded()), h = Int(((part[3] - part[2]) * 64).rounded())
+        let info = CGImageAlphaInfo.premultipliedLast.rawValue, space = CGColorSpaceCreateDeviceRGB(), least = min(cg.width, cg.height)
+        var small = [UInt8](repeating: 0, count: n * n * 4)
+        guard let square = cg.cropping(to: CGRect(x: (cg.width - least) / 2, y: (cg.height - least) / 2, width: least, height: least)),
+              let c = CGContext(data: &small, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: space, bitmapInfo: info) else { return nil }
         c.interpolationQuality = .high
-        // the upper third of the cover is left out: what is close to its lower edge goes on
-        c.draw(cg, in: CGRect(x: 0, y: 0, width: Double(w), height: Double(h) * 1.5))
-        var p = (0..<3).map { k in (0..<w * h).map { Float(px[$0 * 4 + k]) / 255 } }
-        for _ in 0..<3 {
-            for k in 0..<3 { p[k] = soften(p[k], w, h, 6, across: true); p[k] = soften(p[k], w, h, 9, across: false) }
-        }
+        c.draw(square, in: CGRect(x: 0, y: 0, width: n, height: n))
+        c.flush()
+        func mirror(_ i: Int) -> Int { let p = ((i % (2 * n)) + 2 * n) % (2 * n); return p < n ? p : 2 * n - 1 - p }
+        let fw = w + pad * 2, fh = h + pad * 2, x0 = Int((part[0] * 64).rounded()) - pad, y0 = Int((part[2] * 64).rounded()) - pad
+        let across = (0..<fw).map { mirror(x0 + $0) }
+        var near = [[Float]](repeating: [Float](repeating: 0, count: fw * fh), count: 3)
+        for y in 0..<fh { let j = mirror(y0 + y) * n; for x in 0..<fw { for k in 0..<3 { near[k][y * fw + x] = Float(small[(j + across[x]) * 4 + k]) / 255 } } }
+        for _ in 0..<2 { for k in 0..<3 { near[k] = soften(near[k], fw, fh, 4, across: true); near[k] = soften(near[k], fw, fh, 4, across: false) } }
+        var far = near
+        for _ in 0..<3 { for k in 0..<3 { far[k] = soften(far[k], fw, fh, 11, across: true); far[k] = soften(far[k], fw, fh, 11, across: false) } }
         var out = [UInt8](repeating: 255, count: w * h * 4)
-        for i in 0..<w * h {
-            let gray: Float = 0.3 * p[0][i] + 0.59 * p[1][i] + 0.11 * p[2][i]
-            let rgb = (0..<3).map { k -> Float in min(1, max(0, gray + (p[k][i] - gray) * 1.55)) }
-            let luma: Float = 0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2]
-            let to: Float = 0.055 + 0.30 * pow(luma, 0.9), k: Float = min(2.4, to / max(luma, 0.02))
-            for c in 0..<3 { out[i * 4 + c] = UInt8(min(1, max(0, rgb[c] * k)) * 255) }
-        }
-        guard let d = CGContext(data: &out, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space, bitmapInfo: info), let small = d.makeImage() else { return nil }
-        return UIImage(cgImage: small)
+        for y in 0..<h { for x in 0..<w {
+            let u = part[0] + (Float(x) + 0.5) / 64, v = part[2] + (Float(y) + 0.5) / 64
+            let dx = max(0, max(-u, u - 1)), dy = max(0, max(-v, v - 1)), k = smooth((dx * dx + dy * dy).squareRoot() / 0.34), i = (y + pad) * fw + x + pad
+            let r = near[0][i] + (far[0][i] - near[0][i]) * k, g = near[1][i] + (far[1][i] - near[1][i]) * k, b = near[2][i] + (far[2][i] - near[2][i]) * k
+            // so many colours at once turn grey: a little of their strength is given back
+            let gray = 0.3 * r + 0.59 * g + 0.11 * b, rich = 1.12 + 0.18 * k
+            let r2 = min(1, max(0, gray + (r - gray) * rich)), g2 = min(1, max(0, gray + (g - gray) * rich)), b2 = min(1, max(0, gray + (b - gray) * rich))
+            let m = held(0.3 * r2 + 0.59 * g2 + 0.11 * b2, 1) * 255, o = (y * w + x) * 4
+            out[o] = UInt8(r2 * m); out[o + 1] = UInt8(g2 * m); out[o + 2] = UInt8(b2 * m)
+        } }
+        return Cloth(bytes: out, w: w, h: h)
     }
     nonisolated private static func soften(_ from: [Float], _ w: Int, _ h: Int, _ r: Int, across: Bool) -> [Float] {
         var out = from
@@ -137,19 +173,24 @@ extension Images {
     }
 }
 
-/// The colours of a cover behind a whole page, going out into black.
+/// The soft colours around a cover: small, opaque, red first.
+struct Cloth: Sendable {
+    let bytes: [UInt8], w: Int, h: Int
+    var image: UIImage? {
+        var px = bytes
+        guard let c = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        return c.makeImage().map { UIImage(cgImage: $0) }
+    }
+}
+
+/// The colours of a cover behind a whole page. They stand still, only the cover itself leaves with the page.
 struct Glow: View {
     let url: String
-    var height: CGFloat = 860
     @State private var image: UIImage?
     var body: some View {
-        ZStack(alignment: .top) {
+        ZStack {
             Color.black
-            if let image = image ?? Images.shared.ready(url, melted: .page)?.glow {
-                Image(uiImage: image).resizable().interpolation(.high).frame(height: height)
-                    .overlay { LinearGradient(stops: [.init(color: .black.opacity(0), location: 0.42), .init(color: .black.opacity(0.62), location: 0.72), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom) }
-                    .transition(.opacity)
-            }
+            if let image = image ?? Images.shared.ready(url, melted: .page)?.glow { Image(uiImage: image).resizable().interpolation(.high).transition(.opacity) }
         }
         .task(id: url) {
             guard !url.isEmpty else { return }
@@ -161,7 +202,7 @@ struct Glow: View {
 }
 
 /// The picture on top of a page: albums, playlists, artists. Pulled down it grows; scrolled away it goes with its page, so
-/// that the words always stand on the same dark part of it. The dark edge under the clock belongs to the screen: `shade`.
+/// that the words always stand on the same part of it.
 struct Top: View {
     let url: String
     /// a list without a cover of its own: its sign on a quiet ground

@@ -225,7 +225,7 @@ struct TrackRow: View {
                         Text(track.title).font(on ? .semi(16) : .body(16)).tracking(-0.15).foregroundStyle(on ? store.accent : Look.text)
                         HStack(spacing: 4) {
                             if store.isSaved(track) { Image(systemName: "arrow.down.circle.fill").font(.system(size: 11)).foregroundStyle(store.accent).transition(.scale.combined(with: .opacity)) }
-                            if track.artist != album { Text(track.artist).font(.body(13.5)).foregroundStyle(.white.opacity(0.56)) }
+                            if track.artist != album { Text(track.artist).font(.body(13.5)).foregroundStyle(.white.opacity(0.7)) }
                         }
                     }.lineLimit(1)
                     Spacer(minLength: 4)
@@ -233,7 +233,7 @@ struct TrackRow: View {
                 }.padding(.leading, Look.side).frame(minHeight: 60).contentShape(.rect)
             }.buttonStyle(RowPress())
             Button { store.asked = Asked(track: track, remove: remove) } label: {
-                Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white.opacity(0.5)).frame(width: 50, height: 52).contentShape(.rect)
+                Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white.opacity(0.62)).frame(width: 50, height: 52).contentShape(.rect)
             }.buttonStyle(Press()).accessibilityLabel("Действия с треком")
         }
         .animation(.smooth(duration: 0.3), value: on)
@@ -373,7 +373,7 @@ struct Card: View {
         VStack(alignment: round ? .center : .leading, spacing: 2) {
             Cover(url: cover, size: 400, corner: round ? side / 2 : 10).frame(width: side).padding(.bottom, 6)
             Text(title).font(.medium(14.5)).tracking(-0.15).foregroundStyle(Look.text)
-            if !note.isEmpty { Text(note).font(.body(13.5)).foregroundStyle(.white.opacity(0.56)) }
+            if !note.isEmpty { Text(note).font(.body(13.5)).foregroundStyle(.white.opacity(0.7)) }
         }.lineLimit(1).frame(width: side)
     }
 }
