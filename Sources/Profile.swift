@@ -38,7 +38,7 @@ struct ProfileView: View {
                             Button { editing = true } label: { Text("Изменить").font(.semi(15)).foregroundStyle(.white).padding(.horizontal, 4) }.soft()
                         } else { friend(p, u["id"].str) }
                     }.padding(.top, 16)
-                }.padding(.horizontal, Look.side).padding(.top, 136).padding(.bottom, 22)
+                }.padding(.horizontal, Look.side).padding(.top, store.winter ? 162 : 128).padding(.bottom, 22)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background { LinearGradient(colors: [base, base.opacity(0.55), .black], startPoint: .top, endPoint: .bottom).padding(.top, -400) }
                 if p["stats"].exists {

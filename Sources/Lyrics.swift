@@ -19,7 +19,7 @@ struct LyricsView: View {
                     let lines = LyricLine.staged(byLine && !l.byLine.isEmpty ? l.byLine : l.lines)
                     LyricStage(lines: lines, shift: shift, touch: touch).id(lines)
                         .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.05), .init(color: .black, location: 0.78), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-                        .overlay(alignment: .topTrailing) {
+                        .overlay(alignment: .bottomTrailing) {
                             Menu {
                                 if words { Picker("Подсветка", selection: $byLine) { Text("По словам").tag(false); Text("По строкам").tag(true) } }
                                 Section("Сдвиг текста: \(String(format: "%+.1f", Double(shift) / 1000)) с") {
@@ -27,7 +27,7 @@ struct LyricsView: View {
                                     Button("Текст позже", systemImage: "forward") { move(-500) }
                                     if shift != 0 { Button("Сбросить") { move(-shift) } }
                                 }
-                            } label: { Image(systemName: "textformat.size").frame(width: 24, height: 26) }.soft().padding(.trailing, 20).accessibilityLabel("Настройки текста").opacity(bare ? 0 : 1).allowsHitTesting(!bare)
+                            } label: { Image(systemName: "textformat.size").frame(width: 24, height: 26) }.soft().padding(.trailing, 20).padding(.bottom, 10).accessibilityLabel("Настройки текста").opacity(bare ? 0 : 1).allowsHitTesting(!bare)
                         }
                 }
                 else if !l.plain.isEmpty { ScrollView { Text(l.plain).font(.bold(24)).lineSpacing(9).frame(maxWidth: .infinity, alignment: .leading).padding(28) } }
@@ -233,7 +233,7 @@ final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
     private static var tail: Double { Double(font.pointSize) * 2.6 }
     private static var rate: CAFrameRateRange { Economy.shared.frames ? CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60) : CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120) }
     private static func wide(_ t: String, _ font: UIFont) -> CGFloat { (t as NSString).size(withAttributes: [.font: font]).width }
-    private struct Word { var text: String, start: Double, end: Double, glued = false }
+    private struct Word { var text: String, start: Double, end: Double, glued = false, letters: [Double] = [] }
     /// the words of a line with their times, in seconds; one that is longer than the page is cut
     private static func words(_ line: LyricLine, _ font: UIFont, _ room: CGFloat) -> [Word] {
         var out: [Word] = []
@@ -249,7 +249,8 @@ final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
                 if text.isEmpty { continue }
                 let least = w.start + 60
                 let next = i + 1 < line.words.count ? max(line.words[i + 1].start, least) : max(w.end, w.start + 80)
-                out.append(Word(text: text, start: Double(w.start) / 1000, end: Double(min(max(w.end, least), next)) / 1000))
+                let own = w.letters.count == text.count ? w.letters.map { Double($0) / 1000 } : []
+                out.append(Word(text: text, start: Double(w.start) / 1000, end: Double(min(max(w.end, least), next)) / 1000, letters: own))
             }
         }
         return out.flatMap { w -> [Word] in
@@ -287,7 +288,17 @@ final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
                 for (i, w) in all.enumerated() {
                     if !row.isEmpty, LyricPage.wide(row + (glued ? "" : " ") + w.text, font) > room { close() }
                     if !row.isEmpty, !glued { row += " " }
+                    let begin = row
                     knot(w.start, before + Double(LyricPage.wide(row, font)))
+                    // the light goes from letter to letter as they are sung; a held one holds it
+                    if w.letters.count > 2 {
+                        var said = begin, last = w.start
+                        for (n, c) in w.text.enumerated() {
+                            let at = w.letters[n]
+                            if n > 0, at > last + 0.03, at < w.end - 0.03 { knot(at, before + Double(LyricPage.wide(said, font))); last = at }
+                            said.append(c)
+                        }
+                    }
                     row += w.text
                     // a short breath between two words does not stop the light, a real pause does
                     if i + 1 == all.count || all[i + 1].start - w.end > 0.3 { knot(max(w.end, w.start + 0.08), before + Double(LyricPage.wide(row, font))) }

@@ -52,6 +52,7 @@ struct PlayerView: View {
                         .frame(width: w, height: tall)
                         .scaleEffect(small ? k : 1).offset(x: small ? x : 0, y: small ? y : 0)
                         .opacity(small ? 0 : 1).allowsHitTesting(!small)
+                    LinearGradient(colors: [.black.opacity(0.38), .clear], startPoint: .top, endPoint: .bottom).frame(height: clock + 62).opacity(small ? 0 : 1).allowsHitTesting(false)
                     Cover(url: t.cover, size: 400, corner: 9).frame(width: PlayerView.mini, height: PlayerView.mini).id(t.id).transition(.opacity)
                         .scaleEffect(small ? 1 : 1 / k * 0.7).offset(x: small ? x : 0, y: small ? clock + 20 : clock + tall * 0.3)
                         .opacity(small ? 1 : 0).allowsHitTesting(small)

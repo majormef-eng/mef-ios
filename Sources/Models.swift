@@ -139,7 +139,11 @@ struct Found: Codable, Identifiable, Hashable {
     static func read() -> [Found] { UserDefaults.standard.data(forKey: "found").flatMap { try? JSONDecoder().decode([Found].self, from: $0) } ?? [] }
     static func keep(_ list: [Found]) { UserDefaults.standard.set(try? JSONEncoder().encode(Array(list.prefix(14))), forKey: "found") }
 }
-struct LyricWord: Hashable { var start: Int, end: Int, text: String }
+struct LyricWord: Hashable {
+    var start: Int, end: Int, text: String
+    /// when every letter begins, from the server that has listened to the voice
+    var letters: [Int] = []
+}
 struct LyricLine: Identifiable, Hashable {
     var id: Int, start: Int, end: Int, text: String, words: [LyricWord]
     /// a stretch without words, shown as a note that fills up
@@ -182,7 +186,7 @@ struct Lyrics {
         if !words.isEmpty {
             lines = words.enumerated().map { i, l in
                 LyricLine(id: i, start: l["t"].int, end: l["e"].int, text: l["text"].str,
-                          words: l["words"].list.map { LyricWord(start: $0["t"].int, end: $0["e"].int, text: $0["text"].str) })
+                          words: l["words"].list.map { w in LyricWord(start: w["t"].int, end: w["e"].int, text: w["text"].str, letters: w["c"].list.map(\.int)) })
             }
         } else { lines = byLine }
     }

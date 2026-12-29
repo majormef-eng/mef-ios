@@ -71,6 +71,8 @@ final class DeckView: UIView, UIGestureRecognizerDelegate {
             far.m34 = -1 / 900
             outer.sublayerTransform = far; clock.sublayerTransform = far
             plane.contentsGravity = .resize
+            // the picture is a little larger than its place: it must not look over to its neighbour
+            outer.masksToBounds = true
             clock.addSublayer(plane); tilt.addSublayer(clock); outer.addSublayer(tilt)
         }
     }

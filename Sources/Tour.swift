@@ -9,8 +9,53 @@ import SwiftUI
     static func run() async {
         guard let kind = ProcessInfo.processInfo.environment["MEF_TOUR"] else { return }
         let path = ProcessInfo.processInfo.environment["MEF_STREAM"] ?? ""
-        if kind == "stream" { await stream(path) } else if kind == "note" { await sung(path) } else { await look(path) }
+        if kind == "stream" { await stream(path) } else if kind == "note" { await sung(path) } else if kind == "move" { await move(path) } else { await look(path) }
         print("TOUR DONE"); fflush(stdout)
+    }
+    /// what moves, one thing after another, while the screen is filmed; every motion says how even its frames came
+    private static func move(_ path: String) async {
+        let store = Store.shared, router = Router.shared, player = Player.shared
+        store.onboarded = true
+        for _ in 0..<60 where store.chart.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
+        let chart = store.chart
+        guard chart.count > 40, let data = try? Data(contentsOf: URL(filePath: path)) else { return }
+        store.user = User(JSON(["id": Person.projectOwner, "username": "mef", "displayName": "MEF", "avatar": chart[7].cover]))
+        store.forYou = Array(chart[20..<40]); store.likes = chart; store.history = Array(chart[8..<28]); store.visual = 2
+        store.mixes = [9, 20, 26, 4, 28].map { i in Mix(id: chart[i].artist, title: chart[i].artist, cover: chart[i].cover, names: chart[i + 3].artist) }
+        for t in chart.prefix(4) { if let s = try? Stream(total: data.count, target: Player.cache.appending(path: Store.fileName(t.id) + ".m4a"), read: { r in data.subdata(in: r) }) { player.inject(t, s) } }
+        player.play(chart)
+        try? await Task.sleep(for: .seconds(5))
+        func film(_ name: String, _ seconds: Double = 1.6, _ run: () -> Void) async {
+            let f = Frames(); f.start(); print("MOVE \(name) at \(Int(CACurrentMediaTime() * 1000) - began) ms"); run()
+            try? await Task.sleep(for: .seconds(seconds)); f.stop(); print("FRAMES \(name): \(f.report)"); fflush(stdout)
+        }
+        await film("album") { if let a = store.albums.dropFirst(5).first ?? store.albums.first { router.open(.album(a.id, a.title, a.cover)) } }
+        await film("back") { router.home = [] }
+        await film("likes") { router.open(.likes) }
+        await film("artist") { router.open(.artist(chart[0].artistId, chart[0].artist, "")) }
+        router.home = []; try? await Task.sleep(for: .seconds(1))
+        await film("tab") { router.tab = .library }
+        await film("tab2") { router.tab = .home }
+        await film("player", 2) { router.player = true }
+        await film("next", 1.4) { player.next() }
+        await film("next2", 1.4) { player.next() }
+        await film("back2", 1.4) { player.back() }
+        await film("lyrics", 2) { words.lyrics = true }
+        await film("cover") { words.lyrics = false }
+        await film("queue") { words.queue = true }
+        await film("cover2") { words.queue = false }
+        await film("close", 2) { router.player = false }
+    }
+    private static let began = Int(CACurrentMediaTime() * 1000)
+    @MainActor private final class Frames: NSObject {
+        private var link: CADisplayLink?, seen: [Double] = []
+        func start() { let l = CADisplayLink(target: self, selector: #selector(tick)); l.add(to: .main, forMode: .common); link = l }
+        func stop() { link?.invalidate(); link = nil }
+        @objc private func tick() { seen.append(CACurrentMediaTime()) }
+        var report: String {
+            let gaps = zip(seen.dropFirst(), seen).map { ($0 - $1) * 1000 }
+            return "\(seen.count) frames, longest gap \(Int(gaps.max() ?? 0)) ms, over 34 ms: \(gaps.filter { $0 > 34 }.count), over 50 ms: \(gaps.filter { $0 > 50 }.count)"
+        }
     }
     /// every screen as a person with some music sees it
     private static func look(_ path: String) async {

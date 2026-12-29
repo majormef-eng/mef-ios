@@ -40,7 +40,7 @@ jobs:
           git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" ci-log
   # at the same time as the build: how the app looks and what it logs
   look:
-    if: contains(github.event.head_commit.message, '[look]') || contains(github.event.head_commit.message, '[stream]') || contains(github.event.head_commit.message, '[note]')
+    if: contains(github.event.head_commit.message, '[look]') || contains(github.event.head_commit.message, '[stream]') || contains(github.event.head_commit.message, '[note]') || contains(github.event.head_commit.message, '[move]')
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -58,8 +58,9 @@ jobs:
           mkdir -p shots
           # the first launch fetches newer search code, the second one runs it
           xcrun simctl launch "$id" win.mefmajor.mef.ios && sleep ${{ contains(github.event.head_commit.message, '[note]') && 6 || 26 }} && xcrun simctl terminate "$id" win.mefmajor.mef.ios
+          ${{ contains(github.event.head_commit.message, '[move]') && 'xcrun simctl io "$id" recordVideo --codec=h264 --force shots/move.mp4 & film=$!; sleep 2' || 'film=' }}
           # like on the phone: no compiler inside JavaScriptCore
-          (SIMCTL_CHILD_MEF_STREAM="$PWD/test/stream.m4a" SIMCTL_CHILD_MEF_TOUR=${{ contains(github.event.head_commit.message, '[stream]') && 'stream' || contains(github.event.head_commit.message, '[note]') && 'note' || '1' }} SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl launch --console-pty "$id" win.mefmajor.mef.ios 2>&1 || true) | while IFS= read -r line; do
+          (SIMCTL_CHILD_MEF_STREAM="$PWD/test/stream.m4a" SIMCTL_CHILD_MEF_TOUR=${{ contains(github.event.head_commit.message, '[stream]') && 'stream' || contains(github.event.head_commit.message, '[note]') && 'note' || contains(github.event.head_commit.message, '[move]') && 'move' || '1' }} SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl launch --console-pty "$id" win.mefmajor.mef.ios 2>&1 || true) | while IFS= read -r line; do
             echo "$line" | tee -a shots/tour.txt
             case "$line" in
               *"SHOT "*) n=$(echo "${line#*SHOT }" | tr -d '\r'); xcrun simctl io "$id" screenshot --type=jpeg "shots/$n.jpg" > /dev/null 2>&1; sips -Z 1100 "shots/$n.jpg" > /dev/null ;;
@@ -68,6 +69,7 @@ jobs:
               *"TOUR DONE"*) xcrun simctl terminate "$id" win.mefmajor.mef.ios ;;
             esac
           done
+          if [ -n "$film" ]; then kill -INT $film; wait $film || true; fi
           cp ~/Library/Logs/DiagnosticReports/MEF* shots/ 2>/dev/null || true
       - name: Report
         if: always()
