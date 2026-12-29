@@ -132,7 +132,9 @@ sk = re.sub(r'o=float4\(c/\(1\.0\+c\*0\.25\)\*uSea,1\.0\);', 'return half4(half3
 hl = re.sub(r'rot\(([^()]*)\)\*(\w+\.\w+)', r'mul(rot(\1),\2)', body)
 hl = re.sub(r'\bline\b', 'lne', hl)
 # a wide window has its own places: the figure stands on the right
-hl = re.sub(r'(?m)^vec3 place\(int m\).*$', 'vec3 place(int m){ if(m==1)return vec3(.42,.08,1.05); if(m==3)return vec3(.36,.06,1.0); if(m==4)return vec3(.46,.05,.84); if(m==5)return vec3(.52,-.02,.92); if(m==0)return vec3(.40,.05,1.); return vec3(0.,0.,1.); }', hl)
+hl = re.sub(r'(?m)^vec3 place\(int m\).*$', 'vec3 place(int m){ if(m==1)return vec3(.42,.08,1.05); if(m==3)return vec3(.36,.06,1.0); if(m==4)return vec3(.46,.05,.84); if(m==5)return vec3(.46,-.02,.92); if(m==0)return vec3(.40,.05,1.); return vec3(0.,0.,1.); }', hl)
+# its points are larger than those of a phone: the lights are a little wider and brighter
+hl = hl.replace('w.z*1.1*3.4/z', 'w.z*1.42*3.4/z').replace('a.col*clamp(a.a,0.,1.4)', 'a.col*clamp(a.a*1.3,0.,1.5)')
 hl = re.sub(r'\b(vec[234])\(([\d.]+)\)', r'((\1)\2)', hl)
 hl = re.sub(r'(?<!struct )\bP o;', 'P o=(P)0;', hl)
 sea = ocean.replace('void main() {', 'float4 wholePixel(float4 pos:SV_Position, float2 vUv:TEXCOORD0):SV_Target {').replace('o=vec4(', 'return vec4(')
