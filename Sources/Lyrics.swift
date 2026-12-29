@@ -91,11 +91,13 @@ private func rise(_ t: Double, _ wide: Double) -> Double { 0.5 * (1 + erf(t / (w
 /// one row of text on the page
 private struct Strip {
     var text: String, rect: CGRect, from: Double
-    var dim: CALayer?, bright: CALayer?, glow: CALayer?, mask: CAGradientLayer?, band: CAGradientLayer?
+    var mask: CAGradientLayer?, band: CAGradientLayer?
 }
 private struct Verse {
     var line: LyricLine, top: CGFloat, height: CGFloat, strips: [Strip], knots: (time: [Double], place: [Double])
-    let layer = CALayer(), dim = CALayer(), bright = CALayer(), glow = CALayer()
+    /// the times of its words are known: the light runs through the letters, otherwise the whole line lights up
+    let marked: Bool
+    let layer = CALayer(), mist = CALayer(), dim = CALayer(), bright = CALayer(), glow = CALayer()
     var drawn = false, armed = false
 }
 
@@ -121,10 +123,10 @@ final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
     private var link: CADisplayLink?
     private var offset = 0.0, playing = false, frozen = 0.0, off = 0, ticked = 0.0
     private var held = false, free = 0.0, handled = false, spoken = -1
-    private static let inset: CGFloat = 28, reading: CGFloat = 34, gap: CGFloat = 26, edge: CGFloat = 16
+    private static let inset: CGFloat = 24, reading: CGFloat = 30, gap: CGFloat = 25, edge: CGFloat = 16
     /// how long the page takes to turn, and how much before the voice it is in the middle of it
     private static let turn = 0.21, lead = 0.10
-    private static let paint = DispatchQueue(label: "lyrics", qos: .userInitiated, attributes: .concurrent)
+    private static let paint = DispatchQueue(label: "lyrics", qos: .userInitiated, attributes: [])
     private static let quiet: [String: CAAction] = ["contents": NSNull(), "position": NSNull(), "transform": NSNull(), "sublayers": NSNull(), "bounds": NSNull(), "opacity": NSNull()]
     #if targetEnvironment(simulator)
     static weak var now: LyricPage?
@@ -294,11 +296,11 @@ final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
                 close()
                 height = max(leading, y)
             }
-            let v = Verse(line: line, top: top, height: height, strips: strips, knots: (time, place))
+            let v = Verse(line: line, top: top, height: height, strips: strips, knots: (time, place), marked: line.note || !line.words.isEmpty)
             v.layer.frame = CGRect(x: LyricPage.inset, y: top, width: room, height: height)
-            for l in [v.dim, v.bright, v.glow] { l.frame = v.layer.bounds; v.layer.addSublayer(l) }
-            for l in [v.layer, v.dim, v.bright, v.glow] { l.actions = LyricPage.quiet }
-            v.dim.opacity = 0.4; v.bright.opacity = 0; v.glow.opacity = 0
+            for l in [v.mist, v.dim, v.bright, v.glow] { l.frame = v.layer.bounds; v.layer.addSublayer(l) }
+            for l in [v.layer, v.mist, v.dim, v.bright, v.glow] { l.actions = LyricPage.quiet }
+            v.mist.opacity = 0; v.dim.opacity = 0.4; v.bright.opacity = 0; v.glow.opacity = 0
             camera.addSublayer(v.layer)
             verses.append(v)
             top += height + LyricPage.gap
@@ -369,15 +371,67 @@ final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
     /// how bright a whole line is: it comes up before its first word and goes down as the next one comes up
     private func shine(_ i: Int) {
         let v = verses[i], from = Double(v.line.start) / 1000, end = max(from + 0.2, i + 1 < verses.count ? Double(verses[i + 1].line.start) / 1000 : from + 600)
-        let last = max(v.knots.time.last ?? 0, from), out = v.line.note ? Double(v.line.end) / 1000 : min(end, last + 2.5)
+        let last = max(v.knots.time.last ?? 0, from), out = v.line.note ? Double(v.line.end) / 1000 : v.marked ? min(end, last + 2.5) : min(end, from + 9)
         func times(_ a: Double, _ b: Double) -> [Double] { stride(from: a, through: b, by: 1.0 / 30).map { $0 } }
         var t = times(from - 0.5, from + 0.4)
         t += times(max(t.last! + 0.03, out - 0.4), max(t.last! + 0.1, out + 0.9))
         let on = t.map { rise($0 - from + 0.08, 0.13) * (1 - rise($0 - out - 0.18, 0.2)) }
-        for (l, low, high) in [(v.bright, 0.0, 1.0), (v.glow, 0.0, 1.0), (v.dim, 0.4, 0.5)] {
+        focus(i, out)
+        for (l, low, high) in v.marked ? [(v.bright, 0.0, 1.0), (v.glow, 0.0, 1.0)] : [(v.bright, 0.0, 1.0)] {
             let a = CAKeyframeAnimation(keyPath: "opacity")
             a.values = on.map { NSNumber(value: low + (high - low) * $0) }
             add(a, l, "shine", t)
+        }
+    }
+    /// Near the sung line the words are sharp, further away they go out of focus: two pictures of a line change places,
+    /// a little with every line that is sung. Nothing is blurred on the way.
+    private func focus(_ i: Int, _ out: Double) {
+        let v = verses[i], sharp = [0.5, 0.30, 0.07, 0], mist = [0.0, 0.16, 0.34, 0.27]
+        func step(_ k: Int) -> Double { Double(verses[k].line.start) / 1000 - 0.08 }
+        // how far the line is from the sung one after each beginning around it
+        let first = max(0, i - 4), last = min(verses.count - 1, i + 4)
+        guard last > first else { return }
+        var t: [Double] = [], a: [Double] = [], b: [Double] = []
+        func at(_ far: Int, _ list: [Double]) -> Double { list[min(3, abs(far))] }
+        var from = first
+        t.append(max(0, step(first) - 0.6)); a.append(at(i - first, sharp)); b.append(at(i - first, mist))
+        for k in (first + 1)...last {
+            let when = step(k), next = k < last ? step(k + 1) : when + 10
+            // quick lines share one soft change
+            let wide = min(0.34, max(0.12, (next - when) * 0.45))
+            for s in stride(from: -2.4, through: 2.4, by: 0.6) {
+                let x = when + s * wide * 0.5
+                guard x > t.last! + 0.004 else { continue }
+                let p = rise(s, 1)
+                t.append(x)
+                a.append(at(i - from, sharp) + (at(i - k, sharp) - at(i - from, sharp)) * p)
+                b.append(at(i - from, mist) + (at(i - k, mist) - at(i - from, mist)) * p)
+            }
+            from = k
+        }
+        for (l, list) in [(v.dim, a), (v.mist, b)] {
+            let m = CAKeyframeAnimation(keyPath: "opacity")
+            m.values = list.map { NSNumber(value: $0) }
+            add(m, l, "focus", t)
+        }
+    }
+    /// under a finger the whole text is sharp
+    private func sharpen(_ on: Bool) {
+        for i in verses.indices {
+            let v = verses[i]
+            if on {
+                let a = v.dim.presentation()?.opacity ?? v.dim.opacity, b = v.mist.presentation()?.opacity ?? v.mist.opacity
+                v.dim.removeAnimation(forKey: "focus"); v.mist.removeAnimation(forKey: "focus")
+                v.dim.opacity = 0.42; v.mist.opacity = 0
+                for (l, from) in [(v.dim, a), (v.mist, b)] {
+                    let f = CABasicAnimation(keyPath: "opacity")
+                    f.fromValue = from; f.toValue = l.opacity; f.duration = 0.25
+                    l.add(f, forKey: "reading")
+                }
+            } else {
+                v.dim.removeAnimation(forKey: "reading"); v.mist.removeAnimation(forKey: "reading")
+                focus(i, 0)
+            }
         }
     }
     /// the front of the light runs through the rows of a line on one softened curve
@@ -386,7 +440,7 @@ final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         verses[i].armed = true
         let v = verses[i]
         if v.line.note { return fill(v) }
-        guard let first = v.knots.time.first, let last = v.knots.time.last, let total = v.knots.place.last else { return }
+        guard v.marked, let first = v.knots.time.first, let last = v.knots.time.last, let total = v.knots.place.last else { return }
         let soft = LyricPage.soft, tail = LyricPage.tail, edge = Double(LyricPage.edge), step = 1.0 / 60, begin = first - 0.35, end = max(last, first + 0.1)
         let count = Int((end + 0.9 - begin) / step)
         let curve = Sweep(v.knots.time, v.knots.place)
@@ -437,7 +491,7 @@ final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
     }
     private func drop(_ i: Int) {
         verses[i].drawn = false; verses[i].armed = false
-        for l in [verses[i].dim, verses[i].bright, verses[i].glow] { l.sublayers = nil }
+        for l in [verses[i].mist, verses[i].dim, verses[i].bright, verses[i].glow] { l.sublayers = nil }
         for k in verses[i].strips.indices { verses[i].strips[k].mask = nil; verses[i].strips[k].band = nil }
     }
     private func draw(_ i: Int) {
@@ -446,8 +500,8 @@ final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         let font = LyricPage.font, edge = LyricPage.edge, soft = CGFloat(LyricPage.soft), tail = CGFloat(LyricPage.tail), scale = traitCollection.displayScale
         for k in verses[i].strips.indices {
             let s = verses[i].strips[k], box = s.rect.insetBy(dx: -edge, dy: -edge)
-            let dim = CALayer(), bright = CALayer(), glow = CALayer(), mask = CAGradientLayer(), band = CAGradientLayer()
-            for l in [dim, bright, glow] { l.actions = LyricPage.quiet; l.frame = box; l.contentsScale = scale }
+            let mist = CALayer(), dim = CALayer(), bright = CALayer(), glow = CALayer(), mask = CAGradientLayer(), band = CAGradientLayer(), marked = verses[i].marked
+            for l in [mist, dim, bright, glow] { l.actions = LyricPage.quiet; l.frame = box; l.contentsScale = scale }
             let long = (box.width + soft * 2) * 2
             for (m, w) in [(mask, long), (band, tail)] {
                 m.actions = LyricPage.quiet
@@ -461,9 +515,8 @@ final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
             mask.locations = [0, 0.5 - s0, 0.5 - s0 * 0.55, 0.5, 0.5 + s0 * 0.55, 0.5 + s0, 1].map { NSNumber(value: Double($0)) }
             band.colors = [0, 0.12, 0.5, 0.85, 0.5, 0.1, 0].map { UIColor.white.withAlphaComponent($0).cgColor }
             band.locations = [0, 0.2, 0.46, 0.7, 0.85, 0.95, 1]
-            bright.mask = mask; glow.mask = band
-            verses[i].dim.addSublayer(dim); verses[i].bright.addSublayer(bright); verses[i].glow.addSublayer(glow)
-            verses[i].strips[k].mask = mask; verses[i].strips[k].band = band
+            if marked { bright.mask = mask; glow.mask = band; verses[i].strips[k].mask = mask; verses[i].strips[k].band = band }
+            verses[i].mist.addSublayer(mist); verses[i].dim.addSublayer(dim); verses[i].bright.addSublayer(bright); verses[i].glow.addSublayer(glow)
             LyricPage.paint.async {
                 func picture(_ halo: Bool) -> CGImage? {
                     let f = UIGraphicsImageRendererFormat(); f.scale = scale; f.opaque = false
@@ -473,10 +526,18 @@ final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
                         (s.text as NSString).draw(at: CGPoint(x: edge, y: edge), withAttributes: how)
                     }.cgImage
                 }
-                let plain = picture(false), halo = picture(true)
+                /// the same words out of focus: only their shadow is drawn, the letters themselves stand outside of the picture
+                func soft() -> CGImage? {
+                    let f = UIGraphicsImageRendererFormat(); f.scale = 1; f.opaque = false
+                    return UIGraphicsImageRenderer(size: box.size, format: f).image { _ in
+                        let s1 = NSShadow(); s1.shadowBlurRadius = 7; s1.shadowOffset = CGSize(width: 4000, height: 0); s1.shadowColor = UIColor.white
+                        (s.text as NSString).draw(at: CGPoint(x: edge - 4000, y: edge), withAttributes: [.font: font, .foregroundColor: UIColor.white, .shadow: s1])
+                    }.cgImage
+                }
+                let plain = picture(false), halo = marked ? picture(true) : nil, fog = soft()
                 DispatchQueue.main.async {
                     CATransaction.begin(); CATransaction.setDisableActions(true)
-                    dim.contents = plain; bright.contents = plain; glow.contents = halo
+                    mist.contents = fog; dim.contents = plain; bright.contents = plain; glow.contents = halo
                     CATransaction.commit()
                 }
             }
@@ -527,6 +588,7 @@ final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
             handled = true
             holder.removeAllAnimations(); camera.removeAnimation(forKey: "page")
             scroll.contentOffset.y = max(0, CGFloat(y))
+            sharpen(true)
         }
     }
     /// and back
@@ -538,6 +600,7 @@ final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
             handled = false; held = false
             scroll.contentOffset.y = 0
             follow()
+            sharpen(false)
             if abs(by) > 1 { spring(by) }
         }
     }

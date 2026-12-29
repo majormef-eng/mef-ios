@@ -121,6 +121,14 @@ import SwiftUI
     }
     func playNext(_ t: Track) { if track == nil { play([t]) } else { queue.insert(t, at: index + 1); Store.shared.say("Сыграет следующим"); ahead(); save() } }
     func enqueue(_ t: Track) { if track == nil { play([t]) } else { queue.append(t); Store.shared.say("Добавлено в очередь"); ahead(); save() } }
+    /// a whole list goes to the end of the queue
+    func enqueue(_ list: [Track]) {
+        guard !list.isEmpty else { return }
+        if track == nil { return play(list) }
+        queue += list
+        Store.shared.say("В очередь добавлено: \(plural(list.count, "трек", "трека", "треков"))")
+        ahead(); save()
+    }
     func remove(_ i: Int) { guard i != index, queue.indices.contains(i) else { return }; queue.remove(at: i); if i < index { index -= 1 }; save() }
     func jump(_ i: Int) { guard !rooms.guest, queue.indices.contains(i) else { return }; report(completed: false); index = i; load() }
     func toggle() { rooms.room != nil ? rooms.toggle() : playing ? pause() : resume() }

@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Walks through the app in the cloud's simulator, which takes a picture at every "SHOT". Not in the phone's build.
 @MainActor enum Tour {
-    @Observable final class Words { var track: Track?; var splash = false; var lyrics = false; var queue = false; var low = false; var query = ""; var quick: [LyricLine] = [] }
+    @Observable final class Words { var track: Track?; var splash = false; var lyrics = false; var queue = false; var low = false; var query = ""; var quick: [LyricLine] = []; var friends: [Person] = [] }
     static let words = Words()
     static func run() async {
         guard let kind = ProcessInfo.processInfo.environment["MEF_TOUR"] else { return }
@@ -24,6 +24,9 @@ import SwiftUI
         store.user = User(JSON(["id": Person.projectOwner, "username": "mef", "displayName": "MEF", "avatar": chart[7].cover]))
         store.forYou = Array(chart[20..<40]); store.likes = Array(chart[3..<30]); store.history = Array(chart[8..<28])
         store.playlists = zip(["В дорогу", "Ночью", "Зал", "Дача"], [4, 9, 2, 14]).compactMap { n, i in Playlist(JSON(["id": "p\(i)", "title": n, "cover": chart[i].cover, "count": i * 9])) }
+        store.mixes = [9, 20, 26, 4, 28].map { i in Mix(id: chart[i].artist, title: chart[i].artist, cover: chart[i].cover, names: [chart[i + 3].artist, chart[i + 5].artist].joined(separator: ", ")) }
+        store.found = [chart[9], chart[35], chart[8], chart[20], chart[26]].enumerated().map { n, t in Found(kind: n % 2 == 0 ? .artist : .album, id: "f\(n)", title: n % 2 == 0 ? t.artist : t.albumTitle, cover: t.cover) }
+        words.friends = zip(["Лёша", "Настя", "Дима", "Соня"], [4, 35, 15, 0]).map { n, i in Person(JSON(["id": n, "username": n.lowercased(), "displayName": n, "avatar": chart[i + 10].cover, "relation": "friend", "nowPlaying": i == 0 ? [String: Any]() : chart[i].body])) }
         store.visual = 2
         await shot("02-home", 4)
         store.visual = 5; await shot("03-home-tree", 3)
@@ -36,6 +39,7 @@ import SwiftUI
         router.home = [.sound]; await shot("11-sound")
         store.sceneOn = true; store.visual = 2
         router.home = []; await shot("12-home-wide", 2); store.sceneOn = false
+        router.tab = .friends; await shot("13a-friends")
         router.tab = .library; await shot("13-library")
         router.tab = .search; await shot("14-search", 9)
         words.query = "arctic"; await shot("14b-results", 8); words.query = ""
@@ -61,6 +65,7 @@ import SwiftUI
             let meter = Meter(); meter.start(); try? await Task.sleep(for: .seconds(14)); meter.stop(); print(meter.report); fflush(stdout)
             if let n = lines.first(where: { $0.note }) { player.seek(Double(n.start) / 1000 + Double(n.end - n.start) / 1000 * 0.4); await shot("20-note", 1) }
             player.pause(); await shot("21-words-paused", 1.5); words.lyrics = false; words.queue = true; await shot("22-queue", 1.5)
+            store.asked = Asked(track: t); await shot("22b-actions", 1.2); store.asked = nil; try? await Task.sleep(for: .seconds(1))
             words.queue = false; await shot("23-paused", 1.2)
             print("TOUR time \(player.time) playing \(player.playing)")
             break

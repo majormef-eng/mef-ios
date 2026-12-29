@@ -2,15 +2,16 @@ import SwiftUI
 
 enum Page: Hashable {
     /// what is known of it already: its name and its cover are on the page before it has moved in
-    case album(String, String, String), artist(String, String, String), playlist(String, String, String)
+    case album(String, String, String), artist(String, String, String), playlist(String, String, String), mix(String, String, String)
     case picks, chart, likes, history, downloads, locals, settings, friends, profile(String), importing, looks, visual, sound, storage, owner, economy
 }
 
 @MainActor @Observable final class Router {
     static let shared = Router()
-    enum Tab: Hashable { case home, library, search }
+    enum Tab: Hashable { case home, friends, library, search }
     var tab = Tab.home
     var home: [Page] = []
+    var friends: [Page] = []
     var library: [Page] = []
     var search: [Page] = []
     var player = false
@@ -22,9 +23,34 @@ enum Page: Hashable {
         withTransaction(now) { push(p) }
         player = false
     }
+    /// when the sheet with the actions has gone
+    func after(_ run: @escaping @MainActor (Router) -> Void) { Task { try? await Task.sleep(for: .milliseconds(player ? 420 : 160)); run(self) } }
+    /// Songs brought over from another service know their artist and album only by name: the catalog is asked for the rest.
+    func artist(of t: Track) {
+        if !t.artistId.isEmpty { return open(.artist(t.artistId, t.artist, "")) }
+        let name = Router.first(t.artist)
+        if name.isEmpty || name == "Неизвестный исполнитель" { return Store.shared.say("Исполнитель не указан") }
+        open(.artist("", name, ""))
+    }
+    func album(of t: Track) {
+        if !t.albumId.isEmpty { return open(.album(t.albumId, t.albumTitle, t.cover)) }
+        if t.isLocal { return Store.shared.say("Это файл с телефона, у него нет альбома в каталоге") }
+        Store.shared.say("Ищу альбом…")
+        Store.shared.attempt { [self] in
+            let name = Router.first(t.artist).lowercased(), title = t.title.lowercased()
+            let list = Track.list(try await Engine.shared.call("search", [t.title + " " + Router.first(t.artist), true])["tracks"]).filter { !$0.albumId.isEmpty }
+            let same = list.filter { $0.artist.lowercased().contains(name) }
+            guard let hit = same.first(where: { $0.title.lowercased() == title }) ?? same.first(where: { $0.title.lowercased().contains(title) || title.contains($0.title.lowercased()) }) else { throw APIError(message: "Альбом этого трека в каталоге не нашёлся") }
+            open(.album(hit.albumId, hit.albumTitle, hit.cover))
+        }
+    }
+    private static func first(_ artists: String) -> String {
+        artists.components(separatedBy: CharacterSet(charactersIn: ",;&")).first?.components(separatedBy: " feat").first?.trimmingCharacters(in: .whitespaces) ?? artists
+    }
     private func push(_ p: Page) {
         switch tab {
         case .home: home.append(p)
+        case .friends: friends.append(p)
         case .library: library.append(p)
         case .search: search.append(p)
         }
@@ -69,6 +95,7 @@ struct Root: View {
     var body: some View {
         TabView(selection: $router.tab) {
             Tab("Главная", systemImage: "house.fill", value: Router.Tab.home) { Stack(path: $router.home) { HomeView() } }
+            Tab("Друзья", systemImage: "person.2.fill", value: Router.Tab.friends) { Stack(path: $router.friends) { FriendsHome() } }.badge(store.unread)
             Tab("Медиатека", systemImage: "square.stack.fill", value: Router.Tab.library) { Stack(path: $router.library) { LibraryView() } }
             Tab("Поиск", systemImage: "magnifyingglass", value: Router.Tab.search, role: .search) { Stack(path: $router.search) { SearchView() } }
         }
@@ -76,6 +103,7 @@ struct Root: View {
         .tabViewBottomAccessory { MiniPlayer().matchedTransitionSource(id: "player", in: space) }
         .fullScreenCover(isPresented: $router.player) { PlayerView().navigationTransition(.zoom(sourceID: "player", in: space)) }
         .sheet(isPresented: $store.showAuth) { AuthView().presentationDetents([.large]).sheetBack() }
+        .trackSheet()
         .toasts()
         .onChange(of: phase) { old, new in back(old, new); Pulse.watched = phase != .background; if phase == .active { Task { await store.resync() } } }
     }
@@ -104,6 +132,7 @@ struct Stack<Content: View>: View {
                     case .album(let id, let title, let cover): AlbumView(id: id, title: title, cover: cover)
                     case .artist(let id, let name, let cover): ArtistView(id: id, name: name, cover: cover)
                     case .playlist(let id, let title, let cover): PlaylistView(id: id, title: title, cover: cover)
+                    case .mix(let id, let title, let cover): MixView(id: id, title: title, cover: cover)
                     case .picks: TrackPage(title: "Для тебя", icon: "sparkles", tracks: Store.shared.forYou)
                     case .chart: ChartView()
                     case .likes: TrackPage(title: "Любимые", icon: "heart.fill", tracks: Store.shared.likes)

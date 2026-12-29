@@ -4,8 +4,8 @@ import SwiftUI
 /// Lists and panels are never glass: what is read stays calm.
 extension View {
     /// a panel that holds things
-    func pane(_ radius: CGFloat = 14, tint: Color? = nil) -> some View {
-        background { RoundedRectangle(cornerRadius: radius).fill(.white.opacity(0.11)).overlay(RoundedRectangle(cornerRadius: radius).fill(tint ?? .clear)) }
+    func pane(_ radius: CGFloat = 22, tint: Color? = nil) -> some View {
+        background { RoundedRectangle(cornerRadius: radius).fill(Look.surface).overlay(RoundedRectangle(cornerRadius: radius).fill(tint ?? .clear)) }
     }
     /// a capsule to choose from: styles, presets, services
     func chip(_ on: Bool) -> some View { foregroundStyle(on ? .black : .white).background(on ? AnyShapeStyle(.white) : AnyShapeStyle(.white.opacity(0.13)), in: .capsule) }
@@ -51,6 +51,28 @@ struct PlayButton: View {
     }
 }
 
+/// The one main button of a page: round and white, on the right, always in the same place.
+struct PlayRound: View {
+    var on = false
+    var side: CGFloat = 58
+    let run: () -> Void
+    var body: some View {
+        Button(action: run) {
+            Image(systemName: on ? "pause.fill" : "play.fill").font(.system(size: side * 0.4)).foregroundStyle(.black).contentTransition(.symbolEffect(.replace.downUp)).offset(x: on ? 0 : side * 0.03)
+                .frame(width: side, height: side).background(.white, in: .circle).contentShape(.circle)
+        }.buttonStyle(Press()).sensoryFeedback(.impact(weight: .medium), trigger: on).accessibilityLabel(on ? "Пауза" : "Слушать")
+    }
+}
+/// A quiet sign beside it.
+struct Sign: View {
+    let icon: String, name: String
+    var on = false
+    let run: () -> Void
+    var body: some View {
+        Button(action: run) { Image(systemName: icon).font(.system(size: 22, weight: .regular)).foregroundStyle(on ? Store.shared.accent : .white.opacity(0.82)).contentTransition(.symbolEffect(.replace)).frame(width: 46, height: 48).contentShape(.rect) }.buttonStyle(Press()).accessibilityLabel(name)
+    }
+}
+
 struct Flat: ButtonStyle {
     var main: Bool
     @Environment(\.isEnabled) private var enabled
@@ -77,7 +99,7 @@ private struct Shade: ViewModifier {
         content.scrollEdgeEffectHidden(true, for: .top)
             .onScrollGeometryChange(for: Bool.self) { [after] in $0.contentOffset.y > after } action: { _, v in withAnimation(.easeOut(duration: 0.22)) { passed = v } }
             .overlay(alignment: .top) {
-                LinearGradient(stops: [.init(color: color, location: 0), .init(color: color.opacity(0.94), location: 0.72), .init(color: color.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                LinearGradient(stops: [.init(color: color.opacity(0.96), location: 0), .init(color: color.opacity(0.86), location: 0.62), .init(color: color.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
                     .frame(height: 136).ignoresSafeArea(edges: .top).opacity(passed ? 1 : 0).allowsHitTesting(false)
             }
     }

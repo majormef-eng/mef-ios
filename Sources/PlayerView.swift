@@ -6,9 +6,12 @@ struct MiniPlayer: View {
     var body: some View {
         HStack(spacing: 11) {
             if let t = player.track {
-                Cover(url: t.cover, corner: 6).frame(width: 32).id(t.id).transition(.blurReplace)
+                Cover(url: t.cover, corner: 8).frame(width: 34).id(t.id).transition(.blurReplace)
                 VStack(alignment: .leading, spacing: 0) { Text(t.title).font(.semi(14)).foregroundStyle(Look.text); Text(t.artist).font(.body(12)).foregroundStyle(Look.soft) }.lineLimit(1).id(t.id).transition(.push(from: .trailing).combined(with: .opacity))
-            } else { Text("Включить мою волну").font(.semi(14)).foregroundStyle(Look.text) }
+            } else {
+                Image(systemName: "waveform").font(.system(size: 15, weight: .bold)).foregroundStyle(.white).frame(width: 34, height: 34).background(.white.opacity(0.16), in: .rect(cornerRadius: 8))
+                Text("Включить мою волну").font(.semi(14)).foregroundStyle(Look.text)
+            }
             Spacer(minLength: 4)
             if player.buffering { ProgressView().frame(width: 36) }
             else { Button { player.toggle() } label: { Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 20)).frame(width: 36, height: 40).contentShape(.rect).contentTransition(.symbolEffect(.replace)) }.accessibilityLabel(player.playing ? "Пауза" : "Играть") }
@@ -20,7 +23,8 @@ struct MiniPlayer: View {
     }
 }
 
-/// One cover for the whole screen: large while you listen, small in the corner while you read. It is always the same picture that moves.
+/// The cover fills the top of the screen from edge to edge and melts into its own colours. While you read the words or
+/// look at the queue it flies into the corner and back.
 struct PlayerView: View {
     enum Pane { case cover, lyrics, queue }
     private let player = Player.shared
@@ -31,36 +35,45 @@ struct PlayerView: View {
     /// only the words are on the screen
     @State private var quiet = false
     @State private var touched = 0
-    @State private var below: CGFloat = 330
+    @State private var below: CGFloat = 300
     @Environment(\.dismiss) private var dismiss
     private struct Quiet: Hashable { var pane: Pane, touched: Int, playing: Bool, open: Bool }
     private func wake() { touched += 1; if quiet { withAnimation(.smooth(duration: 0.4)) { quiet = false } } }
-    private static let move = Animation.spring(duration: 0.52, bounce: 0.14)
+    private static let move = Animation.spring(duration: 0.5, bounce: 0.08)
+    private static let mini: CGFloat = 58, headroom: CGFloat = 74
     var body: some View {
         if let t = player.track {
             GeometryReader { g in
-                let small = pane != .cover, w = g.size.width, h = g.size.height
+                let small = pane != .cover, w = g.size.width, h = g.size.height, clock = g.safeAreaInsets.top, tall = w * Melted.tall
                 ZStack(alignment: .top) {
+                    // both are the same cover: the large one leaves for the corner while the small one arrives there
+                    let k = PlayerView.mini / w, x = 24 + PlayerView.mini / 2 - w / 2, y = clock + 20 + PlayerView.mini / 2 - tall / 2
+                    Deck(queue: player.queue, index: player.index, deep: store.depth && !small && !Economy.shared.calm)
+                        .frame(width: w, height: tall)
+                        .scaleEffect(small ? k : 1).offset(x: small ? x : 0, y: small ? y : 0)
+                        .opacity(small ? 0 : 1).allowsHitTesting(!small)
+                    Cover(url: t.cover, size: 400, corner: 9).frame(width: PlayerView.mini, height: PlayerView.mini).id(t.id).transition(.opacity)
+                        .scaleEffect(small ? 1 : 1 / k * 0.7).offset(x: small ? x : 0, y: small ? clock + 20 : clock + tall * 0.3)
+                        .opacity(small ? 1 : 0).allowsHitTesting(small)
+                        .onTapGesture { withAnimation(PlayerView.move) { pane = .cover } }
                     Group {
                         switch pane {
                         case .cover: Color.clear
-                        case .lyrics: LyricsView(track: t, touch: wake, bare: quiet).id(t.id).padding(.top, 98).padding(.bottom, quiet ? 0 : below).transition(.opacity.combined(with: .offset(y: 26)))
-                        case .queue: QueueView().padding(.top, 98).padding(.bottom, below).transition(.opacity.combined(with: .offset(y: 26)))
+                        case .lyrics: LyricsView(track: t, touch: wake, bare: quiet).id(t.id).padding(.bottom, quiet ? 0 : below).transition(.opacity.combined(with: .offset(y: 30)))
+                        case .queue: QueueView().padding(.bottom, below).transition(.opacity.combined(with: .offset(y: 30)))
                         }
-                    }.frame(width: w, height: h)
-                    Art(small: small, area: CGSize(width: w, height: h - below), index: player.index, queue: player.queue, playing: player.playing) { if small { withAnimation(PlayerView.move) { pane = .cover } } }
-                        .animation(PlayerView.move, value: small)
-                    if small { head(t).padding(.leading, 98).padding(.trailing, 20).frame(height: 62).padding(.top, 24).transition(.opacity.combined(with: .offset(y: 14))) }
-                    Capsule().fill(.white.opacity(0.36)).frame(width: 37, height: 5).padding(.top, 6).accessibilityHidden(true)
+                    }.padding(.top, clock + 20 + PlayerView.headroom).frame(width: w, height: h + clock + g.safeAreaInsets.bottom, alignment: .top)
+                    if small { head(t).padding(.leading, 24 + PlayerView.mini + 12).padding(.trailing, 24).frame(height: PlayerView.mini).padding(.top, clock + 20).transition(.opacity.combined(with: .offset(y: 16))) }
+                    Capsule().fill(.white.opacity(0.5)).frame(width: 37, height: 5).padding(.top, clock + 5).accessibilityHidden(true)
                     VStack(spacing: 0) {
                         Spacer(minLength: 0)
-                        if !quiet { panel(t).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { below = $0 }.transition(.opacity.combined(with: .offset(y: 40))) }
-                    }.frame(width: w, height: h)
-                }
+                        if !quiet { panel(t).padding(.bottom, max(8, g.safeAreaInsets.bottom - 6)).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { below = $0 }.transition(.opacity.combined(with: .offset(y: 44))) }
+                    }.frame(width: w, height: h + clock + g.safeAreaInsets.bottom)
+                }.ignoresSafeArea()
             }
             // three seconds of reading: everything but the words leaves, a touch brings it back
-            .task(id: Quiet(pane: pane, touched: touched, playing: player.playing, open: room || sound)) {
-                guard pane == .lyrics, player.playing, !room, !sound, !UIAccessibility.isVoiceOverRunning else { if quiet { wake() }; return }
+            .task(id: Quiet(pane: pane, touched: touched, playing: player.playing, open: room || sound || store.asked != nil)) {
+                guard pane == .lyrics, player.playing, !room, !sound, store.asked == nil, !UIAccessibility.isVoiceOverRunning else { if quiet { wake() }; return }
                 try? await Task.sleep(for: .seconds(3))
                 if !Task.isCancelled { withAnimation(.smooth(duration: 0.6)) { quiet = true } }
             }
@@ -75,55 +88,65 @@ struct PlayerView: View {
             .accessibilityAction(.escape) { dismiss() }
             .sheet(isPresented: $room) { RoomView().presentationDetents([.medium, .large]).sheetBack() }
             .sheet(isPresented: $sound) { NavigationStack { SoundView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { sound = false } } } }.sheetBack() }
+            .trackSheet(inPlayer: true, extra: [
+                TrackAct(name: "Звук и эквалайзер", icon: "slider.vertical.3") { sound = true },
+                TrackAct(name: Rooms.shared.room == nil ? "Слушать вместе" : "Комната", icon: "person.2") { room = true },
+            ])
         } else { Color.clear.onAppear { dismiss() } }
     }
 
     /// the name of the song, with its heart and its menu: under the large cover or beside the small one
     private func head(_ t: Track) -> some View {
         let small = pane != .cover, liked = store.likedIds.contains(t.id)
-        return HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: small ? 1 : 2) {
-                Text(t.title).font(small ? .semi(16) : .bold(23)).tracking(small ? 0 : -0.3).onTapGesture { if !t.albumId.isEmpty { Router.shared.open(.album(t.albumId, t.albumTitle, t.cover)) } }
-                Text(t.artist).font(.body(small ? 15 : 18)).foregroundStyle(Look.soft).onTapGesture { if !t.artistId.isEmpty { Router.shared.open(.artist(t.artistId, t.artist, "")) } }
-            }.lineLimit(1).id(t.id).transition(.blurReplace)
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 1) {
+                Button { Router.shared.album(of: t) } label: { Text(t.title).font(small ? .semi(16) : .bold(24)).tracking(small ? -0.1 : -0.5).lineLimit(1) }.buttonStyle(Press())
+                Button { Router.shared.artist(of: t) } label: { Text(t.artist).font(.body(small ? 15 : 19)).tracking(-0.2).foregroundStyle(.white.opacity(0.66)).lineLimit(1) }.buttonStyle(Press())
+            }.id(t.id).transition(.blurReplace)
             Spacer(minLength: 4)
             if !t.isLocal {
                 Button { store.toggleLike(t) } label: {
-                    Image(systemName: liked ? "heart.fill" : "heart").font(.system(size: 16, weight: .semibold)).foregroundStyle(liked ? store.accent : .white)
-                        .contentTransition(.symbolEffect(.replace)).symbolEffect(.bounce.up, value: liked).frame(width: 34, height: 34).background(.white.opacity(0.14), in: .circle).contentShape(.circle)
+                    Image(systemName: liked ? "heart.fill" : "heart").font(.system(size: 17, weight: .semibold)).foregroundStyle(liked ? store.accent : .white)
+                        .contentTransition(.symbolEffect(.replace)).symbolEffect(.bounce.up, value: liked).frame(width: 36, height: 36).background(.white.opacity(0.15), in: .circle).contentShape(.circle)
                 }.buttonStyle(Press()).accessibilityLabel("Мне нравится").sensoryFeedback(.impact(weight: .light), trigger: liked)
             }
-            Menu {
-                Button("Звук и эквалайзер", systemImage: "slider.vertical.3") { sound = true }
-                Button(Rooms.shared.room == nil ? "Слушать вместе" : "Комната", systemImage: "person.2.fill") { room = true }
-                Divider()
-                TrackMenu(track: t)
-            } label: { Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).frame(width: 34, height: 34).background(.white.opacity(0.14), in: .circle).contentShape(.circle) }.accessibilityLabel("Действия с треком")
+            Button { store.asked = Asked(track: t) } label: { Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).frame(width: 36, height: 36).background(.white.opacity(0.15), in: .circle).contentShape(.circle) }
+                .buttonStyle(Press()).accessibilityLabel("Действия с треком")
         }.animation(.smooth(duration: 0.35), value: t.id)
     }
+    @State private var held: Double?
     private func panel(_ t: Track) -> some View {
         VStack(spacing: 0) {
             if let r = Rooms.shared.room { Button { room = true } label: { Label("\(r.status), \(r.count)", systemImage: "person.2.fill").font(.semi(13)).foregroundStyle(store.accent).contentTransition(.opacity) }.buttonStyle(Press()).padding(.bottom, 10) }
-            if pane == .cover { head(t).padding(.horizontal, 28).padding(.bottom, 14).transition(.opacity.combined(with: .offset(y: -14))) }
-            Progress().padding(.horizontal, 28)
-            controls.padding(.top, 14)
-            bottom(t).padding(.horizontal, 40).padding(.top, 22).padding(.bottom, 10)
+            if pane == .cover { head(t).padding(.bottom, 20).transition(.opacity.combined(with: .offset(y: -16))) }
+            line(t)
+            controls.padding(.top, 10)
+            bottom(t).padding(.top, 16)
+        }.padding(.horizontal, 26)
+    }
+    private func line(_ t: Track) -> some View {
+        let long = max(player.duration, 1), at = held ?? player.position
+        return VStack(spacing: 5) {
+            WaveLine(track: t, duration: player.duration) { held = $0 }.frame(height: pane == .cover ? 58 : 40)
+            HStack { Text(clock(at)); Spacer(); Text("-" + clock(max(0, player.duration - at))) }.font(.medium(12)).monospacedDigit().foregroundStyle(.white.opacity(held == nil ? 0.55 : 1))
         }
+        .accessibilityElement(children: .ignore).accessibilityLabel("Перемотка").accessibilityValue("\(clock(player.position)) из \(clock(player.duration))")
+        .accessibilityAdjustableAction { player.seek(min(long, max(0, player.position + ($0 == .increment ? 15 : -15)))) }
     }
     @State private var steps = (back: 0, on: 0)
     private var controls: some View {
         HStack(spacing: 0) {
-            Button { steps.back += 1; player.previous() } label: { Image(systemName: "backward.fill").font(.system(size: 30)).symbolEffect(.wiggle.left, value: steps.back) }.buttonStyle(Touch(side: 76)).accessibilityLabel("Предыдущий трек")
+            Button { steps.back += 1; player.previous() } label: { Image(systemName: "backward.fill").font(.system(size: 32)).symbolEffect(.wiggle.left, value: steps.back) }.buttonStyle(Touch(side: 76)).accessibilityLabel("Предыдущий трек")
             Spacer(minLength: 0)
             Button { player.toggle() } label: {
                 ZStack {
                     if player.buffering { ProgressView().controlSize(.large).tint(.white).transition(.opacity) }
-                    else { Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 46)).contentTransition(.symbolEffect(.replace.downUp)).transition(.opacity) }
+                    else { Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 48)).contentTransition(.symbolEffect(.replace.downUp)).transition(.opacity) }
                 }.animation(.easeOut(duration: 0.2), value: player.buffering)
             }.buttonStyle(Touch(side: 88)).accessibilityLabel(player.playing ? "Пауза" : "Играть").sensoryFeedback(.impact(weight: .medium), trigger: player.playing)
             Spacer(minLength: 0)
-            Button { steps.on += 1; player.next() } label: { Image(systemName: "forward.fill").font(.system(size: 30)).symbolEffect(.wiggle.right, value: steps.on) }.buttonStyle(Touch(side: 76)).accessibilityLabel("Следующий трек")
-        }.foregroundStyle(.white).padding(.horizontal, 44)
+            Button { steps.on += 1; player.next() } label: { Image(systemName: "forward.fill").font(.system(size: 32)).symbolEffect(.wiggle.right, value: steps.on) }.buttonStyle(Touch(side: 76)).accessibilityLabel("Следующий трек")
+        }.foregroundStyle(.white).padding(.horizontal, 16)
     }
     private func bottom(_ t: Track) -> some View {
         HStack(spacing: 0) {
@@ -139,13 +162,13 @@ struct PlayerView: View {
             RoutePicker().frame(width: 46, height: 44).accessibilityLabel("Наушники и колонки")
             Spacer(minLength: 0)
             paneButton("list.bullet", "Очередь", .queue)
-        }
+        }.padding(.horizontal, 14)
     }
     private func paneButton(_ icon: String, _ title: String, _ target: Pane) -> some View {
         let on = pane == target
         return Button { withAnimation(PlayerView.move) { pane = on ? .cover : target } } label: {
             Image(systemName: icon).font(.system(size: 20, weight: .medium)).foregroundStyle(on ? .black : Look.soft)
-                .frame(width: 46, height: 34).background(.white.opacity(on ? 0.9 : 0), in: .capsule).frame(height: 44).contentShape(.rect)
+                .frame(width: 46, height: 34).background(.white.opacity(on ? 0.92 : 0), in: .capsule).frame(height: 44).contentShape(.rect)
         }.buttonStyle(Press()).accessibilityLabel(title).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
@@ -160,112 +183,19 @@ private struct Touch: ButtonStyle {
     }
 }
 
-/// The covers of the queue lie in a row: a swipe or a button slides the next one in. With depth the cover turns a little after the finger.
-private struct Art: View {
-    let small: Bool, area: CGSize, index: Int, queue: [Track], playing: Bool
-    let tap: () -> Void
-    private let player = Player.shared
-    @State private var drag: CGFloat = 0
-    @State private var lean = CGSize.zero
-    @Environment(\.accessibilityReduceMotion) private var still
-    var body: some View {
-        let deep = Store.shared.depth && !still && !small
-        let large = max(120, min(area.width - 48, area.height - 64)), side = small ? 62 : large
-        let x = small ? 28 + 31 : area.width / 2, y = small ? 24 + 31 : 24 + max(large / 2, (area.height - 24) / 2)
-        let near = Array(max(0, index - 1)...max(index, min(queue.count - 1, index + 1)))
-        ZStack {
-            ForEach(near, id: \.self) { i in
-                if queue.indices.contains(i) {
-                    let here = i == index
-                    Cover(url: queue[i].cover, size: 900, corner: small ? 8 : 12).frame(width: side, height: side)
-                        .rotation3DEffect(.degrees(deep && here ? lean.width : 0), axis: (0, 1, 0), perspective: 0.5).rotation3DEffect(.degrees(deep && here ? -lean.height : 0), axis: (1, 0, 0), perspective: 0.5)
-                        .scaleEffect(small ? 1 : here ? (playing ? 1 : 0.82) : 0.82)
-                        .shadow(color: .black.opacity(small ? 0.2 : playing ? 0.38 : 0.18), radius: small ? 6 : playing ? 30 : 14, y: small ? 3 : playing ? 18 : 8)
-                        .opacity(small && !here ? 0 : 1)
-                        .offset(x: small ? 0 : CGFloat(i - index) * area.width + drag)
-                        .zIndex(here ? 1 : 0)
-                }
-            }
-        }
-        .animation(.spring(duration: 0.5, bounce: 0.1), value: index).animation(.spring(duration: 0.55, bounce: 0.28), value: playing)
-        .frame(width: side, height: side).contentShape(.rect)
-        .onTapGesture(perform: tap)
-        .gesture(DragGesture(minimumDistance: 14)
-            .onChanged { v in
-                if abs(v.translation.width) > abs(v.translation.height) || drag != 0 { drag = v.translation.width }
-                if deep { lean = CGSize(width: max(-9, min(9, v.translation.width / 16)), height: max(-7, min(7, v.translation.height / 20))) }
-            }
-            .onEnded { v in
-                let far = v.predictedEndTranslation.width, on = drag != 0 && far < -area.width * 0.42 && index + 1 < queue.count, back = drag != 0 && far > area.width * 0.42 && index > 0
-                withAnimation(.spring(duration: 0.5, bounce: 0.12)) {
-                    drag = 0; lean = .zero
-                    if on { player.next() } else if back { player.back() }
-                }
-            }, including: small ? .subviews : .all)
-        .position(x: x, y: y)
-        .accessibilityElement().accessibilityLabel("Обложка")
-    }
-}
-
-/// The time line: the played part is a wave that runs while the music does and lies flat on pause. It is touched anywhere, there is no knob.
-private struct Progress: View {
-    private let player = Player.shared
-    @State private var drag: Double?
-    @Environment(\.accessibilityReduceMotion) private var still
-    var body: some View {
-        let long = max(player.duration, 1), held = drag != nil
-        VStack(spacing: 2) {
-            GeometryReader { g in
-                let w = g.size.width, h = g.size.height
-                TimelineView(.animation(minimumInterval: Economy.shared.frames ? 1 / 30 : nil, paused: !player.playing || player.buffering)) { c in
-                    let part = min(1, max(0, (drag ?? player.time) / long)), at = w * part
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(.white.opacity(0.24)).frame(width: max(0, w - at - 7), height: held ? 8 : 5).offset(x: min(w, at + 7))
-                        Ripple(at: at, phase: c.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1000) * 4.6, swell: 3.4,
-                               life: player.playing && !player.buffering && !held && !still ? 1 : 0)
-                            .stroke(.white, style: StrokeStyle(lineWidth: held ? 8 : 5, lineCap: .round, lineJoin: .round))
-                            .animation(.smooth(duration: 0.45), value: player.playing).animation(.smooth(duration: 0.45), value: player.buffering)
-                    }.frame(width: w, height: h)
-                }
-                .contentShape(.rect)
-                .gesture(DragGesture(minimumDistance: 0).onChanged { drag = long * min(1, max(0, $0.location.x / max(1, w))) }.onEnded { _ in if let d = drag { player.seek(d) }; drag = nil })
-            }.frame(height: 30)
-            HStack { Text(clock(drag ?? player.position)); Spacer(); Text("-" + clock(max(0, player.duration - (drag ?? player.position)))) }.font(.medium(12)).monospacedDigit().foregroundStyle(held ? .white : .white.opacity(0.56))
-        }
-        .scaleEffect(x: 1, y: held ? 1.04 : 1).animation(.spring(duration: 0.3), value: held)
-        .sensoryFeedback(.selection, trigger: held)
-        .accessibilityElement(children: .ignore).accessibilityLabel("Перемотка").accessibilityValue("\(clock(player.position)) из \(clock(player.duration))")
-        .accessibilityAdjustableAction { player.seek(min(long, max(0, player.position + ($0 == .increment ? 15 : -15)))) }
-    }
-    private struct Ripple: Shape {
-        var at: Double, phase: Double, swell: Double, life: Double
-        var animatableData: Double { get { life } set { life = newValue } }
-        func path(in r: CGRect) -> Path {
-            var p = Path()
-            let start = 2.5, end = max(start + 0.1, at)
-            p.move(to: CGPoint(x: start, y: r.midY))
-            // it grows out of the beginning and lies down again where the music is
-            for x in stride(from: start, through: end, by: 1.5) {
-                let edge: Double = min(1, (x - start) / 22) * min(1, (end - x) / 16)
-                let lift: Double = life * swell * edge * sin(x * 0.23 - phase)
-                p.addLine(to: CGPoint(x: x, y: r.midY + lift))
-            }
-            p.addLine(to: CGPoint(x: end, y: r.midY))
-            return p
-        }
-    }
-}
-
-/// The colours of the cover behind the player: melted and moving, or a calm blur.
+/// The colours of the cover behind the player: melted and moving, or standing still.
 private struct Light: View {
     let cover: String
-    @State private var tint = Look.surface
+    @State private var glow: UIImage?
     var body: some View {
         ZStack {
+            Color.black
+            if let glow { Image(uiImage: glow).resizable().interpolation(.high).id(cover).transition(.opacity) }
             if !cover.isEmpty, Store.shared.silk, !Economy.shared.calm { SilkView(cover: cover, playing: Player.shared.playing) }
-            else { LinearGradient(colors: [tint, tint.mix(with: .black, by: 0.55)], startPoint: .top, endPoint: .bottom) }
         }.ignoresSafeArea()
-        .task(id: cover) { let c = cover.isEmpty ? Look.surface : await Images.shared.tint(cover); withAnimation(.smooth(duration: 0.7)) { tint = c } }
+        .task(id: cover) {
+            if let q = await Images.shared.quick(cover, .page) { withAnimation(.smooth(duration: 0.6)) { glow = q.glow } }
+        }
     }
 }
 
@@ -273,24 +203,23 @@ struct QueueView: View {
     private let player = Player.shared
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Text("Далее").font(.bold(20)).tracking(-0.2)
-                Spacer()
+            HStack(spacing: 10) {
                 mode("shuffle", player.shuffle, "Перемешать") { player.toggleShuffle() }
                 mode(player.repeating == .one ? "repeat.1" : "repeat", player.repeating != .off, "Повтор") { player.cycleRepeat() }
-            }.padding(.horizontal, 28).padding(.vertical, 8)
+            }.padding(.horizontal, 24).padding(.top, 4)
+            Text("Далее").font(.bold(19)).tracking(-0.3).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 4)
             let rest = Array(player.queue.enumerated().dropFirst(player.index + 1))
             if rest.isEmpty { Notice(icon: "list.bullet", title: "Очередь пуста", text: "Добавь треки через меню или включи повтор."); Spacer() }
             else {
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        ForEach(rest, id: \.offset) { i, t in TrackRow(track: t, remove: { _ in withAnimation(.smooth(duration: 0.3)) { player.remove(i) } }) { withAnimation(.smooth(duration: 0.35)) { player.jump(i) } }.padding(.leading, 8) }
+                        ForEach(rest, id: \.offset) { i, t in TrackRow(track: t, remove: { _ in withAnimation(.smooth(duration: 0.3)) { player.remove(i) } }) { withAnimation(.smooth(duration: 0.35)) { player.jump(i) } }.padding(.leading, 8).padding(.trailing, 8) }
                     }.padding(.vertical, 6)
                 }.mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.03), .init(color: .black, location: 0.9), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
             }
         }
     }
     private func mode(_ icon: String, _ on: Bool, _ name: String, _ run: @escaping () -> Void) -> some View {
-        Button { withAnimation(.smooth(duration: 0.3)) { run() } } label: { Image(systemName: icon).font(.system(size: 15, weight: .semibold)).contentTransition(.symbolEffect(.replace)).frame(width: 52, height: 34).chip(on) }.buttonStyle(Press()).sensoryFeedback(.selection, trigger: on).accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected : [])
+        Button { withAnimation(.smooth(duration: 0.3)) { run() } } label: { Image(systemName: icon).font(.system(size: 15, weight: .semibold)).contentTransition(.symbolEffect(.replace)).frame(maxWidth: .infinity).frame(height: 36).chip(on) }.buttonStyle(Press()).sensoryFeedback(.selection, trigger: on).accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected : [])
     }
 }

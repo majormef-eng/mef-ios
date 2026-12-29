@@ -13,7 +13,6 @@ struct SettingsView: View {
                 person
                 if let new = store.release { NewVersion(release: new) }
                 Pane(inset: 58) {
-                    if store.user != nil { link(.friends, "Друзья", "person.2", store.unread > 0 ? "Новых: \(store.unread)" : "") }
                     link(.sound, "Звук", "headphones", sound.now.enabled ? Sound.presets.first { $0.id == sound.now.preset }?.name ?? "Свой" : "")
                     link(.looks, "Оформление", "paintpalette")
                     link(.storage, "Загрузки и память", "arrow.down.circle")
@@ -46,12 +45,11 @@ struct SettingsView: View {
     @ViewBuilder private var person: some View {
         if let u = store.user {
             NavigationLink(value: Page.profile("me")) {
-                HStack(spacing: 16) {
-                    Avatar(url: u.avatar, name: u.name, side: 68, hat: true)
-                    VStack(alignment: .leading, spacing: 2) { Text(u.name).font(.bold(23)).tracking(-0.4); Text("@" + u.username).font(.body(15)).foregroundStyle(Look.dim) }.lineLimit(1)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Look.dim)
-                }.padding(.top, store.winter ? 24 : 4).contentShape(.rect)
+                VStack(spacing: 0) {
+                    Avatar(url: u.avatar, name: u.name, side: 104, hat: true).padding(.bottom, 14)
+                    Text(u.name).font(.bold(26)).tracking(-0.7).lineLimit(1)
+                    HStack(spacing: 5) { Text("@" + u.username); Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)) }.font(.body(15)).foregroundStyle(Look.dim).padding(.top, 2)
+                }.frame(maxWidth: .infinity).padding(.top, store.winter ? 34 : 12).contentShape(.rect)
             }
         } else {
             VStack(alignment: .leading, spacing: 16) {
@@ -81,7 +79,7 @@ struct SettingsView: View {
 /// a row in a pane lights up under the finger
 struct RowTouch: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.6 : 1).scaleEffect(configuration.isPressed ? 0.98 : 1).animation(.spring(duration: 0.25), value: configuration.isPressed)
+        configuration.label.opacity(configuration.isPressed ? 0.6 : 1).animation(.spring(duration: 0.25), value: configuration.isPressed)
     }
 }
 
@@ -141,8 +139,8 @@ struct LooksView: View {
                 }
                 part("Плеер") {
                     Pane {
-                        Toggle("Живой фон из цветов обложки", isOn: $store.silk)
-                        Toggle("Обложка поворачивается за пальцем", isOn: $store.depth)
+                        Toggle("Живой фон в плеере", isOn: $store.silk)
+                        Toggle("Обложка движется вместе с песней", isOn: $store.depth)
                     }
                 }
                 part("Стекло") {
@@ -210,7 +208,7 @@ struct SoundView: View {
                     }.scrollClipDisabled()
                     Equalizer(bands: sound.now.bands) { i, db in sound.now.bands[i] = db; sound.now.preset = "custom" }
                 }.animation(.smooth, value: sound.now.enabled).opacity(sound.now.enabled ? 1 : 0.4).disabled(!sound.now.enabled)
-            }.padding(20)
+            }.padding(.horizontal, Look.side).padding(.vertical, 12)
         }
         .switches().foregroundStyle(Look.text).navigationTitle("Звук").navigationBarTitleDisplayMode(.inline)
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: DispatchQueue.main)) { _ in output = SoundView.current }

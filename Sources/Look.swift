@@ -18,7 +18,8 @@ enum Look {
     static let onAccent = Color.black
     /// the icons of the Home Screen keep their old night
     static let night = Color(hex: 0x150E1A)
-    static let side: CGFloat = 20
+    /// the system's own margin: titles, rows and covers begin on one line
+    static let side: CGFloat = 16
 }
 
 extension Color {
@@ -40,13 +41,16 @@ extension Color {
     static let shared = Images()
     private let memory = NSCache<NSString, UIImage>()
     private var tints: [String: Color] = [:]
+    /// which sizes of a picture are here already
+    private var sizes: [String: Set<Int>] = [:]
+    let melts = NSCache<NSString, Box>(), tiles = NSCache<NSString, UIImage>()
     private let session: URLSession = {
         let c = URLSessionConfiguration.default
         c.urlCache = URLCache(memoryCapacity: 8 << 20, diskCapacity: 250 << 20)
         c.requestCachePolicy = .returnCacheDataElseLoad
         return URLSession(configuration: c)
     }()
-    private init() { memory.totalCostLimit = 120 << 20 }
+    private init() { memory.totalCostLimit = 140 << 20; melts.totalCostLimit = 64 << 20; tiles.countLimit = 24 }
 
     private var store: URLCache? { session.configuration.urlCache }
     var disk: Int { store?.currentDiskUsage ?? 0 }
@@ -54,6 +58,11 @@ extension Color {
     /// the pictures keep to a part of the limit for the cache, the old ones leave first
     func limit(_ megabytes: Int) { store?.diskCapacity = min(300, max(80, megabytes / 6)) << 20 }
     func ready(_ url: String, _ size: Int) -> UIImage? { memory.object(forKey: "\(size) \(url)" as NSString) }
+    /// the largest one that is here now: a page never waits with an empty square
+    func best(_ url: String) -> UIImage? {
+        for s in (sizes[url] ?? []).sorted(by: >) { if let m = ready(url, s) { return m } }
+        return nil
+    }
     func load(_ url: String, _ size: Int) async -> UIImage? {
         if let m = ready(url, size) { return m }
         let key = "\(size) \(url)"
@@ -67,7 +76,7 @@ extension Color {
         loading[key] = task
         let image = await task.value
         loading[key] = nil
-        if let image { memory.setObject(image, forKey: key as NSString, cost: Int(image.size.width * image.size.height * 4)) }
+        if let image { memory.setObject(image, forKey: key as NSString, cost: Int(image.size.width * image.size.height * 4)); sizes[url, default: []].insert(size) }
         return image
     }
     private var loading: [String: Task<UIImage?, Never>] = [:]
@@ -122,21 +131,23 @@ extension Color {
 struct Cover: View {
     let url: String
     var size = 226
-    var corner: CGFloat = 6
+    var corner: CGFloat = 7
+    /// a hair of light around it: a black cover does not drown in a black page
+    var edge = true
     @State private var image: UIImage?
     var body: some View {
         Color.clear.aspectRatio(1, contentMode: .fit)
             .background {
-                if let image = image ?? Images.shared.ready(url, size) {
+                if let image = image ?? Images.shared.ready(url, size) ?? Images.shared.best(url) {
                     Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
                 } else {
                     Look.surface.overlay(Image(systemName: "music.note").foregroundStyle(Look.dim.opacity(0.5)))
                 }
             }
-            .clipShape(.rect(cornerRadius: corner))
+            .clipShape(.rect(cornerRadius: corner)).overlay { if edge { RoundedRectangle(cornerRadius: corner).strokeBorder(.white.opacity(0.1), lineWidth: 0.6) } }
             .task(id: url) {
                 image = Images.shared.ready(url, size)
-                if image == nil { let i = await Images.shared.load(url, size); withAnimation(.easeOut(duration: 0.25)) { image = i } }
+                if image == nil { let had = Images.shared.best(url) != nil, i = await Images.shared.load(url, size); withAnimation(had ? nil : .easeOut(duration: 0.22)) { image = i } }
             }
             .accessibilityHidden(true)
     }
@@ -160,9 +171,9 @@ struct Heading: View {
                 Button { Router.shared.open(page) } label: { HStack(spacing: 5) { title; Image(systemName: "chevron.right").font(.system(size: 15, weight: .bold)).foregroundStyle(Look.dim) } }.buttonStyle(Press())
             } else { title }
         }
-        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Look.side).padding(.top, 30).padding(.bottom, 10).accessibilityAddTraits(.isHeader)
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Look.side).padding(.top, 32).padding(.bottom, 12).accessibilityAddTraits(.isHeader)
     }
-    private var title: some View { Text(text).font(.bold(22)).tracking(-0.3).foregroundStyle(Look.text) }
+    private var title: some View { Text(text).font(.bold(22)).tracking(-0.5).foregroundStyle(Look.text) }
 }
 
 /// Four bars that show what the music really does right now.
@@ -194,32 +205,31 @@ struct TrackRow: View {
         let on = player.track?.id == track.id
         HStack(spacing: 0) {
             Button(action: play) {
-                HStack(spacing: 13) {
+                HStack(spacing: 12) {
                     if !bare {
                         Cover(url: track.cover).frame(width: 48, height: 48).overlay {
-                            if on { RoundedRectangle(cornerRadius: 6).fill(.black.opacity(0.5)); Bars(moving: player.playing) }
+                            if on { RoundedRectangle(cornerRadius: 7).fill(.black.opacity(0.52)); Bars(moving: player.playing) }
                         }
                     }
                     if let rank {
-                        Group { if bare && on { Bars(moving: player.playing, color: store.accent) } else { Text("\(rank)").font(.medium(16)).monospacedDigit().foregroundStyle(bare ? Look.soft : Look.text) } }.frame(width: 24)
+                        Group { if bare && on { Bars(moving: player.playing, color: store.accent) } else { Text("\(rank)").font(bare ? .medium(15) : .semi(16)).monospacedDigit().foregroundStyle(bare ? .white.opacity(0.42) : Look.text) } }.frame(width: bare ? 24 : 22)
                     }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(track.title).font(.body(16)).foregroundStyle(on ? store.accent : Look.text)
+                        Text(track.title).font(on ? .semi(16) : .body(16)).tracking(-0.15).foregroundStyle(on ? store.accent : Look.text)
                         HStack(spacing: 4) {
-                            if store.isSaved(track) { Image(systemName: "arrow.down.circle.fill").font(.system(size: 11)).foregroundStyle(Store.shared.accent).transition(.scale.combined(with: .opacity)) }
-                            if track.artist != album { Text(track.artist).font(.body(13.5)).foregroundStyle(bare ? Look.soft : Look.dim) }
+                            if store.isSaved(track) { Image(systemName: "arrow.down.circle.fill").font(.system(size: 11)).foregroundStyle(store.accent).transition(.scale.combined(with: .opacity)) }
+                            if track.artist != album { Text(track.artist).font(.body(13.5)).foregroundStyle(.white.opacity(0.56)) }
                         }
                     }.lineLimit(1)
                     Spacer(minLength: 4)
                     if let p = store.loading[track.id] { ProgressView(value: p).progressViewStyle(.circular).controlSize(.small).transition(.opacity) }
-                }.padding(.leading, Look.side).padding(.vertical, 5).frame(minHeight: bare ? 52 : 58).contentShape(.rect)
+                }.padding(.leading, Look.side).frame(minHeight: 60).contentShape(.rect)
             }.buttonStyle(RowPress())
-            Menu { TrackMenu(track: track, remove: remove) } label: {
-                Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(bare ? Look.soft : Look.dim).frame(width: 52, height: 48).contentShape(.rect)
-            }.accessibilityLabel("Действия с треком")
+            Button { store.asked = Asked(track: track, remove: remove) } label: {
+                Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white.opacity(0.5)).frame(width: 50, height: 52).contentShape(.rect)
+            }.buttonStyle(Press()).accessibilityLabel("Действия с треком")
         }
         .animation(.smooth(duration: 0.3), value: on)
-        .contextMenu { TrackMenu(track: track, remove: remove) }
     }
 }
 
@@ -230,36 +240,74 @@ struct RowPress: ButtonStyle {
     }
 }
 
-struct TrackMenu: View {
-    let track: Track
-    var remove: ((Track) -> Void)?
+// ---------- what can be done with a song: one sheet for the whole app
+
+struct Asked: Identifiable { let id = UUID(); let track: Track; var remove: ((Track) -> Void)? }
+struct TrackAct: Identifiable { var id: String { name }; let name: String, icon: String; let run: () -> Void }
+extension View {
+    /// The sheet belongs to whoever is on top: the pages or the player.
+    func trackSheet(inPlayer: Bool = false, extra: [TrackAct] = []) -> some View { modifier(TrackSheet(inPlayer: inPlayer, extra: extra)) }
+}
+private struct TrackSheet: ViewModifier {
+    let inPlayer: Bool, extra: [TrackAct]
+    func body(content: Content) -> some View {
+        let store = Store.shared
+        content.sheet(item: Binding(get: { Router.shared.player == inPlayer ? store.asked : nil }, set: { if $0 == nil { store.asked = nil } })) { a in
+            Actions(asked: a, extra: extra).presentationDetents([.fraction(0.66), .large]).presentationDragIndicator(.visible).sheetBack()
+        }
+    }
+}
+private struct Actions: View {
+    let asked: Asked, extra: [TrackAct]
+    @State private var adding = false
     private let store = Store.shared
     private let player = Player.shared
     var body: some View {
-        if store.isSaved(track) { Button(track.isLocal ? "Удалить файл" : "Удалить загрузку", systemImage: "trash", role: .destructive) { store.removeDownload(track) } }
-        else { Button("Скачать", systemImage: "arrow.down.circle") { store.download(track) } }
-        Button("Играть следующим", systemImage: "text.line.first.and.arrowtriangle.forward") { player.playNext(track) }
-        Button("Добавить в очередь", systemImage: "text.badge.plus") { player.enqueue(track) }
-        if !track.isLocal { catalog }
-        if let remove { Button("Убрать отсюда", systemImage: "minus.circle", role: .destructive) { remove(track) } }
-    }
-    @ViewBuilder private var catalog: some View {
-        Button("Радио по треку", systemImage: "dot.radiowaves.left.and.right") { player.playRadio(track) }
-        Button(store.likedIds.contains(track.id) ? "Убрать из любимых" : "Мне нравится", systemImage: store.likedIds.contains(track.id) ? "heart.slash" : "heart") { store.toggleLike(track) }
-        if !store.playlists.isEmpty {
-            Menu("В плейлист", systemImage: "music.note.list") {
-                ForEach(store.playlists) { p in
-                    Button(p.title) {
-                        store.attempt {
-                            try await API.shared.call("PUT", "playlists/\(p.id)/tracks", body: ["track": track.body])
-                            store.say("Добавлено в «\(p.title)»")
-                        }
+        let t = asked.track, liked = store.likedIds.contains(t.id)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 14) {
+                    Cover(url: t.cover, corner: 9).frame(width: 60)
+                    VStack(alignment: .leading, spacing: 2) { Text(t.title).font(.bold(18)).tracking(-0.4).lineLimit(2); Text(t.artist).font(.body(15)).foregroundStyle(Look.dim).lineLimit(1) }
+                    Spacer(minLength: 0)
+                }.padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 14)
+                if adding {
+                    row("Назад", "chevron.left") { withAnimation(.smooth(duration: 0.3)) { adding = false } }
+                    ForEach(store.playlists) { p in
+                        Button { close(); add(t, p) } label: {
+                            HStack(spacing: 14) { Cover(url: p.cover, corner: 7).frame(width: 40); Text(p.title).font(.body(17)); Spacer() }.padding(.horizontal, 20).frame(height: 54).contentShape(.rect)
+                        }.buttonStyle(RowPress())
                     }
+                } else {
+                    if !t.isLocal { row(liked ? "Убрать из любимых" : "Мне нравится", liked ? "heart.fill" : "heart", lit: liked) { close(); store.toggleLike(t) } }
+                    row("Играть следующим", "text.line.first.and.arrowtriangle.forward") { close(); player.playNext(t) }
+                    row("Добавить в очередь", "text.badge.plus") { close(); player.enqueue(t) }
+                    if !t.isLocal, !store.playlists.isEmpty { row("Добавить в плейлист", "music.note.list") { withAnimation(.smooth(duration: 0.3)) { adding = true } } }
+                    if store.isSaved(t) { row(t.isLocal ? "Удалить файл" : "Удалить загрузку", "trash") { close(); store.removeDownload(t) } }
+                    else { row("Скачать", "arrow.down.circle") { close(); store.download(t) } }
+                    if !t.isLocal {
+                        row("Радио по треку", "dot.radiowaves.left.and.right") { close(); player.playRadio(t) }
+                        row("Открыть альбом", "square.stack") { close(); Router.shared.after { $0.album(of: t) } }
+                    }
+                    row("К исполнителю", "person") { close(); Router.shared.after { $0.artist(of: t) } }
+                    ForEach(extra) { a in row(a.name, a.icon) { close(); Task { try? await Task.sleep(for: .milliseconds(420)); a.run() } } }
+                    if let remove = asked.remove { row("Убрать отсюда", "minus.circle") { close(); remove(t) } }
                 }
-            }
+            }.foregroundStyle(Look.text).padding(.bottom, 20)
+        }.scrollBounceBehavior(.basedOnSize)
+    }
+    private func close() { store.asked = nil }
+    private func add(_ t: Track, _ p: Playlist) {
+        store.attempt {
+            try await API.shared.call("PUT", "playlists/\(p.id)/tracks", body: ["track": t.body])
+            store.say("Добавлено в «\(p.title)»")
         }
-        if !track.albumId.isEmpty { Button("Открыть альбом", systemImage: "square.stack") { Router.shared.open(.album(track.albumId, track.albumTitle, track.cover)) } }
-        if !track.artistId.isEmpty { Button("К исполнителю", systemImage: "person") { Router.shared.open(.artist(track.artistId, track.artist, "")) } }
+    }
+    private func row(_ name: String, _ icon: String, lit: Bool = false, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            HStack(spacing: 16) { Image(systemName: icon).font(.system(size: 20)).foregroundStyle(lit ? store.accent : .white.opacity(0.78)).frame(width: 28); Text(name).font(.body(17)).tracking(-0.2); Spacer() }
+                .padding(.horizontal, 20).frame(height: 52).contentShape(.rect)
+        }.buttonStyle(RowPress())
     }
 }
 
@@ -269,10 +317,12 @@ struct TrackList: View {
     var bare = false
     var album = ""
     var remove: ((Track) -> Void)?
+    /// something else than playing this list
+    var tap: ((Int) -> Void)?
     var body: some View {
         LazyVStack(spacing: 0) {
             ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
-                TrackRow(track: t, rank: ranked || bare ? i + 1 : nil, bare: bare, album: album, remove: remove) { Player.shared.play(tracks, at: i) }
+                TrackRow(track: t, rank: ranked || bare ? i + 1 : nil, bare: bare, album: album, remove: remove) { if let tap { tap(i) } else { Player.shared.play(tracks, at: i) } }
             }
         }
     }
@@ -301,7 +351,7 @@ struct Shelf<Item: Identifiable, Card: View>: View {
     @ViewBuilder let card: (Item) -> Card
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: .top, spacing: 14) { ForEach(items) { card($0) } }.scrollTargetLayout()
+            LazyHStack(alignment: .top, spacing: 12) { ForEach(items) { card($0) } }.scrollTargetLayout()
         }
         .contentMargins(.horizontal, Look.side, for: .scrollContent).scrollTargetBehavior(.viewAligned)
     }
@@ -314,9 +364,9 @@ struct Card: View {
     var round = false
     var body: some View {
         VStack(alignment: round ? .center : .leading, spacing: 2) {
-            Cover(url: cover, size: 400, corner: round ? side / 2 : 8).frame(width: side).padding(.bottom, 6)
-            Text(title).font(.body(14.5)).foregroundStyle(Look.text)
-            if !note.isEmpty { Text(note).font(.body(13.5)).foregroundStyle(Look.dim) }
+            Cover(url: cover, size: 400, corner: round ? side / 2 : 10).frame(width: side).padding(.bottom, 6)
+            Text(title).font(.medium(14.5)).tracking(-0.15).foregroundStyle(Look.text)
+            if !note.isEmpty { Text(note).font(.body(13.5)).foregroundStyle(.white.opacity(0.56)) }
         }.lineLimit(1).frame(width: side)
     }
 }
@@ -335,7 +385,7 @@ struct Waiting: View {
                         RoundedRectangle(cornerRadius: 4).frame(width: [92, 110, 76, 100][i % 4], height: 9)
                     }
                     Spacer()
-                }.frame(height: 58).padding(.horizontal, Look.side)
+                }.frame(height: 60).padding(.horizontal, Look.side)
             }
         }.foregroundStyle(.white.opacity(0.09)).phaseAnimator([1.0, 0.45]) { v, k in v.opacity(k) } animation: { _ in .easeInOut(duration: 0.9) }.accessibilityLabel("Загружается")
     }

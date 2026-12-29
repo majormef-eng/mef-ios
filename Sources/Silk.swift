@@ -98,7 +98,7 @@ struct Palette: Sendable {
             let rgb = (0..<3).map { min(1, max(0, gray + (p[$0][i] - gray) * 1.65)) }
             let luma = 0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2]
             // dark covers get a little lift, light ones are held down
-            let k = min(3, (0.13 + 0.47 * pow(luma, 0.85)) / max(luma, 0.02))
+            let k = min(3, (0.07 + 0.33 * pow(luma, 0.88)) / max(luma, 0.02))
             for c in 0..<3 { out[i * 4 + c] = UInt8(min(1, max(0, rgb[c] * k + 0.012)) * 255) }
         }
         bytes = out

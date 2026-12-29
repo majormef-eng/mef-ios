@@ -18,10 +18,16 @@ import SwiftUI
     var albums: [Album] = []
     var homeFailed = false
     var toast: String?
+    /// the song whose actions are on the screen
+    var asked: Asked?
+    /// mixes around the artists you listen to most
+    var mixes: [Mix] = []
+    /// what was opened from the search, the last one first
+    var found = Found.read() { didSet { Found.keep(found) } }
     var showAuth = false
     var onboarded = UserDefaults.standard.bool(forKey: "onboarded") { didSet { defaults.set(onboarded, forKey: "onboarded") } }
 
-    var accent = Color(hex: UserDefaults.standard.object(forKey: "accent") as? Int ?? 0xFF9ECF)
+    var accent = Color(hex: UserDefaults.standard.object(forKey: "accent") as? Int ?? 0xFFFFFF)
     var visual = UserDefaults.standard.integer(forKey: "visual") { didSet { defaults.set(visual, forKey: "visual") } }
     var discovery = UserDefaults.standard.string(forKey: "discovery") ?? "balanced" { didSet { defaults.set(discovery, forKey: "discovery") } }
     var style = UserDefaults.standard.string(forKey: "style") ?? "" { didSet { defaults.set(style, forKey: "style") } }
@@ -64,6 +70,8 @@ import SwiftUI
         if api.token != nil {
             user = User(recall("me")); likes = Track.list(recall("likes")); history = Track.list(recall("history"))
             playlists = recall("playlists").list.compactMap { Playlist($0) }
+            forYou = Track.list(recall("home")["forYou"])
+            mixes = defaults.data(forKey: "mixes").flatMap { try? JSONDecoder().decode([Mix].self, from: $0) } ?? []
             do { let me = try await api.get("me"); user = User(me); keep("me", me) }
             catch let e as APIError where e.status == 401 { forget() }
             catch {}
@@ -83,7 +91,14 @@ import SwiftUI
             albums = o["albums"].list.compactMap { Album($0["album"]) }
             homeFailed = false
             keep("home", o)
+            if api.token != nil, let m = try? await api.get("wave/styles") { artists = m.list.map { $0["id"].str }.filter { !$0.isEmpty }; remix() }
         } catch is CancellationError {} catch { homeFailed = true }
+    }
+    @ObservationIgnored private var artists: [String] = []
+    private func remix() {
+        guard !artists.isEmpty else { return }
+        let new = Mix.make(artists, from: history + forYou + likes)
+        if !new.isEmpty, new != mixes { mixes = new; defaults.set(try? JSONEncoder().encode(new), forKey: "mixes") }
     }
     func loadLibrary() async {
         guard api.token != nil else { likes = []; playlists = []; history = []; return }
@@ -95,6 +110,7 @@ import SwiftUI
         }
         if let o = try? await api.get("me/playlists") { let new = o.list.compactMap { Playlist($0) }; if new != playlists { playlists = new; keep("playlists", o) } }
         if let o = try? await api.get("me/history") { let new = Track.list(o); if new != history { history = new; keep("history", o) } }
+        remix()
         if let o = try? await api.get("notifications") { unread = o["unread"].int }
         syncLiked()
     }
@@ -115,7 +131,8 @@ import SwiftUI
     }
     private func recall(_ name: String) -> JSON { (try? Data(contentsOf: page(name))).map(JSON.parse) ?? JSON(nil) }
     private func forget() {
-        api.token = nil; user = nil; likes = []; playlists = []; history = []; unread = 0
+        api.token = nil; user = nil; likes = []; playlists = []; history = []; mixes = []; artists = []; unread = 0
+        defaults.removeObject(forKey: "mixes")
         for name in ["me", "likes", "playlists", "history"] { try? FileManager.default.removeItem(at: page(name)) }
     }
 
@@ -164,7 +181,8 @@ import SwiftUI
 
     // ---------- the wave: the server's picks, then radio from its seeds, as on Android
 
-    func wave(excluding: [String]) async throws -> [Track] {
+    func wave(excluding: [String], style own: String? = nil) async throws -> [Track] {
+        let style = own ?? self.style
         let o = (try? await api.get("wave", ["exclude": excluding.suffix(150).joined(separator: ","), "style": style, "discovery": discovery])) ?? JSON(nil)
         let known = Set(excluding)
         var out = Track.list(o["tracks"]).filter { !known.contains($0.id) }

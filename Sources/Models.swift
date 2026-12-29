@@ -100,6 +100,37 @@ struct Person: Identifiable {
     }
 }
 
+/// Music around one artist: the wave in the style of somebody you listen to a lot.
+struct Mix: Identifiable, Hashable, Codable {
+    var id: String, title: String, cover: String, names: String
+    /// The artists you play most, each with the cover of a song you know and with those you hear next to them.
+    static func make(_ artists: [String], from songs: [Track]) -> [Mix] {
+        func first(_ t: Track) -> String { t.artist.split(separator: ",").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? t.artist }
+        var out: [Mix] = [], used = Set<String>()
+        for name in artists {
+            guard let at = songs.firstIndex(where: { first($0).lowercased() == name.lowercased() && !$0.cover.isEmpty && !used.contains($0.cover) }) else { continue }
+            used.insert(songs[at].cover)
+            var near: [String] = []
+            for step in 1..<40 {
+                for i in [at + step, at - step] where songs.indices.contains(i) {
+                    let other = first(songs[i])
+                    if other.lowercased() != name.lowercased(), !other.isEmpty, !near.contains(other) { near.append(other) }
+                }
+                if near.count >= 2 { break }
+            }
+            out.append(Mix(id: name, title: name, cover: songs[at].cover, names: near.prefix(2).joined(separator: ", ")))
+            if out.count == 8 { break }
+        }
+        return out
+    }
+}
+/// Something opened from the search: it waits there for the next time.
+struct Found: Codable, Identifiable, Hashable {
+    enum Kind: String, Codable { case track, album, artist }
+    var kind: Kind, id: String, title: String, cover: String, track: Track?
+    static func read() -> [Found] { UserDefaults.standard.data(forKey: "found").flatMap { try? JSONDecoder().decode([Found].self, from: $0) } ?? [] }
+    static func keep(_ list: [Found]) { UserDefaults.standard.set(try? JSONEncoder().encode(Array(list.prefix(14))), forKey: "found") }
+}
 struct LyricWord: Hashable { var start: Int, end: Int, text: String }
 struct LyricLine: Identifiable, Hashable {
     var id: Int, start: Int, end: Int, text: String, words: [LyricWord]

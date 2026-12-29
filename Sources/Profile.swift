@@ -36,7 +36,6 @@ struct ProfileView: View {
                     HStack(spacing: 10) {
                         if p["isOwner"].bool {
                             Button { editing = true } label: { Text("Изменить").font(.semi(15)).foregroundStyle(.white).padding(.horizontal, 4) }.soft()
-                            Button { Router.shared.open(.friends) } label: { Text(store.unread > 0 ? "Друзья, новых: \(store.unread)" : "Друзья").font(.semi(15)).foregroundStyle(.white).padding(.horizontal, 4) }.soft()
                         } else { friend(p, u["id"].str) }
                     }.padding(.top, 16)
                 }.padding(.horizontal, Look.side).padding(.top, 136).padding(.bottom, 22)
@@ -199,7 +198,7 @@ struct FriendsView: View {
                 if lists.allSatisfy({ $0.1.isEmpty }) { Notice(icon: "person.2", title: "Пока никого", text: "Найди друга по нику в поиске сверху.").listRowBackground(Color.clear) }
             }
         }
-        .scrollContentBackground(.hidden).navigationTitle("Друзья").searchable(text: $query, prompt: "Ник")
+        .scrollContentBackground(.hidden).navigationTitle("Найти друга").navigationBarTitleDisplayMode(.inline).searchable(text: $query, prompt: "Ник")
         .task(id: query) {
             let q = query.trimmingCharacters(in: CharacterSet(charactersIn: " @"))
             if q.count >= 2 {
