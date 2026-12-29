@@ -294,6 +294,9 @@ import SwiftUI
         player.jump(1); say("room: sounds after \(await until(15) { player.index == 1 && player.time > 0.3 }) ms, \(Rooms.shared.room?.status ?? "no room")")
         let r0 = player.time, w0 = Date.now
         try? await Task.sleep(for: .seconds(6)); say("room: \(player.time - r0) s of music in \(Date.now.timeIntervalSince(w0)) s, status \(Rooms.shared.room?.status ?? "none")")
+        // half a second behind the others is caught up without a leap
+        let r1 = Rooms.shared.off; player.roomSeek(player.time - 0.5); try? await Task.sleep(for: .seconds(1.6))
+        let r2 = Rooms.shared.off; try? await Task.sleep(for: .seconds(8)); say("room: off by \(r1) s, pushed to \(r2) s, after 8 s \(Rooms.shared.off) s")
         Rooms.shared.leave(); player.pause()
         for t in tracks { try? FileManager.default.removeItem(at: Player.cache.appending(path: Store.fileName(t.id) + ".m4a")) }
         fflush(stdout)

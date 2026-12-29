@@ -171,6 +171,7 @@ private final class Decoder {
         guard let parts = Parts(head: head) else { throw APIError(message: "Другой формат") }
         self.parts = parts
         clock.delaysRateChangeUntilHasSufficientMediaData = false
+        renderer.audioTimePitchAlgorithm = .timeDomain
         clock.addRenderer(renderer)
         ticks.append(clock.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 10), queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } })
         let heard = heard, rate = parts.rate
@@ -194,8 +195,11 @@ private final class Decoder {
         renderer.flush()
     }
 
-    func play() { wanted = true; if over { seek(0) } else if !waiting { clock.rate = 1 } }
+    func play() { wanted = true; if over { seek(0) } else if !waiting { clock.rate = speed } }
     func pause() { wanted = false; clock.rate = 0 }
+    /// a touch faster or slower, in the same key
+    func pace(_ v: Float) { speed = v; if clock.rate > 0 { clock.rate = v } }
+    private var speed: Float = 1
     func seek(_ to: Double) {
         let to = min(max(0, to), max(0, parts.seconds - 0.2))
         pump?.cancel()
@@ -209,11 +213,11 @@ private final class Decoder {
     func join(_ at: Double) {
         let ahead = at - time
         if waiting { return }
-        if ahead > 0, ahead < ready - time - 0.3 { clock.setRate(wanted ? 1 : 0, time: CMTime(seconds: at, preferredTimescale: 44100)) }
+        if ahead > 0, ahead < ready - time - 0.3 { clock.setRate(wanted ? speed : 0, time: CMTime(seconds: at, preferredTimescale: 44100)) }
         else if ahead < 0, ahead > -4 {
             clock.rate = 0
             again?.cancel()
-            again = Task { try? await Task.sleep(for: .seconds(-ahead)); if !Task.isCancelled, wanted, !waiting { clock.rate = 1 } }
+            again = Task { try? await Task.sleep(for: .seconds(-ahead)); if !Task.isCancelled, wanted, !waiting { clock.rate = speed } }
         } else { seek(ahead > 0 ? at + 0.7 : at) }
     }
     /// the equalizer moved: what is prepared is made again
@@ -226,7 +230,7 @@ private final class Decoder {
     private func hold(_ on: Bool) {
         guard waiting != on else { return }
         waiting = on
-        clock.rate = !on && wanted ? 1 : 0
+        clock.rate = !on && wanted ? speed : 0
         onWait(on)
     }
     private func tick() {

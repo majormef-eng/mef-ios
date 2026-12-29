@@ -49,7 +49,15 @@ import SwiftUI
     private var sounding: Bool { flow?.sounding ?? (av.rate > 0) }
     @ObservationIgnored var volume: Float = 1 { didSet { level(volume) } }
     private func level(_ v: Float) { av.volume = v; flow?.volume = v }
-    private func start() { if let flow { flow.play() } else { av.play() } }
+    private func start() { if let flow { flow.play() } else { av.rate = speed } }
+    var running: Bool { sounding }
+    /// a touch faster or slower, for a room that has to stay together
+    func pace(_ v: Float) {
+        guard abs(v - speed) > 0.002 else { return }
+        speed = v
+        if let flow { flow.pace(v) } else if av.rate > 0 { av.rate = v }
+    }
+    @ObservationIgnored private var speed: Float = 1
     private func halt() { av.pause(); flow?.pause() }
 
     private init() {
@@ -167,7 +175,8 @@ import SwiftUI
     func roomPause() { playing = false; halt(); info() }
     /// stands still; `play` says whether the music is about to start
     func roomHold(_ play: Bool) { playing = play; halt(); info() }
-    func roomSeek(_ s: Double) { position = s; if let flow, playing { flow.join(s); info() } else { move(s) } }
+    /// `lead`: how long a whole file needs for the leap itself; music in pieces moves in place and needs none
+    func roomSeek(_ s: Double, lead: Double = 0) { position = s; if let flow, playing { flow.join(s); info() } else { move(s + lead) } }
     func roomStart() {
         guard ready else { return }
         playing = true
@@ -301,6 +310,7 @@ import SwiftUI
         f.volume = volume
         f.onFail = { failure = $0 }
         flow = f
+        f.pace(speed)
         duration = f.parts.seconds
         f.seek(from)
         s.want(.whole)

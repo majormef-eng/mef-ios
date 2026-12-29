@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 /// Listening together: up to 100 phones and computers hear one track at the same moment.
@@ -24,10 +25,17 @@ import SwiftUI
     @ObservationIgnored private var pending: [String: Any]?
     @ObservationIgnored private var target = 0.0
     @ObservationIgnored private var startAt = 0.0
+    /// the last answers: how long each took and what it said about the server's clock
+    @ObservationIgnored private var answers: [(took: Double, ahead: Double)] = []
+    @ObservationIgnored private var leapt = 0.0
+    @ObservationIgnored private var watch: Task<Void, Never>?
     @ObservationIgnored private var pass = Pass()
 
     var guest: Bool { room.map { !$0.host } ?? false }
-    private var clockNow: Double { ProcessInfo.processInfo.systemUptime }
+    /// goes on while the phone sleeps, unlike the uptime
+    private var clockNow: Double { Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1e9 }
+    /// how far this phone was from the room at the last look, in seconds
+    @ObservationIgnored private(set) var off = 0.0
     private func credentials() -> [String: Any] { ["code": room?.code ?? "", "token": token] }
 
     func enter(_ code: String? = nil) {
@@ -39,10 +47,11 @@ import SwiftUI
                 let r = try await api.post("rooms/" + (code == nil ? "create" : "join"), code.map { ["code": $0] } ?? [:])
                 try Task.checkCancellation()
                 token = r["token"].str
-                generation = -1; sequence = 0; accepted = 0
+                generation = -1; sequence = 0; accepted = 0; answers = []; leapt = 0
                 room = Room(code: r["code"].str, host: code == nil, count: r["count"].int)
                 busy = false
                 if code == nil { publish(player.playing) } else { player.roomPause() }
+                watch = Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(1)); if !Task.isCancelled { align() } } }
                 try await sync()
             } catch is CancellationError {} catch {
                 self.error = error.localizedDescription
@@ -55,10 +64,11 @@ import SwiftUI
     func leave() {
         let body = credentials(), was = room
         room = nil
-        session?.cancel(); sender?.cancel(); timer?.cancel()
+        session?.cancel(); sender?.cancel(); timer?.cancel(); watch?.cancel()
         sender = nil; pending = nil
         busy = false; desired = false; startAt = 0
         pass.end()
+        player.pace(1)
         guard let was else { return }
         player.volume = 1
         if !was.host { player.roomPause() }
@@ -86,6 +96,7 @@ import SwiftUI
         guard room?.host == true else { return }
         timer?.cancel()
         startAt = 0
+        player.pace(1)
         desired = play && player.track?.isLocal == false
         target = max(0, at ?? player.time)
         player.roomHold(desired)
@@ -144,6 +155,10 @@ import SwiftUI
             let received = clockNow
             let sample = min(3, max(0, received - sent - Double(reply["waited"].int) / 1000))
             latency = latency == 0 ? sample : (latency * 3 + sample) / 4
+            if reply["time"].int > 0 {
+                answers.append((sample, Double(reply["time"].int) / 1000 - received + sample / 2))
+                if answers.count > 20 { answers.removeFirst() }
+            }
             let revision = reply["generation"].int
             if r.host, sequence != accepted || revision < generation {
                 version = -1
@@ -168,8 +183,12 @@ import SwiftUI
                 player.roomLoad(track, at: at, play: r.running && !r.held)
             }
             if playing {
-                target = at
-                startAt = received + startIn - latency / 2
+                // The quickest of the answers knows the server's clock best. By that clock the start does not move from one
+                // answer to the next, so the song is not pushed about because the net was slow for a moment.
+                if let best = answers.min(by: { $0.took < $1.took }), reply["at"].int > 0 {
+                    target = Double(reply["start"].int) / 1000
+                    startAt = Double(reply["at"].int) / 1000 - best.ahead
+                } else { target = at; startAt = received + startIn - latency / 2 }
                 timer?.cancel()
                 timer = Task {
                     let wait = startAt - clockNow
@@ -184,14 +203,21 @@ import SwiftUI
             }
         }
     }
-    /// puts this phone on the common clock
+    /// Keeps this phone on the common clock. A little behind or ahead is mended by playing a touch faster or slower, nobody
+    /// hears it. A leap makes a gap and has to gather sound again, so it is only for a long way, and never twice in a row.
     func align() {
         guard let r = room, !r.held, startAt > 0, player.ready else { return }
-        let elapsed = clockNow - startAt, expected = target + elapsed
+        // what counts is what is heard: wireless headphones are late by themselves
+        let now = clockNow, elapsed = now - startAt, expected = target + elapsed + min(0.4, AVAudioSession.sharedInstance().outputLatency)
         guard elapsed >= 0, player.duration <= 0 || expected < player.duration else { return }
-        if abs(player.time - expected) > 0.22 { player.roomSeek(expected) }
+        let gap = expected - player.time
+        off = gap
+        if abs(gap) > (player.running ? 1.2 : 0.35), now - leapt > (player.running ? 6 : 1.5) { leapt = now; player.pace(1); player.roomSeek(expected, lead: gap > 0 ? 0.25 : 0) }
+        else { player.pace(Rooms.pace(gap)) }
         player.roomStart()
     }
+    /// how fast to play with this much to catch up on: the last hundredths are left alone
+    nonisolated static func pace(_ gap: Double) -> Float { abs(gap) < 0.025 ? 1 : Float(1 + min(0.04, max(-0.04, gap / 4))) }
 }
 
 /// A little more time from iOS while no sound is playing.
