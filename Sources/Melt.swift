@@ -35,7 +35,7 @@ extension Images {
     nonisolated private static func make(_ image: UIImage, _ shape: Shape) -> Melted? {
         guard let cg = image.cgImage else { return nil }
         let w = shape == .page ? 1179 : 618, h = shape == .page ? Int(1179 * Melted.tall) : 618
-        guard let picture = fade(cg, w, h, 0.46, drop: shape == .page ? Double(w) * Melted.drop : 0), let glow = glow(cg) else { return nil }
+        guard let picture = fade(cg, w, h, 0.46, drop: shape == .page ? (Double(w) * Melted.drop).rounded() : 0), let glow = glow(cg) else { return nil }
         return Melted(picture: picture, glow: glow)
     }
     /// the top is whole, the last `part` of the height goes out softly
