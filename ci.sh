@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # sends the code and waits for the cloud build's report: bash ci.sh "what changed"
-# with [look] in the text it also waits for the pictures from the simulator and puts them in build/look-<commit>
+# with [look] in the text it also waits for the pictures from the simulator and puts them in build/look-<commit>,
+# with [move] for a film of how the pages move, with [all] for both
 cd "$(dirname "$0")"
 if [ -n "$1" ]; then git add -A; git commit -q -m "$1
 
@@ -17,7 +18,9 @@ if git show origin/ci-log:log.txt | grep -q "^result success"; then
   git fetch -q origin +ipa:refs/remotes/origin/ipa
   [ "$(git show origin/ipa:commit.txt)" = "$head" ] && git show origin/ipa:MEF.ipa > MEF.ipa && ls -la MEF.ipa
 fi
-if echo "$said" | grep -qE '\[(look|stream|note|move|all)\]'; then
-  wait_for ci-look
-  out="build/look-${head:0:7}"; mkdir -p "$out"; git archive origin/ci-look | tar -x -C "$out"; echo "$out"
-fi
+fetch() {
+  wait_for "$1"; out="build/look-${head:0:7}"; mkdir -p "$out/$2"; git archive "origin/$1" | tar -x -C "$out/$2"; echo "$out/$2"
+}
+if echo "$said" | grep -qE '\[(look|stream|note|all)\]'; then fetch ci-look; fi
+# the film lies in a folder of its own
+if echo "$said" | grep -qE '\[(move|all)\]'; then fetch ci-move move; fi

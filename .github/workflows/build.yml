@@ -38,53 +38,44 @@ jobs:
           git add -A
           git -c user.name=ci -c user.email=ci@localhost commit -qm "log"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" ci-log
-  # at the same time as the build: how the app looks and what it logs
+  # at the same time as the build: how the app looks, how it moves and what it logs
   look:
-    if: contains(github.event.head_commit.message, '[look]') || contains(github.event.head_commit.message, '[stream]') || contains(github.event.head_commit.message, '[note]') || contains(github.event.head_commit.message, '[move]') || contains(github.event.head_commit.message, '[all]')
+    if: contains(github.event.head_commit.message, '[look]') || contains(github.event.head_commit.message, '[stream]') || contains(github.event.head_commit.message, '[note]') || contains(github.event.head_commit.message, '[all]')
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen && xcodegen generate
       - run: xcodebuild -downloadComponent MetalToolchain || true
       - name: Look
-        timeout-minutes: 26
-        run: |
-          xcodebuild -project MEF.xcodeproj -scheme MEF -configuration Release -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath sim ONLY_ACTIVE_ARCH=YES ARCHS=arm64 build > sim.log 2>&1 || { grep error: sim.log; exit 1; }
-          id=$(xcrun simctl list devices available | grep -E "iPhone 17 Pro \(" | head -1 | grep -oE "[0-9A-F-]{36}")
-          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" > /dev/null
-          xcrun simctl install "$id" sim/Build/Products/Release-iphonesimulator/MEF.app
-          mkdir -p shots
-          # the first launch fetches newer search code, the second one runs it
-          xcrun simctl launch "$id" win.mefmajor.mef.ios && sleep ${{ contains(github.event.head_commit.message, '[note]') && 6 || 26 }} && xcrun simctl terminate "$id" win.mefmajor.mef.ios
-          ${{ contains(github.event.head_commit.message, '[move]') && 'xcrun simctl io "$id" recordVideo --codec=h264 --force shots/move.mp4 & film=$!; sleep 2' || 'film=' }}
-          # like on the phone: no compiler inside JavaScriptCore
-          (SIMCTL_CHILD_MEF_STREAM="$PWD/test/stream.m4a" SIMCTL_CHILD_MEF_TOUR=${{ contains(github.event.head_commit.message, '[stream]') && 'stream' || contains(github.event.head_commit.message, '[note]') && 'note' || contains(github.event.head_commit.message, '[move]') && 'move' || '1' }} SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl launch --console-pty "$id" win.mefmajor.mef.ios 2>&1 || true) | while IFS= read -r line; do
-            echo "$line" | tee -a shots/tour.txt
-            case "$line" in
-              *"SHOT "*) n=$(echo "${line#*SHOT }" | tr -d '\r'); xcrun simctl io "$id" screenshot --type=jpeg "shots/$n.jpg" > /dev/null 2>&1; sips -Z 1100 "shots/$n.jpg" > /dev/null ;;
-              *BACKGROUND*) xcrun simctl launch "$id" com.apple.Preferences > /dev/null ;;
-              *FOREGROUND*) xcrun simctl launch "$id" win.mefmajor.mef.ios > /dev/null ;;
-              *"TOUR DONE"*) xcrun simctl terminate "$id" win.mefmajor.mef.ios ;;
-            esac
-          done
-          if [ -n "$film" ]; then kill -INT $film; wait $film || true; fi
-          # [all]: the pictures above and then the film, by one build
-          if ${{ contains(github.event.head_commit.message, '[all]') }}; then
-            xcrun simctl io "$id" recordVideo --codec=h264 --force shots/move.mp4 & film=$!; sleep 2
-            (SIMCTL_CHILD_MEF_STREAM="$PWD/test/stream.m4a" SIMCTL_CHILD_MEF_TOUR=move SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl launch --console-pty "$id" win.mefmajor.mef.ios 2>&1 || true) | while IFS= read -r line; do
-              echo "$line" | tee -a shots/tour.txt
-              case "$line" in *"TOUR DONE"*) xcrun simctl terminate "$id" win.mefmajor.mef.ios ;; esac
-            done
-            kill -INT $film; wait $film || true
-          fi
-          cp ~/Library/Logs/DiagnosticReports/MEF* shots/ 2>/dev/null || true
+        timeout-minutes: 18
+        run: bash test/tour.sh ${{ contains(github.event.head_commit.message, '[stream]') && 'stream' || contains(github.event.head_commit.message, '[note]') && 'note' || '1' }}
       - name: Report
         if: always()
         run: |
           mkdir -p shots && cd shots && git init -q -b ci-look
           { echo "commit $GITHUB_SHA"; echo "result ${{ job.status }}"; grep -hE "error:" ../sim.log | sort -u | head -60; } > log.txt 2>&1 || true
+          find . -size +95M -not -path './.git/*' -delete
           git add -A
           git -c user.name=ci -c user.email=ci@localhost commit -qm "look"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" ci-look
+  film:
+    if: contains(github.event.head_commit.message, '[move]') || contains(github.event.head_commit.message, '[all]')
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen generate
+      - run: xcodebuild -downloadComponent MetalToolchain || true
+      - name: Look
+        timeout-minutes: 18
+        run: bash test/tour.sh move film
+      - name: Report
+        if: always()
+        run: |
+          mkdir -p shots && cd shots && git init -q -b ci-move
+          { echo "commit $GITHUB_SHA"; echo "result ${{ job.status }}"; grep -hE "error:" ../sim.log | sort -u | head -60; } > log.txt 2>&1 || true
+          find . -size +95M -not -path './.git/*' -delete
+          git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "look"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" ci-move
