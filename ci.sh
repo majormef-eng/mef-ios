@@ -17,7 +17,7 @@ if git show origin/ci-log:log.txt | grep -q "^result success"; then
   git fetch -q origin +ipa:refs/remotes/origin/ipa
   [ "$(git show origin/ipa:commit.txt)" = "$head" ] && git show origin/ipa:MEF.ipa > MEF.ipa && ls -la MEF.ipa
 fi
-if echo "$said" | grep -qE '\[(look|stream|note|move)\]'; then
+if echo "$said" | grep -qE '\[(look|stream|note|move|all)\]'; then
   wait_for ci-look
   out="build/look-${head:0:7}"; mkdir -p "$out"; git archive origin/ci-look | tar -x -C "$out"; echo "$out"
 fi
