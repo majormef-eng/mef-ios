@@ -88,8 +88,8 @@ struct PlayerView: View {
             .foregroundStyle(Look.text)
             .background { Light(cover: t.cover) }
             .accessibilityAction(.escape) { router.player = false }
-            .sheet(isPresented: $room) { RoomView().presentationDetents([.medium, .large]).sheetBack() }
-            .sheet(isPresented: $sound) { NavigationStack { SoundView().containerBackground(.clear, for: .navigation).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { sound = false } } } }.sheetBack() }
+            .sheet(isPresented: $room) { RoomView().presentationDetents([.medium, .tall]).sheetBack() }
+            .sheet(isPresented: $sound) { NavigationStack { SoundView().containerBackground(.clear, for: .navigation).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { sound = false } } } }.presentationDetents([.tall]).sheetBack() }
             .trackSheet(inPlayer: true, extra: [
                 TrackAct(name: "Звук и эквалайзер", icon: "slider.vertical.3") { sound = true },
                 TrackAct(name: Rooms.shared.room == nil ? "Слушать вместе" : "Комната", icon: "person.2") { room = true },

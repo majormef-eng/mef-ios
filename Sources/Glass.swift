@@ -14,10 +14,14 @@ extension View {
     func main() -> some View { buttonStyle(Flat(main: true)) }
     /// what is behind the rows of a system list, and behind a sheet
     func rowBack() -> some View { listRowBackground(Color.white.opacity(0.11)) }
-    /// iOS makes a sheet opaque once it is pulled up to its full height: ours has glass of its own, the same at every height
+    /// Glass is the ground iOS itself gives to a sheet that is not at its full height: see `tall`.
     @ViewBuilder func sheetBack() -> some View {
-        if Store.shared.glass == 2 { scrollContentBackground(.hidden).presentationBackground { SheetGround().ignoresSafeArea() } }
-        else { scrollContentBackground(.hidden).presentationBackground(Color(hex: 0x121213)) }
+        #if targetEnvironment(simulator)
+        if Tour.words.ground == 1 { scrollContentBackground(.hidden).presentationBackground { Color.clear.glassEffect(.regular, in: .rect).ignoresSafeArea() } }
+        else if Store.shared.glass == 2 { scrollContentBackground(.hidden) } else { scrollContentBackground(.hidden).presentationBackground(Color(hex: 0x121213)) }
+        #else
+        if Store.shared.glass == 2 { scrollContentBackground(.hidden) } else { scrollContentBackground(.hidden).presentationBackground(Color(hex: 0x121213)) }
+        #endif
     }
     /// the page goes under the clock and the title: they get their ground once the picture has left
     func shade(_ color: Color, after: CGFloat, cover: String? = nil) -> some View { modifier(Shade(color: color, after: after, cover: cover)) }
@@ -27,19 +31,13 @@ extension View {
     func cascade(_ index: Int) -> some View { modifier(Cascade(index: index)) }
 }
 
-/// What a sheet stands on.
-struct SheetGround: View {
-    var body: some View {
+extension PresentationDetent {
+    /// The highest a sheet goes. At `large` iOS lays something opaque under it and the glass is gone; a little lower it stays.
+    @MainActor static var tall: PresentationDetent {
         #if targetEnvironment(simulator)
-        switch Tour.words.ground {
-        case 1: Rectangle().fill(.ultraThinMaterial)
-        case 2: Color.black.opacity(0.18).glassEffect(.clear, in: .rect)
-        case 3: Rectangle().fill(.ultraThinMaterial).opacity(0.8)
-        default: Color.clear.glassEffect(.regular, in: .rect)
-        }
-        #else
-        Color.clear.glassEffect(.regular, in: .rect)
+        if Tour.words.ground == 2 { return .fraction(0.98) }
         #endif
+        return .fraction(0.93)
     }
 }
 

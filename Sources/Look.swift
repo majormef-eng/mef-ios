@@ -260,7 +260,7 @@ private struct TrackSheet: ViewModifier {
     func body(content: Content) -> some View {
         let store = Store.shared
         content.sheet(item: Binding(get: { Router.shared.player == inPlayer ? store.asked : nil }, set: { if $0 == nil { store.asked = nil } })) { a in
-            Actions(asked: a, extra: extra).presentationDetents([.fraction(0.66), .large]).presentationDragIndicator(.visible).sheetBack()
+            Actions(asked: a, extra: extra).presentationDetents([.fraction(0.66), .tall]).presentationDragIndicator(.visible).sheetBack()
         }
     }
 }

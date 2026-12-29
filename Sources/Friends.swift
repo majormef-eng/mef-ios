@@ -47,7 +47,7 @@ struct FriendsHome: View {
             while !Task.isCancelled { await load(); try? await Task.sleep(for: .seconds(25)) }
         }
         .onAppear { if store.unread > 0 { store.unread = 0; Task { _ = try? await API.shared.post("notifications/read") } } }
-        .sheet(isPresented: $room) { RoomView().presentationDetents([.medium, .large]).sheetBack() }
+        .sheet(isPresented: $room) { RoomView().presentationDetents([.medium, .tall]).sheetBack() }
     }
     private var together: some View {
         let r = Rooms.shared.room

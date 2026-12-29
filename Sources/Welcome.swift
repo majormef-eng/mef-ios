@@ -26,7 +26,7 @@ struct Onboarding: View {
             }.padding(.horizontal, 24).padding(.bottom, 4).opacity(shown ? 1 : 0).offset(y: shown ? 0 : 24)
         }
         .onAppear { withAnimation(.smooth(duration: 0.8).delay(0.5)) { shown = true } }
-        .sheet(isPresented: Binding(get: { auth != nil }, set: { if !$0 { auth = nil } })) { AuthView(register: auth ?? false).sheetBack() }
+        .sheet(isPresented: Binding(get: { auth != nil }, set: { if !$0 { auth = nil } })) { AuthView(register: auth ?? false).presentationDetents([.tall]).sheetBack() }
     }
     private func wide(_ title: String, main: Bool, _ run: @escaping () -> Void) -> some View {
         Button(action: run) { Text(title).font(.semi(17)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(main ? .black : .white).frame(maxWidth: .infinity).frame(height: 52).background(main ? AnyShapeStyle(.white) : AnyShapeStyle(.white.opacity(0.16)), in: .capsule).contentShape(.capsule) }.buttonStyle(Press())

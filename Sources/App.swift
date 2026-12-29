@@ -109,7 +109,7 @@ struct Root: View {
         .tabViewBottomAccessory { MiniPlayer() }
         .opacity(router.covered ? 0 : 1).accessibilityHidden(router.player)
         .overlay { Curtain().ignoresSafeArea(.keyboard) }
-        .sheet(isPresented: $store.showAuth) { AuthView().presentationDetents([.large]).sheetBack() }
+        .sheet(isPresented: $store.showAuth) { AuthView().presentationDetents([.tall]).sheetBack() }
         .trackSheet()
         .toasts()
         .onChange(of: phase) { old, new in back(old, new); Pulse.watched = phase != .background; if phase == .active { Task { await store.resync() } } }

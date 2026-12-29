@@ -80,10 +80,10 @@ import SwiftUI
         store.mixes = [2, 3, 20, 4, 28].map { i in Mix(id: chart[i].artist, title: chart[i].artist, cover: chart[i].cover, names: chart[i + 3].artist) }
         store.visual = 0
         try? await Task.sleep(for: .seconds(4))
-        for g in 0..<4 {
+        for g in 0..<3 {
             words.ground = g; router.home = []
             words.tuning = 1; await shot("\(g)-half"); words.tuning = 2; await shot("\(g)-whole"); words.tuning = 0; try? await Task.sleep(for: .seconds(1))
-            router.home = [.likes]; try? await Task.sleep(for: .seconds(2)); store.asked = Asked(track: chart[2]); await shot("\(g)-actions"); store.asked = nil; try? await Task.sleep(for: .seconds(1))
+            router.home = [.likes]; try? await Task.sleep(for: .seconds(5)); store.asked = Asked(track: chart[2]); await shot("\(g)-actions"); store.asked = nil; try? await Task.sleep(for: .seconds(1)); store.showAuth = true; await shot("\(g)-auth"); store.showAuth = false; try? await Task.sleep(for: .seconds(1))
         }
     }
     /// every screen as a person with some music sees it

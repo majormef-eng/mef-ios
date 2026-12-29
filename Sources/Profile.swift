@@ -17,7 +17,7 @@ struct ProfileView: View {
         .task { await load() }
         .refreshable { await load() }
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $editing, onDismiss: { Task { await load() } }) { if let p { ProfileEditor(user: p["user"]).sheetBack() } }
+        .sheet(isPresented: $editing, onDismiss: { Task { await load() } }) { if let p { ProfileEditor(user: p["user"]).presentationDetents([.tall]).sheetBack() } }
     }
     private func load() async { do { p = try await API.shared.get("profiles/" + ref) } catch is CancellationError {} catch { if p == nil { self.error = error.localizedDescription } } }
     private func page(_ p: JSON) -> some View {

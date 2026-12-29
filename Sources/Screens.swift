@@ -55,9 +55,9 @@ struct HomeView: View {
         .background { if store.scene { stage.ignoresSafeArea() } }
         .navigationTitle("Главная").toolbarTitleDisplayMode(.inlineLarge).toolbar { Corner() }
         .refreshable { await store.loadHome() }
-        .sheet(isPresented: $tuning) { WaveSettings().presentationDetents([.medium, .large], selection: $height).sheetBack() }
+        .sheet(isPresented: $tuning) { WaveSettings().presentationDetents([.medium, .tall], selection: $height).sheetBack() }
         #if targetEnvironment(simulator)
-        .onChange(of: Tour.words.tuning) { height = Tour.words.tuning == 2 ? .large : .medium; tuning = Tour.words.tuning > 0 }
+        .onChange(of: Tour.words.tuning) { height = Tour.words.tuning == 2 ? .tall : .medium; tuning = Tour.words.tuning > 0 }
         #endif
     }
     private var on: Bool { player.isWave && player.playing }
