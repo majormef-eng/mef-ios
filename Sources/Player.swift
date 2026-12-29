@@ -236,7 +236,7 @@ import SwiftUI
             defer { if !Task.isCancelled { pass.end() } }
             do {
                 switch whole ? .file(try await entire(t)) : try await open(t) {
-                case .file(let f): try await begin(AVURLAsset(url: f), at: from)
+                case .file(let f): try await begin(Vault.asset(f), at: from)
                 case .stream(let s) where s.target.pathExtension == "m4a":
                     do { try await begin(s, at: from) }
                     catch let e where !(e is CancellationError) && !Task.isCancelled {

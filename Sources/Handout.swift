@@ -68,11 +68,11 @@ enum Handout {
     }
 
     /// the system's own page: AirDrop, messengers, "Сохранить в Файлы"
-    @MainActor static func show(_ file: URL) {
+    @MainActor static func show(_ files: [URL]) {
         let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
         guard var top = window?.rootViewController else { return clean() }
         while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
-        let page = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+        let page = UIActivityViewController(activityItems: files, applicationActivities: nil)
         page.popoverPresentationController?.sourceView = top.view
         page.completionWithItemsHandler = { _, _, _, _ in clean() }
         top.present(page, animated: true)
@@ -80,24 +80,39 @@ enum Handout {
 }
 
 extension Store {
-    /// a song as a file to give away: for the owner of the project and nobody else
-    func handOut(_ t: Track) {
+    /// Songs as files to give away: for the owner of the project and nobody else. The server is asked every time, by the
+    /// key of the account that is signed in; without its yes nothing is made.
+    func handOut(_ t: Track) { handOut([t]) }
+    func handOut(_ list: [Track]) {
         guard isOwner else { return say("Это может только владелец проекта") }
-        guard !handing else { return say("Файл уже готовится") }
+        guard !handing else { return say("Файлы уже готовятся") }
+        let list = list.filter { !Silence.shared.pale($0) }
+        guard !list.isEmpty else { return }
         handing = true
-        say("Готовлю файл…")
+        say(list.count == 1 ? "Готовлю файл…" : "Готовлю файлы: \(list.count)")
         Task {
-            let began = Date()
-            defer { handing = false; loading[t.id] = nil }
+            let began = Date(), pass = Pass()
+            var files: [URL] = [], failed = 0
+            defer { handing = false; list.forEach { loading[$0.id] = nil }; pass.end() }
             do {
                 Handout.clean()
-                let file = try await handout(t)
+                #if !targetEnvironment(simulator)
+                guard try await API.shared.post("me/handout")["ok"].bool else { throw APIError(message: "Сервер не подтвердил, что это ты") }
+                #endif
+                for (i, t) in list.enumerated() {
+                    pass.renew()
+                    if i > 0, i % 10 == 0 { say("Готово \(i) из \(list.count)") }
+                    do { files.append(try await handout(t)) }
+                    catch let e where !(e is CancellationError) { if list.count == 1 { throw e }; failed += 1; Log.add("handout \(t.id): \(e.localizedDescription)"); Silence.shared.add(t, e, quiet: true) }
+                    loading[t.id] = nil
+                }
+                guard isOwner, !files.isEmpty else { return Handout.clean() }
                 // the page with the actions leaves first
                 let rest = 0.7 - Date().timeIntervalSince(began)
                 if rest > 0 { try await Task.sleep(for: .seconds(rest)) }
-                guard isOwner else { return Handout.clean() }
-                Handout.show(file)
-            } catch { Handout.clean(); Log.add("handout \(t.id): \(error.localizedDescription)"); say("Не удалось подготовить файл. \(error.localizedDescription)") }
+                if failed > 0 { say("Не получилось: \(failed), остальные готовы") }
+                Handout.show(files)
+            } catch { Handout.clean(); Log.add("handout: \(error.localizedDescription)"); say((error as? APIError)?.status == 403 ? "Это может только владелец проекта" : "Не удалось подготовить файл. Попробуй ещё раз") }
         }
     }
     func handout(_ t: Track) async throws -> URL {
@@ -108,6 +123,6 @@ extension Store {
             source = try await Engine.shared.download(t, to: raw, name: "sound") { [weak self] p in self?.loading[t.id] = p }
         }
         let cover = t.cover.isEmpty ? nil : await Images.shared.load(t.cover, 900)?.jpegData(compressionQuality: 0.88)
-        return try await Handout.make(t, from: source!, cover: cover, in: place)
+        return try await Vault.use(source!) { try await Handout.make(t, from: $0, cover: cover, in: place) }
     }
 }

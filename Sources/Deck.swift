@@ -262,7 +262,7 @@ final class DeckView: UIView, UIGestureRecognizerDelegate {
         let saved = Waves.folder.appending(path: Store.fileName(t.id))
         if let d = try? Data(contentsOf: saved), d.count == Waves.bars { let v = d.map { Float($0) / 255 }; known[t.id] = v; return v }
         guard let file = try? await Player.shared.file(t) else { return nil }
-        guard let v = await Task.detached(priority: .utility, operation: { Waves.measure(file) }).value else { return nil }
+        guard let v = await Task.detached(priority: .utility, operation: { try? await Vault.use(file) { Waves.measure($0) } }).value ?? nil else { return nil }
         known[t.id] = v
         try? Data(v.map { UInt8(max(0, min(255, $0 * 255))) }).write(to: saved)
         return v

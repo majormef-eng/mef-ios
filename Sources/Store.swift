@@ -235,13 +235,16 @@ import SwiftUI
     }()
     static func fileName(_ id: String) -> String { id.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") ? String($0) : "~\($0.unicodeScalars.first!.value)" }.joined() }
     static func file(_ id: String, in folder: URL) -> URL? {
-        ["m4a", "mp3", "aac", "wav", "flac", "aif", "aiff", "caf", "m4b", "mp4"].map { folder.appending(path: fileName(id) + "." + $0) }.first { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
+        ["m4a.mef", "mp3.mef", "m4a", "mp3", "aac", "wav", "flac", "aif", "aiff", "caf", "m4b", "mp4"].map { folder.appending(path: fileName(id) + "." + $0) }.first { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
     }
     private var index: URL { Store.music.appending(path: "index.json") }
     private func loadDownloads() {
         if let d = try? Data(contentsOf: localIndex), let saved = try? JSONDecoder().decode([Track].self, from: d) { locals = saved.filter { Store.file($0.id, in: Store.music) != nil } }
         guard let d = try? Data(contentsOf: index), let saved = try? JSONDecoder().decode([Track].self, from: d) else { return }
         downloads = saved.filter { Store.file($0.id, in: Store.music) != nil }
+        // what was saved before songs were sealed, once and quietly
+        let plain = downloads.compactMap { Store.file($0.id, in: Store.music) }.filter { !Vault.sealed($0) }
+        if !plain.isEmpty { Task.detached(priority: .utility) { for f in plain { do { try Vault.seal(f) } catch { Log.add("seal \(f.lastPathComponent): \(error.localizedDescription)") } } } }
     }
     private var localIndex: URL { Store.music.appending(path: "local.json") }
     private func saveDownloads() { try? JSONEncoder().encode(downloads).write(to: index, options: .atomic) }
@@ -276,6 +279,7 @@ import SwiftUI
         if let ready = Store.file(t.id, in: Player.cache) { try FileManager.default.copyItem(at: ready, to: Store.music.appending(path: ready.lastPathComponent)) }
         else if let s = Player.shared.arriving(t), let f = await rest(s, t) { try FileManager.default.copyItem(at: f, to: Store.music.appending(path: f.lastPathComponent)) }
         else { _ = try await Engine.shared.download(t, to: Store.music, name: Store.fileName(t.id)) { [weak self] p in self?.loading[t.id] = p } }
+        if let f = Store.file(t.id, in: Store.music), !Vault.sealed(f) { try await Task.detached(priority: .userInitiated) { try Vault.seal(f) }.value }
         // the cover and the words come along, for the time without internet
         if !t.cover.isEmpty, let image = await Images.shared.load(t.cover, 900) { try? image.jpegData(compressionQuality: 0.85)?.write(to: Covers.saved(t.cover)) }
         if let o = try? await api.get("lyrics", Store.lyricsQuery(t)), let raw = o.raw { try? JSONSerialization.data(withJSONObject: raw).write(to: Store.lyricsFile(t)) }

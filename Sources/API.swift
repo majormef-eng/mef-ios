@@ -18,6 +18,8 @@ struct APIError: LocalizedError {
 enum Keychain {
     static var token: String? { get { read("token") } set { write("token", newValue) } }
     static var youtube: String? { get { read("youtube") } set { write("youtube", newValue) } }
+    /// what the songs in the app are sealed with
+    static var vault: String? { get { read("vault") } set { write("vault", newValue) } }
     private static func query(_ account: String) -> [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "mef", kSecAttrAccount as String: account] }
     private static func read(_ account: String) -> String? {
         var q = query(account); q[kSecReturnData as String] = true

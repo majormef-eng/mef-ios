@@ -69,7 +69,7 @@ struct LyricsView: View {
     /// the first phone to play a song sends its audio once, and everyone gets the word timings
     private func offer() async throws {
         for _ in 0..<8 {
-            if let file = Store.file(track.id, in: Store.music) ?? Store.file(track.id, in: Player.cache), let d = try? Data(contentsOf: file), (50_000...25 << 20).contains(d.count) {
+            if let file = Store.file(track.id, in: Store.music) ?? Store.file(track.id, in: Player.cache), let d = try? await Vault.use(file, { try Data(contentsOf: $0) }), (50_000...25 << 20).contains(d.count) {
                 try await API.shared.call("PUT", "lyrics/audio", query: ["id": track.id], raw: d)
                 return
             }

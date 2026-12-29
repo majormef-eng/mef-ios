@@ -609,7 +609,14 @@ struct TrackPage: View {
                 if local { Sign(icon: "plus.circle", name: "Добавить файлы") { picking = true } }
                 else {
                     let all = !list.isEmpty && list.allSatisfy { Store.shared.isSaved($0) }
-                    Sign(icon: all ? "checkmark.circle.fill" : "arrow.down.circle", name: "Скачать всё", on: all) { if all { Store.shared.say("Всё уже скачано") } else { list.forEach { Store.shared.download($0) } } }
+                    let save = { if all { Store.shared.say("Всё уже скачано") } else { list.forEach { Store.shared.download($0) } } }, icon = all ? "checkmark.circle.fill" : "arrow.down.circle"
+                    // the owner is asked which of the two is meant
+                    if Store.shared.isOwner {
+                        Menu {
+                            Button(all ? "Уже в приложении" : "Слушать без интернета", systemImage: all ? "checkmark" : "arrow.down.circle", action: save).disabled(all)
+                            Button("Сохранить файлами", systemImage: "square.and.arrow.up") { Store.shared.handOut(shown) }
+                        } label: { Image(systemName: icon).font(.system(size: 22, weight: .regular)).foregroundStyle(all ? Store.shared.accent : .white.opacity(0.82)).frame(width: 46, height: 48).contentShape(.rect) }.accessibilityLabel("Скачать всё")
+                    } else { Sign(icon: icon, name: "Скачать всё", on: all, run: save) }
                 }
                 Sign(icon: "text.badge.plus", name: "Добавить в очередь") { player.enqueue(shown) }
                 if !ranked, tracks == nil || list.count > 3 {

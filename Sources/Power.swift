@@ -7,7 +7,7 @@ enum Power: Int, CaseIterable, Identifiable {
     var id: Int { rawValue }
     var name: String { ["Низкий", "Средний", "Максимум"][rawValue] }
     var about: String {
-        ["Без стекла и живого фона. Телефон не греется, заряда хватает дольше.", "Обычное стекло, фон движется спокойнее.", "Прозрачное стекло, живой фон и вся плавность."][rawValue]
+        ["Без стекла и живого фона, заряда хватает дольше.", "Обычное стекло, фон движется спокойнее.", "Прозрачное стекло, живой фон и вся плавность."][rawValue]
     }
     /// what suits this phone, by its memory: it goes with the age of the processor
     static var fits: Power {
@@ -23,70 +23,81 @@ enum Power: Int, CaseIterable, Identifiable {
     }
 }
 
-/// The three in a column; the chosen one is lit.
+/// Three words in one capsule. The white part goes to the finger, wherever it touches or draws.
+struct PowerSwitch: View {
+    private let store = Store.shared
+    var body: some View {
+        GeometryReader { g in
+            let wide = (g.size.width - 8) / 3, at = store.power.rawValue
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white).frame(width: wide).offset(x: CGFloat(at) * wide)
+                HStack(spacing: 0) {
+                    ForEach(Power.allCases) { p in
+                        Text(p.name).font(.semi(16)).tracking(-0.2).foregroundStyle(p == store.power ? .black : .white).frame(width: wide).frame(maxHeight: .infinity)
+                            .accessibilityAddTraits(p == store.power ? [.isButton, .isSelected] : .isButton).accessibilityAction { pick(p) }
+                    }
+                }
+            }.padding(4).contentShape(.capsule)
+                .gesture(DragGesture(minimumDistance: 0).onChanged { d in if let p = Power(rawValue: min(2, max(0, Int((d.location.x - 4) / wide)))) { pick(p) } })
+        }
+        .frame(height: 54).floating(.capsule, flat: Look.raised, touch: false).sensoryFeedback(.selection, trigger: store.power)
+    }
+    private func pick(_ p: Power) { if p != store.power { withAnimation(.spring(duration: 0.42, bounce: 0.18)) { p.use() } } }
+}
+
+/// The switch with one line under it, for the settings.
 struct PowerChoice: View {
     private let store = Store.shared
     var body: some View {
-        VStack(spacing: 10) {
-            ForEach(Power.allCases.reversed()) { p in
-                let on = store.power == p
-                Button { withAnimation(.smooth(duration: 0.45)) { p.use() } } label: {
-                    HStack(spacing: 14) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 8) {
-                                Text(p.name).font(.semi(17)).tracking(-0.3)
-                                if p == Power.fits { Text("для этого iPhone").font(.medium(12)).padding(.horizontal, 8).frame(height: 20).background(.white.opacity(0.18), in: .capsule) }
-                            }
-                            Text(p.about).font(.body(14)).foregroundStyle(Look.dim).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 24)).foregroundStyle(on ? .white : .white.opacity(0.3)).contentTransition(.symbolEffect(.replace))
-                    }.foregroundStyle(.white).padding(.horizontal, 16).padding(.vertical, 13).contentShape(.rect).pane(18)
-                        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(.white, lineWidth: 2).opacity(on ? 1 : 0) }
-                }.buttonStyle(Press(0.975)).accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }.sensoryFeedback(.selection, trigger: store.power)
+        VStack(alignment: .leading, spacing: 12) {
+            PowerSwitch()
+            Text(store.power.about).font(.body(14)).foregroundStyle(Look.dim).fixedSize(horizontal: false, vertical: true).id(store.power).transition(.opacity)
+        }
     }
 }
 
-/// Asked once after an update: the picture above lives the way that is chosen below.
+/// Asked once after an update. The whole screen is the example: it lives the way that is chosen below.
 struct PowerPage: View {
     let done: () -> Void
     private let store = Store.shared
-    private var cover: String { Player.shared.track?.cover ?? store.history.first?.cover ?? store.likes.first?.cover ?? store.chart.first?.cover ?? "" }
+    @State private var here = false
+    private var song: Track? { Player.shared.track ?? store.history.first ?? store.likes.first ?? store.chart.first }
     var body: some View {
+        let cover = song?.cover ?? ""
         VStack(spacing: 0) {
-            GeometryReader { g in
-                ZStack {
-                    Group {
-                        Glow(url: cover)
-                        if !cover.isEmpty, store.silk { SilkView(cover: cover, playing: true, swell: 2).transition(.opacity) }
-                    }.frame(width: g.size.width, height: g.size.width * 2.17).frame(height: g.size.height)
-                    VStack(spacing: 22) {
-                        TimelineView(.animation(paused: !store.depth)) { c in
-                            let t = c.date.timeIntervalSinceReferenceDate, k = store.depth ? 1.0 : 0
-                            Cover(url: cover, size: 600, corner: 18).frame(width: min(190, g.size.height * 0.46))
-                                .rotation3DEffect(.degrees(11 * sin(t * 0.8) * k), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
-                                .rotation3DEffect(.degrees(6 * sin(t * 0.57) * k), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
-                        }
-                        HStack(spacing: 10) {
-                            HStack(spacing: 11) {
-                                Cover(url: cover, corner: 7).frame(width: 34)
-                                VStack(alignment: .leading, spacing: 5) { Capsule().frame(width: 92, height: 6); Capsule().frame(width: 58, height: 5).opacity(0.6) }
-                                Spacer(minLength: 0)
-                                Image(systemName: "pause.fill").font(.system(size: 19))
-                            }.padding(.leading, 9).padding(.trailing, 18).frame(height: 52).floating(.capsule, flat: Look.raised)
-                            Image(systemName: "magnifyingglass").font(.system(size: 19, weight: .medium)).frame(width: 52, height: 52).floating(.circle, flat: Look.raised)
-                        }.foregroundStyle(.white).padding(.horizontal, 24)
-                    }.padding(.top, 44)
-                }.frame(width: g.size.width, height: g.size.height).clipped()
-            }.ignoresSafeArea(edges: .top)
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Как будет выглядеть MEF").font(.bold(26)).tracking(-0.7).foregroundStyle(.white)
-                Text("Выбери и посмотри наверху. Поменять можно в настройках, «Оформление».").font(.body(15)).foregroundStyle(Look.dim).fixedSize(horizontal: false, vertical: true).padding(.top, 4).padding(.bottom, 16)
-                PowerChoice()
-                PlayButton(title: "Готово", icon: "checkmark", wide: true, run: done).padding(.top, 16)
-            }.fixedSize(horizontal: false, vertical: true).padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 8).background { Look.canvas.ignoresSafeArea() }
-        }.background(Look.canvas)
+            Text("Каким будет MEF").font(.hero(34)).tracking(-1.3).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 18)
+            Spacer(minLength: 20)
+            TimelineView(.animation(minimumInterval: store.power == .high ? nil : 1 / 60, paused: store.power == .low)) { c in
+                let t = c.date.timeIntervalSinceReferenceDate, k = store.power == .low ? 0.0 : 1
+                Cover(url: cover, size: 900, corner: 26).frame(maxWidth: 292).shadow(color: .black.opacity(0.28), radius: 30, y: 18)
+                    .rotation3DEffect(.degrees(9 * sin(t * 0.62) * k), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
+                    .rotation3DEffect(.degrees(5 * sin(t * 0.47 + 0.6) * k), axis: (x: 1, y: 0, z: 0), perspective: 0.5)
+                    .offset(y: 5 * sin(t * 0.8) * k)
+            }
+            Spacer(minLength: 20)
+            HStack(spacing: 10) {
+                HStack(spacing: 11) {
+                    Cover(url: cover, corner: 8).frame(width: 36)
+                    VStack(alignment: .leading, spacing: 0) { Text(song?.title ?? "Моя волна").font(.semi(14.5)); Text(song?.artist ?? "MEF").font(.body(12.5)).foregroundStyle(Look.soft) }.lineLimit(1)
+                    Spacer(minLength: 0)
+                    Image(systemName: "pause.fill").font(.system(size: 20))
+                }.padding(.leading, 10).padding(.trailing, 20).frame(height: 56).floating(.capsule, flat: Look.raised, touch: false)
+                Image(systemName: "heart.fill").font(.system(size: 20)).frame(width: 56, height: 56).floating(.circle, flat: Look.raised, touch: false)
+            }.accessibilityHidden(true)
+            Spacer(minLength: 34)
+            PowerSwitch()
+            Text(store.power.about + (store.power == Power.fits ? " Подходит этому iPhone." : "")).font(.body(15)).foregroundStyle(.white.opacity(0.78)).multilineTextAlignment(.center).lineLimit(2, reservesSpace: true)
+                .id(store.power).transition(.opacity).padding(.top, 12).padding(.bottom, 14)
+            PlayButton(title: "Готово", icon: "checkmark", wide: true, run: done)
+        }
+        .foregroundStyle(.white).padding(.horizontal, 22).padding(.bottom, 10)
+        .opacity(here ? 1 : 0).offset(y: here ? 0 : 18)
+        .background {
+            ZStack {
+                Glow(url: cover)
+                if !cover.isEmpty, store.silk { SilkView(cover: cover, playing: true, swell: 2.4).transition(.opacity) }
+            }.ignoresSafeArea()
+        }
+        .onAppear { withAnimation(.smooth(duration: 0.7).delay(0.1)) { here = true } }
     }
 }
