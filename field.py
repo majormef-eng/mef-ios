@@ -127,3 +127,38 @@ kt = 'package com.example.linerandroid\n\n/** Made by ios/field.py out of ios/fi
 sk = ocean.replace('vec2', 'float2').replace('vec3', 'float3').replace('vec4', 'float4').replace('void main() {', 'half4 main(float2 xy) {\n  float2 vUv=float2(xy.x/uSize.x*2.0-1.0,1.0-xy.y/uSize.y*2.0);')
 sk = re.sub(r'o=float4\(c/\(1\.0\+c\*0\.25\)\*uSea,1\.0\);', 'return half4(half3(c/(1.0+c*0.25)*uSea),1.0);', sk)
 (here / '../windows/src/main/resources/ocean.sksl').write_text('// Made by ios/field.py out of ios/field.glsl: change it there.\nuniform float uTime;\nuniform float uBass;\nuniform float uSea;\nuniform float2 uSize;\nuniform float3 uBrand;\n' + sk, 'utf8', newline='\n')
+
+# Windows: the same lights and the same ocean in HLSL
+hl = re.sub(r'rot\(([^()]*)\)\*(\w+\.\w+)', r'mul(rot(\1),\2)', body)
+hl = re.sub(r'\bline\b', 'lne', hl)
+# a wide window has its own places: the figure stands on the right
+hl = re.sub(r'(?m)^vec3 place\(int m\).*$', 'vec3 place(int m){ if(m==1)return vec3(.42,.08,1.05); if(m==3)return vec3(.36,.06,1.0); if(m==4)return vec3(.46,.05,.84); if(m==5)return vec3(.52,-.02,.92); if(m==0)return vec3(.40,.05,1.); return vec3(0.,0.,1.); }', hl)
+hl = re.sub(r'\b(vec[234])\(([\d.]+)\)', r'((\1)\2)', hl)
+hl = re.sub(r'(?<!struct )\bP o;', 'P o=(P)0;', hl)
+sea = ocean.replace('void main() {', 'float4 wholePixel(float4 pos:SV_Position, float2 vUv:TEXCOORD0):SV_Target {').replace('o=vec4(', 'return vec4(')
+sea = re.sub(r'\b(vec[234])\(([\d.]+)\)', r'((\1)\2)', sea)
+hlsl = '''// Made by ios/field.py out of ios/field.glsl: change it there.
+cbuffer Frame : register(b0) { float uTime,uBass,uKick,uPlay,uBlend,uSnow,uHero,uSea; float2 uSize; int uFrom,uTo; float3 uBrand; float uPad; };
+#define ARG
+#define PASS
+#define PI 3.14159265
+#define OUT out
+#define vec2 float2
+#define vec3 float3
+#define vec4 float4
+#define mix lerp
+#define fract frac
+#define floatBitsToUint asuint
+float mod(float a,float b){ return a-b*floor(a/b); }
+float2x2 rot(float a){ float c=cos(a),s=sin(a); return float2x2(c,-s,s,c); }
+''' + hl + '''
+struct Dot { float4 pos:SV_Position; float2 at:TEXCOORD0; nointerpolation float4 ink:COLOR0; };
+Dot lightVertex(uint v:SV_VertexID, uint i:SV_InstanceID) {
+  float2 at; float px; float4 ink; light(int(i)+int(uPad),at,px,ink); px=max(px,1.7);
+  float2 c=float2((v&1)?1.:-1.,(v&2)?1.:-1.); Dot o; o.at=c; o.ink=ink; o.ink.a=ink.a>1.01?1.:min(1.,3./px);
+  o.pos=float4(at+c*px/uSize,0.,1.); if(ink.r+ink.g+ink.b<.004) o.pos=float4(2.,2.,0.,1.); return o;
+}
+float4 lightPixel(Dot i):SV_Target { float d=length(i.at); float k=1.-smoothstep(1.-i.ink.a,1.,d); return float4(i.ink.rgb*k,1.); }
+void wholeVertex(uint i:SV_VertexID, out float4 pos:SV_Position, out float2 uv:TEXCOORD0) { uv=float2((i&1)?1.:-1.,(i&2)?1.:-1.); pos=float4(uv,0.,1.); }
+''' + sea + '\n'
+(here / '../windows-rust/src/field.hlsl').write_text(hlsl, 'utf8', newline='\n')
