@@ -17,6 +17,8 @@ enum Page: Hashable {
     var player = false
     /// how far a finger has drawn the player down, and with what speed it was let go
     var pull: CGFloat = 0
+    /// the player stands still over the whole screen: the page under it is not drawn
+    var covered = false
     @ObservationIgnored var fall = 0.0
     /// the next opening is not a movement: the player is simply there
     @ObservationIgnored var instant = false
@@ -105,7 +107,7 @@ struct Root: View {
         }
         .tabBarMinimizeBehavior(.onScrollDown)
         .tabViewBottomAccessory { MiniPlayer() }
-        .accessibilityHidden(router.player)
+        .opacity(router.covered ? 0 : 1).accessibilityHidden(router.player)
         .overlay { Curtain().ignoresSafeArea(.keyboard) }
         .sheet(isPresented: $store.showAuth) { AuthView().presentationDetents([.large]).sheetBack() }
         .trackSheet()

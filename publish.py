@@ -31,11 +31,11 @@ if status != 200 or got != ipa.read_bytes():
 put(HERE / "Resources/Assets.xcassets/AppIcon.appiconset/icon.png", "icon.png", "image/png", "public, max-age=86400")
 
 data = {
-    "name": "MEF Music", "subtitle": "Музыка без рекламы", "iconURL": f"{public}/icon.png", "tintColor": "#FF9ECF",
+    "name": "MEF Music", "subtitle": "Музыка без рекламы", "iconURL": f"{public}/icon.png", "tintColor": "#3A3A3C",
     "apps": [{
         "name": "MEF Music", "bundleIdentifier": info["CFBundleIdentifier"], "developerName": "mefmajor", "subtitle": "Волна, тексты по словам, комнаты",
         "localizedDescription": "Музыка из YouTube Music и SoundCloud, волна по твоему вкусу, тексты с подсветкой слов, загрузки и совместное прослушивание.",
-        "iconURL": f"{public}/icon.png", "tintColor": "#FF9ECF", "category": "entertainment",
+        "iconURL": f"{public}/icon.png", "tintColor": "#3A3A3C", "category": "entertainment",
         "versions": [{
             "version": version, "buildVersion": build, "date": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "localizedDescription": notes,
             "downloadURL": f"{public}/{name}", "size": ipa.stat().st_size, "minOSVersion": info["MinimumOSVersion"],
