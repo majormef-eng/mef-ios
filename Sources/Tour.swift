@@ -4,12 +4,12 @@ import SwiftUI
 
 /// Walks through the app in the cloud's simulator, which takes a picture at every "SHOT". Not in the phone's build.
 @MainActor enum Tour {
-    @Observable final class Words { var track: Track?; var splash = false; var lyrics = false; var queue = false; var low = false; /* 1 half, 2 whole */ var tuning = 0; var query = ""; var quick: [LyricLine] = []; var friends: [Person] = [] }
+    @Observable final class Words { var track: Track?; var splash = false; var lyrics = false; var queue = false; var low = false; /* 1 half, 2 whole */ var tuning = 0; var ground = 0; var query = ""; var quick: [LyricLine] = []; var friends: [Person] = [] }
     static let words = Words()
     static func run() async {
         guard let kind = ProcessInfo.processInfo.environment["MEF_TOUR"] else { return }
         let path = ProcessInfo.processInfo.environment["MEF_STREAM"] ?? ""
-        if kind == "stream" { await stream(path) } else if kind == "note" { await sung(path) } else if kind == "move" { await move(path) } else { await look(path) }
+        if kind == "stream" { await stream(path) } else if kind == "note" { await sheets() } else if kind == "move" { await move(path) } else { await look(path) }
         print("TOUR DONE"); fflush(stdout)
     }
     /// what moves, one thing after another, while the screen is filmed; every motion says how even its frames came
@@ -67,6 +67,24 @@ import SwiftUI
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
         let pages = windows.flatMap(all).filter { $0.window != nil && !$0.isHidden && $0.bounds.height > 500 && $0.contentSize.height > $0.contentSize.width }
         pages.last?.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+    }
+    private static func sheets() async {
+        let store = Store.shared, router = Router.shared
+        func shot(_ name: String, _ wait: Double = 1.6) async { try? await Task.sleep(for: .seconds(wait)); print("SHOT \(name)"); fflush(stdout); try? await Task.sleep(for: .seconds(3)) }
+        for _ in 0..<60 where store.chart.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
+        store.onboarded = true; store.glassSet = 2
+        let chart = store.chart
+        guard chart.count > 40 else { return }
+        store.user = User(JSON(["id": Person.projectOwner, "username": "mef", "displayName": "MEF", "avatar": chart[7].cover]))
+        store.likes = Array(chart[3..<30]); store.history = [2, 5, 3, 7, 30].map { chart[$0] }
+        store.mixes = [2, 3, 20, 4, 28].map { i in Mix(id: chart[i].artist, title: chart[i].artist, cover: chart[i].cover, names: chart[i + 3].artist) }
+        store.visual = 0
+        try? await Task.sleep(for: .seconds(4))
+        for g in 0..<4 {
+            words.ground = g; router.home = []
+            words.tuning = 1; await shot("\(g)-half"); words.tuning = 2; await shot("\(g)-whole"); words.tuning = 0; try? await Task.sleep(for: .seconds(1))
+            router.home = [.likes]; try? await Task.sleep(for: .seconds(2)); store.asked = Asked(track: chart[2]); await shot("\(g)-actions"); store.asked = nil; try? await Task.sleep(for: .seconds(1))
+        }
     }
     /// every screen as a person with some music sees it
     private static func look(_ path: String) async {

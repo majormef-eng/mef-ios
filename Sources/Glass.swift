@@ -16,7 +16,7 @@ extension View {
     func rowBack() -> some View { listRowBackground(Color.white.opacity(0.11)) }
     /// iOS makes a sheet opaque once it is pulled up to its full height: ours has glass of its own, the same at every height
     @ViewBuilder func sheetBack() -> some View {
-        if Store.shared.glass == 2 { scrollContentBackground(.hidden).presentationBackground { Color.clear.glassEffect(.regular.tint(.black.opacity(0.28)), in: .rect).ignoresSafeArea() } }
+        if Store.shared.glass == 2 { scrollContentBackground(.hidden).presentationBackground { SheetGround().ignoresSafeArea() } }
         else { scrollContentBackground(.hidden).presentationBackground(Color(hex: 0x121213)) }
     }
     /// the page goes under the clock and the title: they get their ground once the picture has left
@@ -25,6 +25,22 @@ extension View {
     func toasts() -> some View { modifier(Toasts()) }
     /// the first screen arrives as a whole, one part a moment after another; everything else is simply there
     func cascade(_ index: Int) -> some View { modifier(Cascade(index: index)) }
+}
+
+/// What a sheet stands on.
+struct SheetGround: View {
+    var body: some View {
+        #if targetEnvironment(simulator)
+        switch Tour.words.ground {
+        case 1: Rectangle().fill(.ultraThinMaterial)
+        case 2: Color.black.opacity(0.18).glassEffect(.clear, in: .rect)
+        case 3: Rectangle().fill(.ultraThinMaterial).opacity(0.8)
+        default: Color.clear.glassEffect(.regular, in: .rect)
+        }
+        #else
+        Color.clear.glassEffect(.regular, in: .rect)
+        #endif
+    }
 }
 
 /// The field to search with, at the top of its page; the lists go under it.
