@@ -47,13 +47,13 @@ enum EngineUpdate {
 
     // ---------- the app itself
 
-    struct Release { var version: String, build: Int, notes: String, link: URL? }
-    /// a newer app in the AltStore source
+    struct Release { var version: String, build: Int, notes: String }
+    /// a newer app on the download page (publish.py)
     static func release() async -> Release? {
-        guard let d = try? await get("altstore.json") else { return nil }
-        let v = JSON.parse(d)["apps"].list.first?["versions"].list.first ?? JSON(nil)
+        guard let d = try? await get("version.json") else { return nil }
+        let v = JSON.parse(d)
         let mine = Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") ?? 0
-        return v["buildVersion"].int > mine ? Release(version: v["version"].str, build: v["buildVersion"].int, notes: v["localizedDescription"].str, link: URL(string: v["downloadURL"].str)) : nil
+        return v["build"].int > mine ? Release(version: v["version"].str, build: v["build"].int, notes: v["notes"].str) : nil
     }
     private static func get(_ name: String) async throws -> Data {
         var r = URLRequest(url: URL(string: source + name)!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)

@@ -178,22 +178,19 @@ struct RowTouch: ButtonStyle {
     }
 }
 
-/// A newer app is out. iOS lets only AltStore or a computer install it.
+/// A newer app is out. iOS lets only a computer install it: the file is on the page, Sideloadly puts it on the phone.
 struct NewVersion: View {
     let release: EngineUpdate.Release
-    @Environment(\.openURL) private var open
     var body: some View {
-        let store = URL(string: "altstore://")!, has = UIApplication.shared.canOpenURL(store)
         HStack(spacing: 14) {
             Image(systemName: "arrow.down.app").font(.system(size: 28)).foregroundStyle(.white)
             VStack(alignment: .leading, spacing: 3) {
                 Text("Вышла версия \(release.version)").font(.semi(16))
                 Text(release.notes).font(.body(13)).foregroundStyle(Look.soft).lineLimit(3)
-                if !has { Text("Поставь её с компьютера.").font(.body(13)).foregroundStyle(Look.dim) }
+                Text("Скачай на компьютере с mef.mefmajor.win и поставь через Sideloadly.").font(.body(13)).foregroundStyle(Look.dim).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            if has { Button("Открыть") { open(store) }.font(.semi(14)).soft() }
-            else if let link = release.link { ShareLink(item: link) { Image(systemName: "square.and.arrow.up") }.soft().accessibilityLabel("Отправить ссылку на файл") }
+            ShareLink(item: URL(string: "https://mef.mefmajor.win")!) { Image(systemName: "square.and.arrow.up") }.soft().accessibilityLabel("Отправить ссылку на страницу")
         }.foregroundStyle(Look.text).padding(16).pane()
     }
 }

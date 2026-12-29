@@ -44,5 +44,4 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
         CADisableMinimumFrameDurationOnPhone: true
-        LSApplicationQueriesSchemes: [altstore]
         UIAppFonts: [name_barcode.ttf, name_brokenfax.ttf, name_comic.ttf, name_pixelify.ttf, name_playfair.ttf]
