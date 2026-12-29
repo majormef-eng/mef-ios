@@ -91,7 +91,11 @@ import SwiftUI
             albums = o["albums"].list.compactMap { Album($0["album"]) }
             homeFailed = false
             keep("home", o)
-            if api.token != nil, let m = try? await api.get("wave/styles") { artists = m.list.map { $0["id"].str }.filter { !$0.isEmpty }; remix() }
+            if api.token != nil, let m = try? await api.get("wave/styles") {
+                let ready = m.list.compactMap { Mix($0) }
+                artists = ready.count > 1 ? [] : m.list.map { $0["id"].str }.filter { !$0.isEmpty }
+                if ready.count > 1 { if ready != mixes { mixes = ready; defaults.set(try? JSONEncoder().encode(ready), forKey: "mixes") } } else { remix() }
+            }
         } catch is CancellationError {} catch { homeFailed = true }
     }
     @ObservationIgnored private var artists: [String] = []

@@ -138,16 +138,19 @@ final class DeckView: UIView, UIGestureRecognizerDelegate {
         c.task?.cancel()
         if let m = Images.shared.ready(url, melted: .page) { c.plane.contents = m.picture.cgImage; return }
         c.plane.contents = nil
-        c.task = Task { [weak c] in
-            func put(_ m: Melted?) {
-                guard let c, let m, c.url == url, !Task.isCancelled else { return }
-                let fade = CATransition()
-                fade.duration = 0.22
-                c.plane.add(fade, forKey: "contents"); c.plane.contents = m.picture.cgImage
-            }
-            put(await Images.shared.quick(url, .page))
-            put(await Images.shared.melt(url, .page))
+        c.task = Task { [weak self, weak c] in
+            let first = await Images.shared.quick(url, .page)
+            self?.put(first, c, url)
+            let best = await Images.shared.melt(url, .page)
+            self?.put(best, c, url)
         }
+    }
+    private func put(_ m: Melted?, _ c: Card?, _ url: String) {
+        guard let c, let m, c.url == url, !Task.isCancelled else { return }
+        let fade = CATransition()
+        fade.duration = 0.22
+        c.plane.add(fade, forKey: "contents")
+        c.plane.contents = m.picture.cgImage
     }
 
     // ---------- the turn, in the time of the song

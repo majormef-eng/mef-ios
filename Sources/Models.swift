@@ -103,6 +103,13 @@ struct Person: Identifiable {
 /// Music around one artist: the wave in the style of somebody you listen to a lot.
 struct Mix: Identifiable, Hashable, Codable {
     var id: String, title: String, cover: String, names: String
+    /// the server knows who is played next to whom
+    init?(_ o: JSON) {
+        id = o["id"].str; title = o["label"].str; cover = o["cover"].str
+        names = o["with"].list.map(\.str).filter { !$0.isEmpty }.prefix(3).joined(separator: ", ")
+        if id.isEmpty || cover.isEmpty { return nil }
+    }
+    init(id: String, title: String, cover: String, names: String) { self.id = id; self.title = title; self.cover = cover; self.names = names }
     /// The artists you play most, each with the cover of a song you know and with those you hear next to them.
     static func make(_ artists: [String], from songs: [Track]) -> [Mix] {
         func first(_ t: Track) -> String { t.artist.split(separator: ",").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? t.artist }
@@ -127,7 +134,8 @@ struct Mix: Identifiable, Hashable, Codable {
 /// Something opened from the search: it waits there for the next time.
 struct Found: Codable, Identifiable, Hashable {
     enum Kind: String, Codable { case track, album, artist }
-    var kind: Kind, id: String, title: String, cover: String, track: Track?
+    var kind: Kind, id: String, title: String, cover: String
+    var track: Track? = nil
     static func read() -> [Found] { UserDefaults.standard.data(forKey: "found").flatMap { try? JSONDecoder().decode([Found].self, from: $0) } ?? [] }
     static func keep(_ list: [Found]) { UserDefaults.standard.set(try? JSONEncoder().encode(Array(list.prefix(14))), forKey: "found") }
 }
