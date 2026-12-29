@@ -42,7 +42,7 @@ private final class FieldRenderer: Painter {
     struct Wish { var brand = SIMD4<Float>(1, 0.62, 0.81, 1), playing = false, hero = false, snow = false, mode = -1 }
     let wish = OSAllocatedUnfairLock(initialState: Wish())
     private let line: MTLCommandQueue, points: MTLRenderPipelineState, ocean: MTLRenderPipelineState
-    private var from = -1, to = -1, changed = 0.0
+    private var from = -1, to = -1, changed = 0.0, ear = Pulse.Ear()
     private var last = 0.0, clock = 6.0, pace = 0.5, bass = 0.0, kick = 0.0
 
     init?(_ device: MTLDevice) {
@@ -77,7 +77,7 @@ private final class FieldRenderer: Painter {
         pass.colorAttachments[0].loadAction = .clear; pass.colorAttachments[0].storeAction = .store
         pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
         guard let e = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
-        let now = CACurrentMediaTime(), dt = min(0.1, max(0, now - last)), l = playing ? Pulse.now : Pulse.Level()
+        let now = CACurrentMediaTime(), dt = min(0.1, max(0, now - last)), l = playing ? ear.listen() : Pulse.Level()
         last = now
         // the music speeds the clock up and slows it down, it never jumps
         pace += ((playing ? 1 : 0.42) - pace) * (1 - exp(-dt / 0.8))

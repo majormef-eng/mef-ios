@@ -162,6 +162,7 @@ private struct Veil: ViewModifier {
 
 struct Root: View {
     @Bindable private var store = Store.shared
+    fileprivate var router: Router { Router.shared }
     @Environment(\.scenePhase) private var phase
     var body: some View {
         Pages().modifier(Veil())

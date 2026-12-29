@@ -222,28 +222,30 @@ enum Pulse {
 
     // ---------- the screen's side: rises fast, falls slowly
 
-    @MainActor private static var level = Level()
-    @MainActor private static var read = 0.0
-    @MainActor private static var seen = 0
-    @MainActor private static var before: Float = 0
-    @MainActor static var now: Level {
-        let t = CACurrentMediaTime()
-        guard t - read > 0.004 else { return level }
-        let dt = Float(min(0.1, t - read))
-        read = t
-        let f = latest.withLock { $0 }
-        let fresh = f.id != seen
-        seen = f.id
-        func follow(_ cur: Float, _ target: Float, _ hold: Float) -> Float {
-            let to = fresh ? target : cur * hold
-            return min(1, max(0, cur + (to - cur) * min(1, dt * (to > cur ? 28 : 5))))
+    /// Follows the sound softly. Everybody who draws has one of their own: they draw at different times and on different threads.
+    struct Ear {
+        private var level = Level(), read = 0.0, seen = 0, before: Float = 0
+        mutating func listen() -> Level {
+            let t = CACurrentMediaTime()
+            guard t - read > 0.004 else { return level }
+            let dt = Float(min(0.1, t - read))
+            read = t
+            let f = Pulse.latest.withLock { $0 }
+            let fresh = f.id != seen
+            seen = f.id
+            func follow(_ cur: Float, _ target: Float, _ hold: Float) -> Float {
+                let to = fresh ? target : cur * hold
+                return min(1, max(0, cur + (to - cur) * min(1, dt * (to > cur ? 28 : 5))))
+            }
+            level.bass = follow(level.bass, f.bass, 0.97); level.mid = follow(level.mid, f.mid, 0.97); level.high = follow(level.high, f.high, 0.97)
+            for k in 0..<32 { level.bands[k] = follow(level.bands[k], f.bands[k], 0.96) }
+            let hit = fresh ? f.bass : level.bass
+            if hit - before > 0.12, hit > 0.45 { level.kick = 1 }
+            level.kick = max(0, level.kick - dt * 3.2)
+            before = hit
+            return level
         }
-        level.bass = follow(level.bass, f.bass, 0.97); level.mid = follow(level.mid, f.mid, 0.97); level.high = follow(level.high, f.high, 0.97)
-        for k in 0..<32 { level.bands[k] = follow(level.bands[k], f.bands[k], 0.96) }
-        let hit = fresh ? f.bass : level.bass
-        if hit - before > 0.12, hit > 0.45 { level.kick = 1 }
-        level.kick = max(0, level.kick - dt * 3.2)
-        before = hit
-        return level
     }
+    @MainActor private static var ear = Ear()
+    @MainActor static var now: Level { ear.listen() }
 }
