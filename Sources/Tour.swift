@@ -107,7 +107,9 @@ import SwiftUI
             var spoiled = raw; spoiled[raw.count / 2] ^= 1
             let bad = f.deletingLastPathComponent().appending(path: "spoiled.m4a.mef"); try spoiled.write(to: bad)
             let refused = (try? Vault.Reader(bad).read(0..<r.total)) == nil; try? FileManager.default.removeItem(at: bad)
-            print("VAULT same \(try r.read(0..<r.total) == whole), middle \(try r.read(1_000_001..<1_200_003) == whole.subdata(in: 1_000_001..<1_200_003)), plain gone \(!FileManager.default.fileExists(atPath: put.path())), names seen \(raw.range(of: Data("ftyp".utf8)) != nil), tracks \(sound), \(long) s, spoiled refused \(refused), sealed in \(Int(took * 1000)) ms, wave \(await Waves.shared.read(t) != nil), found \(Store.file(t.id, in: Store.music)?.lastPathComponent ?? "no")")
+            let same = try r.read(0..<r.total) == whole, middle = try r.read(1_000_001..<1_200_003) == whole.subdata(in: 1_000_001..<1_200_003)
+            let gone = !FileManager.default.fileExists(atPath: put.path()), names = raw.range(of: Data("ftyp".utf8)) != nil, wave = await Waves.shared.read(t) != nil, found = Store.file(t.id, in: Store.music)?.lastPathComponent ?? "no"
+            print("VAULT same \(same), middle \(middle), plain gone \(gone), names seen \(names), tracks \(sound), \(long) s, spoiled refused \(refused), sealed in \(Int(took * 1000)) ms, wave \(wave), found \(found)")
         } catch { print("VAULT failed \(error)") }
         if let other = store.chart.last(where: { !store.isSaved($0) }) { store.asked = Asked(track: other); await shot("26a-actions-owner", 1.2); words.choice = true; await shot("26b-choice", 1); words.choice = false; store.asked = nil; try? await Task.sleep(for: .seconds(1)) }
         store.handOut(t); await shot("26-gift", 5)
