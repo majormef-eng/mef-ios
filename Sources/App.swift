@@ -15,6 +15,11 @@ enum Page: Hashable {
     var library: [Page] = []
     var search: [Page] = []
     var player = false
+    /// how far a finger has drawn the player down, and with what speed it was let go
+    var pull: CGFloat = 0
+    @ObservationIgnored var fall = 0.0
+    /// the next opening is not a movement: the player is simply there
+    @ObservationIgnored var instant = false
     /// From the player the page is already there when the player slides away: two movements at once would tear.
     func open(_ p: Page) {
         guard player else { return push(p) }
@@ -91,7 +96,6 @@ struct Root: View {
     @Bindable private var router = Router.shared
     @Bindable private var store = Store.shared
     @Environment(\.scenePhase) private var phase
-    @Namespace private var space
     var body: some View {
         TabView(selection: $router.tab) {
             Tab("Главная", systemImage: "house.fill", value: Router.Tab.home) { Stack(path: $router.home) { HomeView() } }
@@ -100,8 +104,9 @@ struct Root: View {
             Tab("Поиск", systemImage: "magnifyingglass", value: Router.Tab.search, role: .search) { Stack(path: $router.search) { SearchView() } }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
-        .tabViewBottomAccessory { MiniPlayer().matchedTransitionSource(id: "player", in: space) }
-        .fullScreenCover(isPresented: $router.player) { PlayerView().navigationTransition(.zoom(sourceID: "player", in: space)) }
+        .tabViewBottomAccessory { MiniPlayer() }
+        .accessibilityHidden(router.player)
+        .overlay { Curtain().ignoresSafeArea(.keyboard) }
         .sheet(isPresented: $store.showAuth) { AuthView().presentationDetents([.large]).sheetBack() }
         .trackSheet()
         .toasts()
@@ -115,9 +120,8 @@ private extension Root {
         guard old == .background, new != .background, store.onboarded, Player.shared.playing, !router.player else { return }
         let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
         guard window?.rootViewController?.presentedViewController == nil else { return }
-        var now = Transaction()
-        now.disablesAnimations = true
-        withTransaction(now) { router.player = true }
+        router.instant = true
+        router.player = true
     }
 }
 

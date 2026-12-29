@@ -450,16 +450,18 @@ struct TrackPage: View {
     @State private var finding = false
     @State private var picking = false
     @State private var passed = false
+    enum Order: String, CaseIterable { case own = "Как в списке", title = "По названию", artist = "По исполнителю", length = "По длительности" }
+    @State private var order = Order.own
     @FocusState private var typing: Bool
     private let player = Player.shared
     private var local: Bool { title == LocalFiles.title }
     var body: some View {
-        let list = tracks ?? [], shown = filter.isEmpty ? list : list.filter { ($0.title + " " + $0.artist).localizedCaseInsensitiveContains(filter) }
+        let list = tracks ?? [], shown = sorted(filter.isEmpty ? list : list.filter { ($0.title + " " + $0.artist).localizedCaseInsensitiveContains(filter) })
         let face = cover.isEmpty ? list.first { !$0.cover.isEmpty }?.cover ?? "" : cover
         ScrollView {
             VStack(spacing: 0) {
                 ZStack(alignment: .top) {
-                    Top(url: face, icon: icon)
+                    Top(url: face, icon: tracks == nil ? "" : icon)
                     VStack(spacing: 0) {
                         Color.clear.aspectRatio(1 / (Melted.tall - 0.2), contentMode: .fit).allowsHitTesting(false)
                         words(list, shown).padding(.horizontal, Look.side)
@@ -472,8 +474,8 @@ struct TrackPage: View {
                 Group {
                     if let failed, tracks == nil { Notice(icon: "wifi.slash", title: "Не загрузилось", text: failed, retry: retry) }
                     else if tracks == nil { Waiting(rows: 8, bare: bare) }
-                    else if list.isEmpty { Notice(icon: icon, title: "Здесь пока пусто", text: local ? "Добавь музыку из приложения «Файлы»: MP3, M4A, FLAC или WAV." : "Треки появятся, когда ты их добавишь.") }
-                    else { TrackList(tracks: shown, ranked: ranked, bare: bare, album: bare ? artist : "", remove: remove) }
+                    else if list.isEmpty { Notice(icon: "plus.circle", title: "Здесь пока пусто", text: local ? "Добавь музыку из приложения «Файлы»: MP3, M4A, FLAC или WAV." : "Треки появятся, когда ты их добавишь.") }
+                    else { TrackList(tracks: shown, ranked: ranked, bare: bare, album: bare ? artist : "", remove: remove).id(order) }
                 }.padding(.top, 10).transition(.opacity)
             }.padding(.bottom, 32).background(alignment: .top) { Glow(url: face) }
         }
@@ -486,6 +488,14 @@ struct TrackPage: View {
             if list.count > 12 { ToolbarItem(placement: .topBarTrailing) { Button("Найти в списке", systemImage: "magnifyingglass") { withAnimation(.easeOut(duration: 0.22)) { finding.toggle(); filter = "" }; typing = finding } } }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.audio], allowsMultipleSelection: true) { r in if let urls = try? r.get() { Task { await Store.shared.importFiles(urls) } } }
+    }
+    private func sorted(_ list: [Track]) -> [Track] {
+        switch order {
+        case .own: list
+        case .title: list.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        case .artist: list.sorted { $0.artist.localizedStandardCompare($1.artist) == .orderedAscending }
+        case .length: list.sorted { $0.durationMs < $1.durationMs }
+        }
     }
     private func total(_ list: [Track]) -> String {
         guard !list.isEmpty else { return "" }
@@ -509,6 +519,11 @@ struct TrackPage: View {
                     Sign(icon: all ? "checkmark.circle.fill" : "arrow.down.circle", name: "Скачать всё", on: all) { if all { Store.shared.say("Всё уже скачано") } else { list.forEach { Store.shared.download($0) } } }
                 }
                 Sign(icon: "text.badge.plus", name: "Добавить в очередь") { player.enqueue(shown) }
+                if list.count > 3, !ranked {
+                    Menu { Picker("Порядок", selection: $order.animation(.smooth(duration: 0.35))) { ForEach(Order.allCases, id: \.self) { Text($0.rawValue).tag($0) } } } label: {
+                        Image(systemName: "arrow.up.arrow.down").font(.system(size: 19)).foregroundStyle(order == .own ? .white.opacity(0.82) : Store.shared.accent).frame(width: 46, height: 48).contentShape(.rect)
+                    }.accessibilityLabel("Порядок треков")
+                }
                 Spacer(minLength: 0)
                 Sign(icon: "shuffle", name: "Перемешать") { player.play(shown.shuffled()) }
                 PlayRound(on: mine(shown)) { mine(shown) || paused(shown) ? player.toggle() : player.play(shown) }.padding(.leading, 6)
@@ -559,7 +574,7 @@ struct ArtistView: View {
         ScrollView {
             VStack(spacing: 0) {
                 ZStack(alignment: .top) {
-                    Top(url: face, icon: "music.microphone")
+                    Top(url: face, icon: a == nil ? "" : "music.microphone")
                     VStack(spacing: 0) {
                         Color.clear.aspectRatio(1 / (Melted.tall - 0.24), contentMode: .fit).allowsHitTesting(false)
                         words(a).padding(.horizontal, Look.side)

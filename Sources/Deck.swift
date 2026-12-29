@@ -55,8 +55,10 @@ import SwiftUI
 /// next song to the left, the one before to the right. How the cover turns in space is the music's business.
 struct Deck: UIViewRepresentable {
     let queue: [Track], index: Int, deep: Bool
+    /// on the screen: otherwise the clock rests
+    let awake: Bool
     func makeUIView(context: Context) -> DeckView { DeckView() }
-    func updateUIView(_ v: DeckView, context: Context) { v.show(queue, index, deep) }
+    func updateUIView(_ v: DeckView, context: Context) { v.show(queue, index, deep); v.awake = awake }
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: DeckView, context: Context) -> CGSize? { proposal.replacingUnspecifiedDimensions() }
 }
 
@@ -86,6 +88,8 @@ final class DeckView: UIView, UIGestureRecognizerDelegate {
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
+        // small in the corner it shows one cover, not the row
+        clipsToBounds = true
         let pan = UIPanGestureRecognizer(target: self, action: #selector(moved(_:)))
         pan.delegate = self
         addGestureRecognizer(pan)
@@ -94,7 +98,8 @@ final class DeckView: UIView, UIGestureRecognizerDelegate {
         accessibilityLabel = "Обложка"
     }
     required init?(coder: NSCoder) { nil }
-    override func didMoveToWindow() { super.didMoveToWindow(); time.run(window != nil) }
+    var awake = false { didSet { if awake != oldValue { time.run(awake && window != nil) } } }
+    override func didMoveToWindow() { super.didMoveToWindow(); time.run(awake && window != nil) }
     override func layoutSubviews() {
         super.layoutSubviews()
         guard abs(bounds.width - wide) > 0.5 else { return }
@@ -290,10 +295,10 @@ final class DeckView: UIView, UIGestureRecognizerDelegate {
 
 /// The time line is the song itself: loud and quiet places in thin bars, the played part white. Touched anywhere.
 struct WaveLine: UIViewRepresentable {
-    let track: Track, duration: Double
+    let track: Track, duration: Double, awake: Bool
     var held: (Double?) -> Void
     func makeUIView(context: Context) -> WaveView { WaveView() }
-    func updateUIView(_ v: WaveView, context: Context) { v.held = held; v.show(track, duration) }
+    func updateUIView(_ v: WaveView, context: Context) { v.held = held; v.show(track, duration); v.awake = awake }
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: WaveView, context: Context) -> CGSize? { proposal.replacingUnspecifiedDimensions() }
 }
 
@@ -318,7 +323,8 @@ final class WaveView: UIView {
         addGestureRecognizer(g)
     }
     required init?(coder: NSCoder) { nil }
-    override func didMoveToWindow() { super.didMoveToWindow(); if window != nil { time.follow(clock) }; time.run(window != nil) }
+    var awake = false { didSet { if awake != oldValue { time.run(awake && window != nil) } } }
+    override func didMoveToWindow() { super.didMoveToWindow(); if window != nil { time.follow(clock) }; time.run(awake && window != nil) }
     override func layoutSubviews() { super.layoutSubviews(); if sized != bounds.size { sized = bounds.size; draw(false); run() } }
 
     func show(_ t: Track, _ seconds: Double) {

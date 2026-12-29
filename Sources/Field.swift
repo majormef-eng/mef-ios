@@ -15,11 +15,11 @@ struct FieldView: View {
     /// stands behind the title of the home page: a figure moves to the side
     var hero = false
     var snow = false
-    var body: some View { Field(mode: mode, playing: playing, hero: hero, snow: snow && !Economy.shared.noSnow, tint: Store.shared.accent).accessibilityHidden(true) }
+    var body: some View { Field(mode: mode, playing: playing, hero: hero, snow: snow && !Economy.shared.noSnow, tint: Store.shared.accent, covered: Router.shared.player).accessibilityHidden(true) }
 }
 
 private struct Field: UIViewRepresentable {
-    var mode: Int, playing: Bool, hero: Bool, snow: Bool, tint: Color
+    var mode: Int, playing: Bool, hero: Bool, snow: Bool, tint: Color, covered: Bool
     func makeCoordinator() -> FieldRenderer? { MTLCreateSystemDefaultDevice().flatMap { FieldRenderer($0) } }
     func makeUIView(context: Context) -> MTKView {
         let v = Still(frame: .zero, device: context.coordinator?.device)
@@ -34,6 +34,7 @@ private struct Field: UIViewRepresentable {
     }
     func updateUIView(_ v: MTKView, context: Context) {
         v.preferredFramesPerSecond = Economy.shared.frames || UIAccessibility.isReduceMotionEnabled ? 30 : 60
+        (v as? Still)?.asleep = covered
         guard let r = context.coordinator else { return }
         let c = tint.resolve(in: EnvironmentValues())
         r.brand = [c.red, c.green, c.blue, 1]
@@ -45,14 +46,16 @@ private struct Field: UIViewRepresentable {
 /// A picture that moves only while somebody can see it, at a part of the screen's resolution.
 final class Still: MTKView {
     var part = 0.6
+    /// covered by something: it stands still
+    var asleep = false { didSet { if asleep != oldValue { isPaused = asleep || window == nil } } }
     private var watch: [NSObjectProtocol] = []
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        isPaused = window == nil
+        isPaused = window == nil || asleep
         watch.forEach(NotificationCenter.default.removeObserver)
         watch = window == nil ? [] : [
             NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.isPaused = true } },
-            NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.isPaused = false } },
+            NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.isPaused = self?.asleep ?? true } },
         ]
     }
     override func layoutSubviews() {

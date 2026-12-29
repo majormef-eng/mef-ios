@@ -26,6 +26,8 @@ struct MiniPlayer: View {
 /// The cover fills the top of the screen from edge to edge and melts into its own colours. While you read the words or
 /// look at the queue it flies into the corner and back.
 struct PlayerView: View {
+    /// the clock above and the line below: the player fills the screen and keeps its words out of them
+    let top: CGFloat, bottom: CGFloat
     enum Pane { case cover, lyrics, queue }
     private let player = Player.shared
     private let store = Store.shared
@@ -36,7 +38,7 @@ struct PlayerView: View {
     @State private var quiet = false
     @State private var touched = 0
     @State private var below: CGFloat = 300
-    @Environment(\.dismiss) private var dismiss
+    private let router = Router.shared
     private struct Quiet: Hashable { var pane: Pane, touched: Int, playing: Bool, open: Bool }
     private func wake() { touched += 1; if quiet { withAnimation(.smooth(duration: 0.4)) { quiet = false } } }
     private static let move = Animation.spring(duration: 0.5, bounce: 0.08)
@@ -44,11 +46,11 @@ struct PlayerView: View {
     var body: some View {
         if let t = player.track {
             GeometryReader { g in
-                let small = pane != .cover, w = g.size.width, h = g.size.height, clock = g.safeAreaInsets.top, tall = w * Melted.tall
+                let small = pane != .cover, w = g.size.width, h = g.size.height, clock = top, tall = w * Melted.tall
                 ZStack(alignment: .top) {
                     // both are the same cover: the large one leaves for the corner while the small one arrives there
                     let k = PlayerView.mini / w, x = 24 + PlayerView.mini / 2 - w / 2, y = clock + 20 + PlayerView.mini / 2 - tall / 2
-                    Deck(queue: player.queue, index: player.index, deep: store.depth && !small && !Economy.shared.calm)
+                    Deck(queue: player.queue, index: player.index, deep: store.depth && !Economy.shared.calm, awake: router.player)
                         .frame(width: w, height: tall)
                         .scaleEffect(small ? k : 1).offset(x: small ? x : 0, y: small ? y : 0)
                         .opacity(small ? 0 : 1).allowsHitTesting(!small)
@@ -63,18 +65,19 @@ struct PlayerView: View {
                         case .lyrics: LyricsView(track: t, touch: wake, bare: quiet).id(t.id).padding(.bottom, quiet ? 0 : below).transition(.opacity.combined(with: .offset(y: 30)))
                         case .queue: QueueView().padding(.bottom, below).transition(.opacity.combined(with: .offset(y: 30)))
                         }
-                    }.padding(.top, clock + 20 + PlayerView.headroom).frame(width: w, height: h + clock + g.safeAreaInsets.bottom, alignment: .top)
+                    }.padding(.top, clock + 20 + PlayerView.headroom).frame(width: w, height: h, alignment: .top)
                     if small { head(t).padding(.leading, 24 + PlayerView.mini + 12).padding(.trailing, 24).frame(height: PlayerView.mini).padding(.top, clock + 20).transition(.opacity.combined(with: .offset(y: 16))) }
                     Capsule().fill(.white.opacity(0.5)).frame(width: 37, height: 5).padding(.top, clock + 5).accessibilityHidden(true)
                     VStack(spacing: 0) {
                         Spacer(minLength: 0)
-                        if !quiet { panel(t).padding(.bottom, max(8, g.safeAreaInsets.bottom - 6)).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { below = $0 }.transition(.opacity.combined(with: .offset(y: 44))) }
-                    }.frame(width: w, height: h + clock + g.safeAreaInsets.bottom)
-                }.ignoresSafeArea()
+                        if !quiet { panel(t).padding(.bottom, max(8, bottom - 6)).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { below = $0 }.transition(.opacity.combined(with: .offset(y: 44))) }
+                    }.frame(width: w, height: h)
+                }
             }
+            .contentShape(.rect).gesture(PullDown(zone: pane == .cover ? .infinity : top + 20 + PlayerView.headroom))
             // three seconds of reading: everything but the words leaves, a touch brings it back
-            .task(id: Quiet(pane: pane, touched: touched, playing: player.playing, open: room || sound || store.asked != nil)) {
-                guard pane == .lyrics, player.playing, !room, !sound, store.asked == nil, !UIAccessibility.isVoiceOverRunning else { if quiet { wake() }; return }
+            .task(id: Quiet(pane: pane, touched: touched, playing: player.playing, open: room || sound || store.asked != nil || !router.player)) {
+                guard router.player, pane == .lyrics, player.playing, !room, !sound, store.asked == nil, !UIAccessibility.isVoiceOverRunning else { if quiet { wake() }; return }
                 try? await Task.sleep(for: .seconds(3))
                 if !Task.isCancelled { withAnimation(.smooth(duration: 0.6)) { quiet = true } }
             }
@@ -85,15 +88,14 @@ struct PlayerView: View {
             .persistentSystemOverlays(quiet ? .hidden : .automatic)
             .foregroundStyle(Look.text)
             .background { Light(cover: t.cover) }
-            .toasts()
-            .accessibilityAction(.escape) { dismiss() }
+            .accessibilityAction(.escape) { router.player = false }
             .sheet(isPresented: $room) { RoomView().presentationDetents([.medium, .large]).sheetBack() }
             .sheet(isPresented: $sound) { NavigationStack { SoundView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { sound = false } } } }.sheetBack() }
             .trackSheet(inPlayer: true, extra: [
                 TrackAct(name: "Звук и эквалайзер", icon: "slider.vertical.3") { sound = true },
                 TrackAct(name: Rooms.shared.room == nil ? "Слушать вместе" : "Комната", icon: "person.2") { room = true },
             ])
-        } else { Color.clear.onAppear { dismiss() } }
+        } else { Color.clear.onAppear { router.player = false } }
     }
 
     /// the name of the song, with its heart and its menu: under the large cover or beside the small one
@@ -128,7 +130,7 @@ struct PlayerView: View {
     private func line(_ t: Track) -> some View {
         let long = max(player.duration, 1), at = held ?? player.position
         return VStack(spacing: 5) {
-            WaveLine(track: t, duration: player.duration) { held = $0 }.frame(height: pane == .cover ? 58 : 40)
+            WaveLine(track: t, duration: player.duration, awake: router.player) { held = $0 }.frame(height: pane == .cover ? 58 : 40)
             HStack { Text(clock(at)); Spacer(); Text("-" + clock(max(0, player.duration - at))) }.font(.medium(12)).monospacedDigit().foregroundStyle(.white.opacity(held == nil ? 0.55 : 1))
         }
         .accessibilityElement(children: .ignore).accessibilityLabel("Перемотка").accessibilityValue("\(clock(player.position)) из \(clock(player.duration))")
@@ -191,8 +193,8 @@ private struct Light: View {
     var body: some View {
         ZStack {
             Color.black
-            if let glow { Image(uiImage: glow).resizable().interpolation(.high).id(cover).transition(.opacity) }
-            if !cover.isEmpty, Store.shared.silk, !Economy.shared.calm { SilkView(cover: cover, playing: Player.shared.playing) }
+            if let glow = glow ?? Images.shared.ready(cover, melted: .page)?.glow { Image(uiImage: glow).resizable().interpolation(.high).id(cover).transition(.opacity) }
+            if !cover.isEmpty, Store.shared.silk, !Economy.shared.calm { SilkView(cover: cover, playing: Player.shared.playing, awake: Router.shared.player) }
         }.ignoresSafeArea()
         .task(id: cover) {
             if let q = await Images.shared.quick(cover, .page) { withAnimation(.smooth(duration: 0.6)) { glow = q.glow } }

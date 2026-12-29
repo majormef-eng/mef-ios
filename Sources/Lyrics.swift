@@ -11,6 +11,11 @@ struct LyricsView: View {
     @State private var failed: String?
     @State private var shift = 0
     @AppStorage("lyricsByLine") private var byLine = false
+    init(track: Track, touch: @escaping () -> Void = {}, bare: Bool = false) {
+        self.track = track; self.touch = touch; self.bare = bare
+        _lyrics = State(initialValue: Store.shared.text(track))
+        _shift = State(initialValue: (UserDefaults.standard.dictionary(forKey: "lyricsShift")?[track.id] as? Int) ?? 0)
+    }
     var body: some View {
         Group {
             if let l = lyrics {
@@ -36,7 +41,7 @@ struct LyricsView: View {
             else if let failed { Notice(icon: "wifi.slash", title: "Не загрузилось", text: failed) { self.failed = nil; Task { await load() } } }
             else { ProgressView().controlSize(.large) }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task { shift = (UserDefaults.standard.dictionary(forKey: "lyricsShift")?[track.id] as? Int) ?? 0; await load() }
+        .task { await load() }
     }
     private func move(_ by: Int) {
         shift += by
@@ -47,14 +52,16 @@ struct LyricsView: View {
     private func load() async {
         do {
             let l = Lyrics(try await Store.shared.lyrics(track))
-            withAnimation(.smooth(duration: 0.45)) { lyrics = l }
+            // the same words again would begin the page anew
+            if lyrics?.lines != l.lines || lyrics?.plain != l.plain { withAnimation(.smooth(duration: 0.45)) { lyrics = l } }
+            Store.shared.keep(l, for: track)
             if l.align == "needs_audio" { try await offer() }
             guard ["needs_audio", "queued"].contains(l.align) else { return }
             // the server is timing every word: the lyrics change by themselves when it is done
             while true {
                 try await Task.sleep(for: .seconds(15))
                 let status = try await API.shared.get("lyrics/status", ["id": track.id])["align"].str
-                if status == "ready" || status == "done" { let new = Lyrics(try await Store.shared.lyrics(track)); withAnimation(.smooth(duration: 0.45)) { lyrics = new }; return }
+                if status == "ready" || status == "done" { let new = Lyrics(try await Store.shared.lyrics(track)); Store.shared.keep(new, for: track); withAnimation(.smooth(duration: 0.45)) { lyrics = new }; return }
                 if status == "failed" || status == "none" { return }
             }
         } catch is CancellationError {} catch { if lyrics == nil { failed = error.localizedDescription } }

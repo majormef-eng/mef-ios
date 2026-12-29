@@ -144,7 +144,7 @@ struct Top: View {
             .background {
                 Group {
                     if let image = image ?? Images.shared.ready(url, melted: .page)?.picture { Image(uiImage: image).resizable().transition(.opacity) }
-                    else if url.isEmpty { Image(systemName: icon).font(.system(size: 92, weight: .medium)).foregroundStyle(Store.shared.accent.opacity(0.9)).padding(.top, 20) }
+                    else if url.isEmpty, !icon.isEmpty { Image(systemName: icon).font(.system(size: 72, weight: .medium)).foregroundStyle(.white.opacity(0.22)).padding(.top, 30).transition(.opacity) }
                 }.visualEffect { v, g in
                     let y = g.frame(in: .scrollView).minY, h = max(1, g.size.height)
                     return v.scaleEffect((h + max(0, y)) / h, anchor: .bottom).offset(y: y < 0 ? -y * 0.22 : 0)

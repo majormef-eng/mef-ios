@@ -23,6 +23,13 @@ enum Look {
 }
 
 extension Color {
+    /// as the settings keep it
+    var hex: Int {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(self).getRed(&r, green: &g, blue: &b, alpha: &a)
+        func part(_ v: CGFloat) -> Int { Int((min(1, max(0, v)) * 255).rounded()) }
+        return part(r) << 16 | part(g) << 8 | part(b)
+    }
     init(hex: Int) { self.init(red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255) }
 }
 /// The system's own letters, at the size the person has chosen for the whole phone.

@@ -256,6 +256,7 @@ import SwiftUI
                 info()
                 ahead()
                 share(t)
+                Store.shared.prepareText(t)
             } catch is CancellationError {
             } catch {
                 if Task.isCancelled { return }
@@ -411,11 +412,12 @@ import SwiftUI
 
     // ---------- the queue survives a restart
 
-    private struct Saved: Codable { var queue: [Track], index: Int, wave: Bool }
+    private struct Saved: Codable, Sendable { var queue: [Track], index: Int, wave: Bool }
     private func save() {
         guard rooms.room == nil, !queue.isEmpty else { return }
         let from = max(0, index - 50), part = Array(queue[from...].prefix(300))
-        UserDefaults.standard.set(try? JSONEncoder().encode(Saved(queue: part, index: index - from, wave: isWave)), forKey: "queue")
+        let saved = Saved(queue: part, index: index - from, wave: isWave)
+        Task.detached(priority: .utility) { UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: "queue") }
     }
     private func restore() {
         guard let d = UserDefaults.standard.data(forKey: "queue"), let s = try? JSONDecoder().decode(Saved.self, from: d), s.queue.indices.contains(s.index) else { return }

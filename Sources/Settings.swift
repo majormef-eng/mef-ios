@@ -32,6 +32,7 @@ struct SettingsView: View {
                         flag("Друзья видят статистику", "chart.bar", "shareStats", privacy)
                     }.transition(.opacity)
                 }
+                if store.user != nil, let privacy { PasswordRow(has: privacy["hasPassword"].bool) }
                 VStack(spacing: 4) {
                     if store.user != nil { Button { store.logout() } label: { Text("Выйти из аккаунта").font(.medium(16)).foregroundStyle(Color(hex: 0xFF6961)).padding(10).contentShape(.rect) } }
                     ShareLink(item: "MEF \(API.version), поиск \(Engine.shared.build), iOS \(UIDevice.current.systemVersion)\n" + Log.text) { Text("Сообщить об ошибке").font(.body(15)).foregroundStyle(Look.soft).padding(10).contentShape(.rect) }
@@ -73,6 +74,38 @@ struct SettingsView: View {
         Toggle(isOn: Binding(get: { from[key].bool }, set: { on in
             store.attempt { privacy = try await API.shared.call("PATCH", "me", body: [key: on])["settings"] }
         })) { row(title, icon) }
+    }
+}
+
+/// Set or change the password of the account.
+private struct PasswordRow: View {
+    let has: Bool
+    @State private var open = false
+    @State private var old = ""
+    @State private var new = ""
+    private let store = Store.shared
+    var body: some View {
+        Pane(inset: 58) {
+            Button { withAnimation(.smooth(duration: 0.3)) { open.toggle() } } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "key").font(.system(size: 18)).foregroundStyle(store.accent).frame(width: 28)
+                    Text(has ? "Сменить пароль" : "Задать пароль").foregroundStyle(Look.text)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.down").font(.system(size: 13, weight: .semibold)).foregroundStyle(Look.dim).rotationEffect(.degrees(open ? 180 : 0))
+                }.contentShape(.rect)
+            }
+            if open {
+                if has { SecureField("Текущий пароль", text: $old).textContentType(.password) }
+                SecureField("Новый пароль, от 8 символов", text: $new).textContentType(.newPassword)
+                Button {
+                    store.attempt {
+                        try await API.shared.post("me/password", ["current": old, "password": new])
+                        old = ""; new = ""; store.say("Пароль сохранён")
+                        withAnimation(.smooth(duration: 0.3)) { open = false }
+                    }
+                } label: { Text("Сохранить").font(.semi(16)).frame(maxWidth: .infinity).contentShape(.rect) }.disabled(new.count < 8 || (has && old.isEmpty))
+            }
+        }
     }
 }
 
@@ -127,6 +160,7 @@ struct LooksView: View {
                             Circle().fill(Color(hex: hex)).frame(width: 46, height: 46).overlay { if store.accent == Color(hex: hex) { Image(systemName: "checkmark").font(.system(size: 17, weight: .bold)).foregroundStyle(.black) } }
                         }.buttonStyle(Press()).accessibilityLabel(Look.accents.first { $0.1 == hex }?.0 ?? "")
                     }
+                    ColorPicker("Свой оттенок", selection: Binding(get: { store.accent }, set: { store.setAccent($0.hex) }), supportsOpacity: false)
                 }
                 part("Иконка на экране «Домой»") {
                     along(AppIcon.all(solid: false) + AppIcon.festive + AppIcon.all(solid: true), at: nil) { i in

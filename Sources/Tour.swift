@@ -29,8 +29,9 @@ import SwiftUI
             let f = Frames(); f.start(); print("MOVE \(name) at \(Int(CACurrentMediaTime() * 1000) - began) ms"); run()
             try? await Task.sleep(for: .seconds(seconds)); f.stop(); print("FRAMES \(name): \(f.report)"); fflush(stdout)
         }
-        await film("album") { if let a = store.albums.dropFirst(5).first ?? store.albums.first { router.open(.album(a.id, a.title, a.cover)) } }
+        await film("album") { let m = store.mixes[1]; router.open(.mix(m.id, m.title, m.cover)) }
         await film("back") { router.home = [] }
+        store.likes = chart
         await film("likes") { router.open(.likes) }
         await film("artist") { router.open(.artist(chart[0].artistId, chart[0].artist, "")) }
         router.home = []; try? await Task.sleep(for: .seconds(1))
@@ -44,7 +45,10 @@ import SwiftUI
         await film("cover") { words.lyrics = false }
         await film("queue") { words.queue = true }
         await film("cover2") { words.queue = false }
-        await film("close", 2) { router.player = false }
+        await film("close", 1.4) { router.player = false }
+        await film("again", 1.4) { router.player = true }
+        // a finger draws it down a little and lets it go, then all the way
+        await film("draw", 1.6) { Task { for i in 0..<30 { router.pull = CGFloat(i) * 9; try? await Task.sleep(for: .milliseconds(12)) }; router.fall = 2; router.player = false } }
     }
     private static let began = Int(CACurrentMediaTime() * 1000)
     @MainActor private final class Frames: NSObject {

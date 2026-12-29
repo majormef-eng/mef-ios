@@ -5,6 +5,7 @@ import SwiftUI
 struct SilkView: UIViewRepresentable {
     let cover: String
     var playing: Bool
+    var awake = true
     func makeCoordinator() -> Silk? { MTLCreateSystemDefaultDevice().flatMap { Silk($0) } }
     func makeUIView(context: Context) -> MTKView {
         let v = Still(frame: .zero, device: context.coordinator?.device)
@@ -12,13 +13,17 @@ struct SilkView: UIViewRepresentable {
         v.colorPixelFormat = .bgra8Unorm
         v.autoResizeDrawable = false
         v.isUserInteractionEnabled = false
-        v.backgroundColor = UIColor(Look.canvas)
+        // until its first picture the calm colours behind it are seen
+        v.isOpaque = false
+        v.backgroundColor = .clear
+        v.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         // soft folds have no fine detail: a third of the pixels looks the same
         v.part = 0.34
         return v
     }
     func updateUIView(_ v: MTKView, context: Context) {
         v.preferredFramesPerSecond = Economy.shared.frames ? 30 : 60
+        (v as? Still)?.asleep = !awake
         guard let silk = context.coordinator else { return }
         silk.playing = playing
         if silk.cover != cover {

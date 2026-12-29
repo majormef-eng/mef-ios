@@ -285,6 +285,15 @@ import SwiftUI
     }
     static func lyricsQuery(_ t: Track) -> [String: String] { ["id": t.id, "title": t.title, "artist": t.artist, "album": t.albumTitle, "duration": "\(t.durationMs)"] }
     static func lyricsFile(_ t: Track) -> URL { music.appending(path: fileName(t.id) + ".lyrics") }
+    @ObservationIgnored private var texts: [String: Lyrics] = [:]
+    /// the words of a song that are here already
+    func text(_ t: Track) -> Lyrics? { texts[t.id] }
+    func keep(_ l: Lyrics, for t: Track) { if texts.count > 40 { texts = [:] }; texts[t.id] = l }
+    /// asked for when a song begins: the page opens with them
+    func prepareText(_ t: Track) {
+        guard texts[t.id] == nil, !t.isLocal else { return }
+        Task { if let o = try? await lyrics(t) { keep(Lyrics(o), for: t) } }
+    }
     func lyrics(_ t: Track) async throws -> JSON {
         if t.isLocal { return JSON(nil) }
         do { return try await api.get("lyrics", Store.lyricsQuery(t)) }
