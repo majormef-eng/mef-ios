@@ -7,24 +7,24 @@ struct APIError: LocalizedError {
     var errorDescription: String? { message }
 }
 
-/// The signed-in session lives in the keychain.
+/// The signed-in session and the entrance to YouTube live in the keychain.
 enum Keychain {
-    private static let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "mef", kSecAttrAccount as String: "token"]
-    static var token: String? {
-        get {
-            var q = query; q[kSecReturnData as String] = true
-            var out: CFTypeRef?
-            guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
-            return String(data: d, encoding: .utf8)
-        }
-        set {
-            SecItemDelete(query as CFDictionary)
-            guard let newValue else { return }
-            var q = query
-            q[kSecValueData as String] = Data(newValue.utf8)
-            q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-            SecItemAdd(q as CFDictionary, nil)
-        }
+    static var token: String? { get { read("token") } set { write("token", newValue) } }
+    static var youtube: String? { get { read("youtube") } set { write("youtube", newValue) } }
+    private static func query(_ account: String) -> [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "mef", kSecAttrAccount as String: account] }
+    private static func read(_ account: String) -> String? {
+        var q = query(account); q[kSecReturnData as String] = true
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
+        return String(data: d, encoding: .utf8)
+    }
+    private static func write(_ account: String, _ value: String?) {
+        SecItemDelete(query(account) as CFDictionary)
+        guard let value else { return }
+        var q = query(account)
+        q[kSecValueData as String] = Data(value.utf8)
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        SecItemAdd(q as CFDictionary, nil)
     }
 }
 

@@ -32,6 +32,8 @@ import Foundation
         ready = false
         script.onReady = { Task { @MainActor in
             guard Engine.shared.script === script else { return }
+            // a new engine knows nothing of the entrance to YouTube
+            if let key = Keychain.youtube, let d = try? JSONSerialization.data(withJSONObject: [key]) { script.call(0, "youtubeSession", String(decoding: d, as: UTF8.self)) }
             Engine.shared.ready = true
             Log.add("engine \(build) ready in \(Int(Date.now.timeIntervalSince(born) * 1000)) ms")
         } }

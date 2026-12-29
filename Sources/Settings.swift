@@ -23,6 +23,7 @@ struct SettingsView: View {
                         if player.sleepAt != nil { Button("Выключить", role: .destructive) { player.sleep(minutes: 0) } }
                     } label: { row("Таймер сна", "moon.zzz", player.sleepAt.map { "до " + $0.formatted(date: .omitted, time: .shortened) } ?? "") }
                     if store.user != nil { link(.importing, "Перенести музыку", "square.and.arrow.down") }
+                    link(.youtube, "YouTube", "play.rectangle", YouTube.shared.on ? (YouTube.shared.name.isEmpty ? "Подключён" : YouTube.shared.name) : "Для треков 18+")
                     if store.isOwner { link(.owner, "Разметка по словам", "text.word.spacing") }
                 }
                 if store.user != nil, let privacy {
@@ -41,6 +42,7 @@ struct SettingsView: View {
             }.padding(.horizontal, Look.side).padding(.top, 8).padding(.bottom, 32).animation(.smooth, value: privacy != nil)
         }
         .switches().font(.body(16)).foregroundStyle(Look.text).buttonStyle(RowTouch()).navigationTitle("Профиль и настройки").navigationBarTitleDisplayMode(.inline)
+        .task { await YouTube.shared.look() }
         .task(id: store.user?.id) { if store.user != nil { privacy = try? await API.shared.get("me/settings") } else { privacy = nil } }
     }
     @ViewBuilder private var person: some View {

@@ -93,6 +93,9 @@ import SwiftUI
         if let t = chart.first { router.home = [.artist(t.artistId, t.artist, "")]; await shot("07-artist", 6) }
         router.home = [.settings]; await shot("08-settings"); router.home = [.looks]; await shot("09-looks")
         store.visual = 2; await shot("10-looks-ocean", 2)
+        router.home = [.youtube]; await shot("10a-youtube-off")
+        YouTube.shared.picture(.init(text: "ABC-DEF-GHIJ", link: URL(string: "https://www.google.com/device")!), on: false); await shot("10b-youtube-code")
+        YouTube.shared.picture(nil, on: true); await shot("10c-youtube-on"); YouTube.shared.picture(nil, on: false)
         router.home = [.storage]; await shot("10-storage")
         router.home = [.sound]; await shot("11-sound")
         store.sceneOn = true; store.visual = 2

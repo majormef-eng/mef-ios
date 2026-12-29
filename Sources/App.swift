@@ -3,7 +3,7 @@ import SwiftUI
 enum Page: Hashable {
     /// what is known of it already: its name and its cover are on the page before it has moved in
     case album(String, String, String), artist(String, String, String), playlist(String, String, String), mix(String, String, String)
-    case picks, chart, likes, history, downloads, locals, settings, friends, profile(String), importing, looks, visual, sound, storage, owner, economy
+    case picks, chart, likes, history, downloads, locals, settings, friends, profile(String), importing, looks, visual, sound, storage, owner, economy, youtube
 }
 
 @MainActor @Observable final class Router {
@@ -150,6 +150,7 @@ struct Stack<Content: View>: View {
                     case .sound: SoundView()
                     case .storage: StorageView()
                     case .owner: OwnerView()
+                    case .youtube: YouTubeView()
                     case .settings: SettingsView()
                     case .friends: FriendsView()
                     case .profile(let ref): ProfileView(ref: ref)
