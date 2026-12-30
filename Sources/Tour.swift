@@ -33,6 +33,8 @@ import SwiftUI
             "GET admin/requests": JSON(["waiting": 2, "auto": 1, "done": 0, "items": [
                 ["id": "1", "state": "waiting", "note": "Запикали припев", "asked": 4, "people": [person("lesha", 1), person("nastya", 2)], "track": chart[5].body, "candidates": [["track": chart[6].body, "why": "канал артиста, без пометок, длина та же"], ["track": chart[9].body, "why": "чужой канал, в названии «без цензуры», длина отличается на 2 с"]]],
                 ["id": "2", "state": "searching", "note": "", "asked": 1, "people": [person("dima", 3)], "track": chart[11].body, "candidates": []]]]),
+            "POST songs/open": JSON(["owner": true, "hidden": false, "coverChanged": true, "text": "ready"]),
+            "GET admin/hidden": JSON([chart[17].body, chart[22].body]),
             "POST admin/artists/open": JSON(["ok": true]),
             "GET admin/artists": JSON([["artist": face, "people": [person("lesha", 1), person("nastya", 2)]]]),
             "GET artists/\(star.artistId)/studio": JSON(["artist": ["id": star.artistId, "name": star.artist, "cover": star.cover, "avatar": chart[13].cover, "banner": chart[20].cover, "bio": "Пишу музыку дома."], "own": [chart[2].body, Track(local: "mef:11111111-1111-1111-1111-111111111111", title: "Новая песня", artist: star.artist, cover: chart[13].cover, durationMs: 150_000).body], "hidden": [chart[17].body], "stats": ["likes": 128, "plays": 54210, "listeners": 3120]]),
@@ -47,6 +49,7 @@ import SwiftUI
         store.many = Many(tracks: chart); await shot("n03b-many"); store.many = nil
         router.home = []; store.people = several; await shot("n04-people", 4); store.people = nil; try? await Task.sleep(for: .seconds(1))
         store.asked = Asked(track: several); await shot("n04b-actions"); store.asked = nil; try? await Task.sleep(for: .seconds(1))
+        store.editing = chart[2]; await shot("n05a-song", 2); store.editing = nil; try? await Task.sleep(for: .seconds(1))
         store.cleaning = chart[5]; await shot("n05-clean"); store.cleaning = nil; try? await Task.sleep(for: .seconds(1))
         
         router.home = [.requests]; await shot("n06-requests", 2.5)

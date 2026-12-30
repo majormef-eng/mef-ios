@@ -13,10 +13,6 @@ struct StudioView: View {
     @State private var busy: String?
     @State private var banner: PhotosPickerItem?
     @State private var avatar: PhotosPickerItem?
-    @State private var cover: PhotosPickerItem?
-    /// the sent song that gets a new cover
-    @State private var covered: Track?
-    @State private var choosing = false
     @State private var adding: Way?
     @State private var file: URL?
     @State private var picking = false
@@ -31,15 +27,13 @@ struct StudioView: View {
             else if let failed { Notice(icon: "wifi.slash", title: tr("Не загрузилось"), text: failed) { self.failed = nil; Task { await load() } } }
             else { ProgressView().controlSize(.large).frame(maxWidth: .infinity, minHeight: 320) }
         }
-        .background(Look.canvas).foregroundStyle(Look.text).navigationTitle(name).navigationBarTitleDisplayMode(.inline)
+        .background(Look.canvas).foregroundStyle(Look.text).navigationTitle("MEF Music for Artist").navigationBarTitleDisplayMode(.inline)
         .overlay(alignment: .bottom) { if let busy { HStack(spacing: 12) { ProgressView(); Text(busy).font(.semi(15)).monospacedDigit() }.padding(.horizontal, 20).frame(height: 48).floating(.capsule, flat: Look.raised, touch: false).padding(.bottom, 16).transition(.move(edge: .bottom).combined(with: .opacity)) } }
         .animation(.smooth(duration: 0.3), value: busy)
         .task { await load() }
         .refreshable { await load() }
         .onChange(of: banner) { send(banner, "banner", 1600, square: false); banner = nil }
         .onChange(of: avatar) { send(avatar, "avatar", 800, square: true); avatar = nil }
-        .onChange(of: cover) { if let t = covered { send(cover, "cover", 1000, square: true, query: ["id": t.id]) }; cover = nil }
-        .photosPicker(isPresented: $choosing, selection: $cover, matching: .images)
         .sheet(item: $adding) { way in
             Group {
                 if way == .search { SongSearch(name: name) { t in adding = nil; work(tr("Добавляю…")) { try await API.shared.post(path + "/tracks", ["track": t.body]) } } }
@@ -99,7 +93,7 @@ struct StudioView: View {
                 ForEach(own) { t in
                     song(t) {
                         Menu {
-                            if t.id.hasPrefix("mef:") { Button(tr("Сменить обложку"), systemImage: "photo") { covered = t; choosing = true } }
+                            Button(tr("Управлять треком"), systemImage: "slider.horizontal.3") { store.editing = t }
                             Button(tr("Удалить"), systemImage: "trash", role: .destructive) { dropping = t }
                         } label: { Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white.opacity(0.62)).frame(width: 46, height: 52).contentShape(.rect) }
                     }
@@ -152,15 +146,11 @@ struct StudioView: View {
             await Edits.shared.changed()
         }
     }
-    private func send(_ item: PhotosPickerItem?, _ what: String, _ side: CGFloat, square: Bool, query: [String: String] = [:]) {
+    private func send(_ item: PhotosPickerItem?, _ what: String, _ side: CGFloat, square: Bool) {
         guard let item else { return }
         work(tr("Отправляю…")) {
             guard let d = try await item.loadTransferable(type: Data.self), let full = UIImage(data: d) else { throw APIError(message: tr("Не получилось открыть фото")) }
-            let w = full.size.width, h = full.size.height, k = square ? side / min(w, h) : min(1, side / max(w, h))
-            let size = square ? CGSize(width: side, height: side) : CGSize(width: (w * k).rounded(), height: (h * k).rounded()), format = UIGraphicsImageRendererFormat()
-            format.scale = 1
-            let image = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.88) { _ in full.draw(in: CGRect(x: (size.width - w * k) / 2, y: (size.height - h * k) / 2, width: w * k, height: h * k)) }
-            try await API.shared.call("PUT", path + "/" + what, query: query, raw: image)
+            try await API.shared.call("PUT", path + "/" + what, raw: full.jpeg(side, square: square))
         }
     }
     private func upload(_ f: URL, _ title: String, _ album: String, _ explicit: Bool) {
@@ -303,6 +293,7 @@ private struct HideSongs: View {
 /// The owner's page: who looks after which artist.
 struct AccessView: View {
     @State private var rows: [JSON]?
+    @State private var gone: [Track] = []
     @State private var failed: String?
     @State private var taking: (artist: String, name: String, user: String, nick: String)?
     private let store = Store.shared
@@ -328,6 +319,19 @@ struct AccessView: View {
                             }
                         }.padding(16).pane()
                     }
+                    if !gone.isEmpty {
+                        Text(tr("Скрытые треки")).font(.bold(20)).tracking(-0.2).padding(.top, 10)
+                        VStack(spacing: 0) {
+                            ForEach(gone) { t in
+                                HStack(spacing: 12) {
+                                    Cover(url: t.cover).frame(width: 46)
+                                    VStack(alignment: .leading, spacing: 2) { Text(t.title).font(.body(16)); Text(t.artist).font(.body(13.5)).foregroundStyle(Look.soft) }.lineLimit(1)
+                                    Spacer(minLength: 0)
+                                    Button { store.attempt { try await API.shared.call("DELETE", "songs/hide", query: ["id": t.id]); await load(); await Edits.shared.changed() } } label: { Text(tr("Вернуть")).font(.semi(14)).padding(.horizontal, 13).frame(height: 34).background(.white.opacity(0.14), in: .capsule).contentShape(.capsule) }.buttonStyle(Press())
+                                }.frame(height: 60)
+                            }
+                        }
+                    }
                 } else if let failed { Notice(icon: "wifi.slash", title: tr("Не загрузилось"), text: failed) { self.failed = nil; Task { await load() } } }
                 else { ProgressView().controlSize(.large).frame(maxWidth: .infinity, minHeight: 240) }
             }.padding(.horizontal, Look.side).padding(.top, 8).padding(.bottom, 32)
@@ -339,7 +343,7 @@ struct AccessView: View {
         } message: { Text(tr("@\(taking?.nick ?? "") больше не сможет менять страницу \(taking?.name ?? ""). Всё, что уже сделано, останется.")) }
     }
     private func load() async {
-        do { let new = try await API.shared.get("admin/artists").list; withAnimation(.smooth(duration: 0.3)) { rows = new } }
+        do { let new = try await API.shared.get("admin/artists").list; let off = Track.list((try? await API.shared.get("admin/hidden")) ?? JSON(nil)); withAnimation(.smooth(duration: 0.3)) { rows = new; gone = off } }
         catch is CancellationError {} catch { if rows == nil { failed = error.localizedDescription } }
     }
 }

@@ -1163,5 +1163,21 @@
 "Стекло, живой фон и вся плавность экрана": "Glas, lebendiger Hintergrund und volle Bildrate",
 "Лайки": "Likes",
 "Эта песня больше недоступна": "Dieser Song ist nicht mehr verfügbar",
-"Это файл с устройства, ссылки на него нет": "Das ist eine Datei auf deinem Gerät, dafür gibt es keinen Link"
+"Это файл с устройства, ссылки на него нет": "Das ist eine Datei auf deinem Gerät, dafür gibt es keinen Link",
+"Скрыт у всех": "Für alle ausgeblendet",
+"Вернуть обложку": "Cover zurücksetzen",
+"Пересоздать текст": "Songtext neu erstellen",
+"Текста нет": "Kein Songtext",
+"Текст есть": "Songtext vorhanden",
+"Записан на слух": "Nach Gehör geschrieben",
+"Запишется заново, когда песню включат": "Wird neu erstellt, sobald der Song läuft",
+"Текст запишется заново, когда песню включат": "Der Songtext wird neu erstellt, sobald der Song läuft",
+"Вернуть трек": "Song zurückholen",
+"Удалить у всех": "Für alle entfernen",
+"Удалить у всех?": "Für alle entfernen?",
+"Трек пропадёт у всех: из поиска, альбомов, волны и плейлистов.": "Der Song verschwindet bei allen: aus Suche, Alben, Welle und Playlists.",
+"Управлять треком": "Song verwalten",
+"Трек не найден": "Song nicht gefunden",
+"Менять можно только треки, где твой артист главный": "Du kannst nur Songs ändern, bei denen dein Künstler an erster Stelle steht",
+"Это файл с устройства": "Das ist eine Datei auf deinem Gerät"
 }

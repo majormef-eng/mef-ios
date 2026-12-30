@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 /// What the server changes in the catalog. The engine puts it into the lists and plays the right song by itself; here only what is
@@ -218,6 +219,101 @@ struct CleanSheet: View {
                 store.say(said(r["message"].str))
             } catch { store.cleaning = nil; store.say(error.localizedDescription) }
         }
+    }
+}
+
+// ---------- one song in the hands of its artist or of the owner
+
+extension Store {
+    func mayEdit(_ t: Track) -> Bool {
+        if t.isLocal { return false }
+        if isOwner { return true }
+        let first = Router.names(t.artist).first?.lowercased() ?? ""
+        return user?.artists.contains { $0.id == t.artistId || $0.name.lowercased() == first } ?? false
+    }
+}
+struct SongSheet: View {
+    let track: Track
+    @State private var now: JSON?
+    @State private var failed: String?
+    @State private var busy = false
+    @State private var photo: PhotosPickerItem?
+    @State private var choosing = false
+    @State private var asking = false
+    @State private var cover = ""
+    private let store = Store.shared
+    var body: some View {
+        let text = now?["text"].str ?? "", hidden = now?["hidden"].bool ?? false
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 15) {
+                    Cover(url: cover.isEmpty ? track.cover : cover, size: 400, corner: 12).frame(width: 84).opacity(hidden ? 0.4 : 1)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(track.title).font(.bold(20)).tracking(-0.4).lineLimit(2)
+                        Text(track.artist).font(.body(15)).foregroundStyle(Look.dim).lineLimit(1)
+                        if hidden { Text(tr("Скрыт у всех")).font(.semi(12.5)).padding(.horizontal, 8).frame(height: 21).background(.white.opacity(0.2), in: .capsule).padding(.top, 2) }
+                    }
+                    Spacer(minLength: 0)
+                    if busy { ProgressView() }
+                }.padding(.horizontal, 20).padding(.top, 30).padding(.bottom, 16)
+                if let failed { Notice(icon: "wifi.slash", title: tr("Не загрузилось"), text: failed) { self.failed = nil; Task { await load() } } }
+                else if let now {
+                    row(tr("Сменить обложку"), "photo") { choosing = true }
+                    if now["coverChanged"].bool { row(tr("Вернуть обложку"), "arrow.uturn.backward") { act { cover = try await API.shared.call("DELETE", "songs/cover", query: ["id": track.id])["cover"].str } } }
+                    row(tr("Пересоздать текст"), "text.badge.star", note: ["none": tr("Текста нет"), "ready": tr("Текст есть"), "heard": tr("Записан на слух"), "waiting": tr("Запишется заново, когда песню включат")][text] ?? "") {
+                        act { try await API.shared.post("songs/text", ["id": track.id]); store.dropText(track.id); store.say(tr("Текст запишется заново, когда песню включат")) }
+                    }.disabled(text == "waiting").opacity(text == "waiting" ? 0.5 : 1)
+                    if hidden { row(tr("Вернуть трек"), "eye") { act { try await API.shared.call("DELETE", "songs/hide", query: ["id": track.id]) } } }
+                    else { row(tr("Удалить у всех"), "trash", red: true) { asking = true } }
+                } else { ProgressView().frame(maxWidth: .infinity, minHeight: 180) }
+            }.foregroundStyle(Look.text).padding(.bottom, 24)
+        }.scrollBounceBehavior(.basedOnSize).disabled(busy)
+        .task { await load() }
+        .photosPicker(isPresented: $choosing, selection: $photo, matching: .images)
+        .onChange(of: photo) {
+            guard let item = photo else { return }
+            photo = nil
+            act {
+                guard let d = try await item.loadTransferable(type: Data.self), let full = UIImage(data: d) else { throw APIError(message: tr("Не получилось открыть фото")) }
+                cover = try await API.shared.call("PUT", "songs/cover", query: ["id": track.id], raw: full.jpeg(1000, square: true))["url"].str
+            }
+        }
+        .alert(tr("Удалить у всех?"), isPresented: $asking) {
+            Button(tr("Удалить у всех"), role: .destructive) { act { try await API.shared.post("songs/hide", ["id": track.id]) } }
+            Button(tr("Отмена"), role: .cancel) {}
+        } message: { Text(tr("Трек пропадёт у всех: из поиска, альбомов, волны и плейлистов.")) }
+    }
+    private func load() async {
+        do { let o = try await API.shared.post("songs/open", ["track": track.body]); withAnimation(.easeOut(duration: 0.2)) { now = o } }
+        catch is CancellationError {} catch { if now == nil { failed = error.localizedDescription } }
+    }
+    private func act(_ run: @escaping () async throws -> Void) {
+        busy = true
+        store.attempt {
+            defer { busy = false }
+            try await run()
+            await load()
+            await Edits.shared.changed()
+            await store.loadLibrary()
+        }
+    }
+    private func row(_ name: String, _ icon: String, note: String = "", red: Bool = false, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            HStack(spacing: 16) {
+                Image(systemName: icon).font(.system(size: 20)).foregroundStyle(red ? Color(hex: 0xFF6961) : .white.opacity(0.78)).frame(width: 28)
+                VStack(alignment: .leading, spacing: 1) { Text(name).font(.body(17)).tracking(-0.2).foregroundStyle(red ? Color(hex: 0xFF6961) : Look.text); if !note.isEmpty { Text(note).font(.body(13)).foregroundStyle(Look.dim) } }
+                Spacer(minLength: 0)
+            }.padding(.horizontal, 20).frame(minHeight: note.isEmpty ? 52 : 58).contentShape(.rect)
+        }.buttonStyle(RowPress())
+    }
+}
+extension UIImage {
+    /// made small enough to send: a square from the middle, or the whole picture
+    func jpeg(_ side: CGFloat, square: Bool) -> Data {
+        let w = size.width, h = size.height, k = square ? side / min(w, h) : min(1, side / max(w, h))
+        let room = square ? CGSize(width: side, height: side) : CGSize(width: (w * k).rounded(), height: (h * k).rounded()), format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: room, format: format).jpegData(withCompressionQuality: 0.88) { _ in draw(in: CGRect(x: (room.width - w * k) / 2, y: (room.height - h * k) / 2, width: w * k, height: h * k)) }
     }
 }
 

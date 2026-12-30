@@ -332,6 +332,9 @@ private struct TrackSheet: ViewModifier {
             PeopleSheet(track: t).presentationDetents([.medium, .tall]).presentationDragIndicator(.visible).sheetBack()
         }
         .sheet(item: Binding(get: { Router.shared.player == inPlayer ? store.shared : nil }, set: { if $0 == nil { store.shared = nil } })) { SystemShare(url: $0).presentationDetents([.medium, .large]) }
+        .sheet(item: Binding(get: { Router.shared.player == inPlayer ? store.editing : nil }, set: { if $0 == nil { store.editing = nil } })) { t in
+            SongSheet(track: t).presentationDetents([.medium, .tall]).presentationDragIndicator(.visible).sheetBack()
+        }
         .sheet(item: Binding(get: { Router.shared.player == inPlayer ? store.cleaning : nil }, set: { if $0 == nil { store.cleaning = nil } })) { t in
             CleanSheet(track: t).presentationDetents([.height(400)]).presentationDragIndicator(.visible).sheetBack()
         }
@@ -382,6 +385,7 @@ private struct Actions: View {
                     }
                     row(Router.names(t.artist).count > 1 && !t.isLocal ? tr("Исполнители") : tr("К исполнителю"), "person") { close(); later { Router.shared.artist(of: t) } }
                     if !t.isLocal { row(tr("Трек с цензурой"), "speaker.slash") { close(); if store.user == nil { store.showAuth = true } else { later { store.cleaning = t } } } }
+                    if store.mayEdit(t) { row(tr("Управлять треком"), "slider.horizontal.3") { close(); later { store.editing = t } } }
                     ForEach(extra) { a in row(a.name, a.icon) { close(); Task { try? await Task.sleep(for: .milliseconds(420)); a.run() } } }
                     if let remove = asked.remove { row(tr("Убрать отсюда"), "minus.circle") { close(); remove(t) } }
                 }

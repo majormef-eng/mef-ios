@@ -1163,5 +1163,21 @@
 "Стекло, живой фон и вся плавность экрана": "Glass, living background, full screen smoothness",
 "Лайки": "Likes",
 "Эта песня больше недоступна": "This song is no longer available",
-"Это файл с устройства, ссылки на него нет": "This is a file on your device, it can't have a link"
+"Это файл с устройства, ссылки на него нет": "This is a file on your device, it can't have a link",
+"Скрыт у всех": "Hidden for everyone",
+"Вернуть обложку": "Restore cover",
+"Пересоздать текст": "Recreate lyrics",
+"Текста нет": "No lyrics",
+"Текст есть": "Lyrics available",
+"Записан на слух": "Written down by ear",
+"Запишется заново, когда песню включат": "Will be redone when someone plays the song",
+"Текст запишется заново, когда песню включат": "The lyrics will be redone when someone plays the song",
+"Вернуть трек": "Restore song",
+"Удалить у всех": "Remove for everyone",
+"Удалить у всех?": "Remove for everyone?",
+"Трек пропадёт у всех: из поиска, альбомов, волны и плейлистов.": "The song disappears for everyone: from search, albums, the wave and playlists.",
+"Управлять треком": "Manage song",
+"Трек не найден": "Song not found",
+"Менять можно только треки, где твой артист главный": "You can only change songs where your artist comes first",
+"Это файл с устройства": "This is a file on your device"
 }
