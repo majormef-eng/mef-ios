@@ -23,8 +23,10 @@ import SwiftUI
         store.forYou = Array(chart[20..<40]); store.likes = chart; store.history = Array(chart[8..<28]); store.visual = 2
         store.mixes = [9, 20, 26, 4, 28].map { i in Mix(id: chart[i].artist, title: chart[i].artist, cover: chart[i].cover, names: chart[i + 3].artist) }
         for t in chart.prefix(4) { if let s = try? Stream(total: data.count, target: Player.cache.appending(path: Store.fileName(t.id) + ".m4a"), read: { r in data.subdata(in: r) }) { player.inject(t, s) } }
+        for _ in 0..<40 where store.albums.count < 6 { try? await Task.sleep(for: .milliseconds(250)) }
         player.play(chart)
-        try? await Task.sleep(for: .seconds(5))
+        // the one who measures needs a moment to come
+        try? await Task.sleep(for: .seconds(5 + (Double(ProcessInfo.processInfo.environment["MEF_WAIT"] ?? "") ?? 0)))
         func film(_ name: String, _ seconds: Double = 1.6, _ run: () -> Void) async {
             let f = Frames(); f.start(); print("MOVE \(name) at \(Int(CACurrentMediaTime() * 1000) - began) ms, clock \(Int(Date.now.timeIntervalSince1970 * 1000))"); fflush(stdout); run()
             try? await Task.sleep(for: .seconds(seconds)); f.stop(); print("FRAMES \(name): \(f.report)"); fflush(stdout)
