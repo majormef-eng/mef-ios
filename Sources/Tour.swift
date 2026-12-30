@@ -37,10 +37,10 @@ import SwiftUI
             "GET admin/artists": JSON([["artist": face, "people": [person("lesha", 1), person("nastya", 2)]]]),
             "GET artists/\(star.artistId)/studio": JSON(["artist": ["id": star.artistId, "name": star.artist, "cover": star.cover, "avatar": chart[13].cover, "banner": chart[20].cover, "bio": "Пишу музыку дома."], "own": [chart[2].body, Track(local: "mef:11111111-1111-1111-1111-111111111111", title: "Новая песня", artist: star.artist, cover: chart[13].cover, durationMs: 150_000).body], "hidden": [chart[17].body], "stats": ["likes": 128, "plays": 54210, "listeners": 3120]]),
         ]
-        for (name, date) in [("a", (12, 24, 15, 20, 0)), ("b", (12, 31, 18, 20, 0)), ("c", (12, 31, 23, 59, 50)), ("d", (12, 31, 23, 59, 56)), ("e", (1, 2, 12, 0, 0))] {
+        for (name, date) in [("a", (12, 24, 15, 20, 0)), ("b", (12, 31, 18, 20, 0)), ("c", (12, 31, 23, 59, 50)), ("d", (12, 31, 23, 59, 56)), ("d2", (12, 31, 23, 59, 58)), ("e", (1, 2, 12, 0, 0))] {
             let year = date.0 == 12 ? 2026 : 2027
             NewYear.shift = (Calendar.current.date(from: DateComponents(year: year, month: date.0, day: date.1, hour: date.2, minute: date.3, second: date.4)) ?? .now).timeIntervalSinceNow
-            router.home = [.settings]; try? await Task.sleep(for: .seconds(0.2)); router.home = []; pull(260); await shot("n02-year-\(name)", name == "d" ? 5 : 2)
+            router.home = [.settings]; try? await Task.sleep(for: .seconds(0.2)); router.home = []; pull(260); await shot("n02-year-\(name)", name == "d" ? 7.2 : 2)
         }
         NewYear.shift = 0; pull(0)
         router.home = [.artist(star.artistId, star.artist, "")]; await shot("n03-artist", 6)
