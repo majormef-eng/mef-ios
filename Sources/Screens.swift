@@ -474,6 +474,7 @@ struct LibraryView: View {
         .navigationTitle(tr("Медиатека")).toolbarTitleDisplayMode(.inlineLarge).toolbar { Corner() }
         .refreshable { await store.loadLibrary() }
         .task(id: store.likes.count) { gather() }
+        .onChange(of: Edits.shared.edition) { gather() }
         .alert(tr("Название плейлиста"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { p in
             TextField(tr("Название"), text: $name)
             Button(tr("Сохранить")) { let t = name; name = ""; store.attempt { try await API.shared.call("PATCH", "playlists/\(p.id)", body: ["title": t]); await store.loadLibrary() } }
@@ -482,6 +483,11 @@ struct LibraryView: View {
         .sheet(isPresented: $naming) { NewPlaylist().presentationDetents([.height(470)]).presentationDragIndicator(.visible).sheetBack() }
         .sheet(item: $sharing) { p in ShareSheet(id: p.id, title: p.title, cover: p.cover, visibility: p.visibility, mine: p.owner.isEmpty).presentationDetents([.medium, .tall]).presentationDragIndicator(.visible).sheetBack() }
     }
+    /// the name of an artist out of songs with and without guests: the shortest one stands in all of them
+    private static func name(_ l: [Track]) -> String {
+        let short = l.map(\.artist).min { $0.count < $1.count } ?? ""
+        return l.allSatisfy { $0.artist.hasPrefix(short) } && Set(l.map(\.artist)).count > 1 ? short : Router.names(short).first ?? short
+    }
     /// who and what the likes are made of, the most loved first
     private func gather() {
         var by: [String: [Track]] = [:], of: [String: [Track]] = [:]
@@ -489,9 +495,17 @@ struct LibraryView: View {
             if !t.artistId.isEmpty { by[t.artistId, default: []].append(t) }
             if !t.albumId.isEmpty, !t.albumTitle.isEmpty { of[t.albumId, default: []].append(t) }
         }
-        let a = by.values.sorted { ($0.count, $1[0].artist) > ($1.count, $0[0].artist) }.prefix(12).map { l in Loved(id: l[0].artistId, title: l[0].artist, note: plural(l.count, "трек", "трека", "треков"), cover: l[0].cover, page: .artist(l[0].artistId, l[0].artist, "")) }
+        let a = by.values.sorted { ($0.count, $1[0].artist) > ($1.count, $0[0].artist) }.prefix(12).map { l in Loved(id: l[0].artistId, title: LibraryView.name(l), note: plural(l.count, "трек", "трека", "треков"), cover: l[0].cover, page: .artist(l[0].artistId, l[0].artist, "")) }
         let r = of.values.filter { $0.count > 1 }.sorted { ($0.count, $1[0].albumTitle) > ($1.count, $0[0].albumTitle) }.prefix(12).map { l in Loved(id: l[0].albumId, title: l[0].albumTitle, note: l[0].artist, cover: l[0].cover, page: .album(l[0].albumId, l[0].albumTitle, l[0].cover)) }
-        withAnimation(.easeOut(duration: 0.25)) { people = Array(a); records = Array(r) }
+        let named = Array(a), had = Dictionary(people.map { ($0.id, $0.cover) }) { x, _ in x }
+        // the picture everybody sees; the cover of a song only until it is here
+        withAnimation(.easeOut(duration: 0.25)) { people = named.map { Loved(id: $0.id, title: $0.title, note: $0.note, cover: had[$0.id] ?? $0.cover, page: $0.page) }; records = Array(r) }
+        Task {
+            guard !named.isEmpty, let o = try? await API.shared.post("artists/faces", ["artists": named.map { ["id": $0.id, "name": $0.title] }]) else { return }
+            let faces = o["faces"].list.map(\.str)
+            guard faces.count == named.count else { return }
+            withAnimation(.easeOut(duration: 0.25)) { people = zip(named, faces).map { l, f in Loved(id: l.id, title: l.title, note: l.note, cover: f.isEmpty ? l.cover : f, page: l.page) } }
+        }
     }
     private func tile(_ title: String, _ icon: String, _ note: String, _ page: Page, needsUser: Bool = false) -> some View {
         Button { needsUser && store.user == nil ? (store.showAuth = true) : Router.shared.open(page) } label: {
@@ -716,6 +730,7 @@ struct AlbumView: View {
         let a = reader.value, artistId = a?.tracks.first?.artistId ?? ""
         TrackPage(title: title.isEmpty ? a?.title ?? " " : title, cover: cover.isEmpty ? a?.cover ?? "" : cover, artist: a?.artist ?? "", artistId: artistId, note: (a?.year ?? 0) > 0 ? "\(a!.year)" : "", tracks: a?.tracks, bare: true, failed: reader.error, retry: { run += 1 }, loving: true)
             .task(id: run) { await reader.read("album " + id, { guard let a = Album($0) else { throw APIError(message: tr("Альбом не найден")) }; return a }) { try await Engine.shared.call("album", [id]) } }
+            .onChange(of: Edits.shared.edition) { reader.again(); run += 1 }
     }
 }
 
@@ -732,6 +747,7 @@ struct PlaylistView: View {
             Store.shared.attempt { try await API.shared.call("DELETE", "playlists/\(id)/tracks", query: ["id": t.id]); withAnimation(.smooth(duration: 0.3)) { _ = gone.insert(t.id) }; await Store.shared.loadLibrary() }
         } : nil, playlist: p, changed: { reader.again(); run += 1 }, loving: true)
         .task(id: run) { await reader.read("playlist " + id, { guard let p = Playlist($0) else { throw APIError(message: tr("Плейлист не найден")) }; return p }) { try await API.shared.get("playlists/\(id)") } }
+        .onChange(of: Edits.shared.edition) { reader.again(); run += 1 }
     }
 }
 
@@ -792,6 +808,7 @@ struct ArtistView: View {
                 return try await Engine.shared.call("artist", [id])
             }
         }
+        .onChange(of: Edits.shared.edition) { reader.again(); run += 1 }
     }
     private func words(_ a: Artist?) -> some View {
         let l = a?.listeners ?? "", all = (a?.own ?? []) + (a?.tracks ?? []), ready = !all.isEmpty, store = Store.shared, loved = a.map { store.isLoved($0.id) } ?? false

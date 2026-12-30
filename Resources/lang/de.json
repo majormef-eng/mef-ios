@@ -1200,5 +1200,7 @@
 "Плейлист Яндекса должен быть открыт для всех. Если ссылка не сработала, скопируй код страницы (Ctrl+U) или сам список.": "Eine Yandex-Playlist muss öffentlich sein. Klappt der Link nicht, kopiere den Quelltext (Strg+U) oder die Liste.",
 "Вставить скопированное": "Kopiertes einfügen",
 "YouTube просит подождать. Продолжу сам с того же места.": "YouTube bittet um Geduld. Es geht von selbst an derselben Stelle weiter.",
-"Ищу песни в каталоге. Длинный список займёт несколько минут.": "Songs werden gesucht. Eine lange Liste dauert ein paar Minuten."
+"Ищу песни в каталоге. Длинный список займёт несколько минут.": "Songs werden gesucht. Eine lange Liste dauert ein paar Minuten.",
+"Войти заново": "Neu anmelden",
+"Вход устарел, войди ещё раз": "Anmeldung abgelaufen, bitte neu anmelden"
 }

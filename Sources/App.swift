@@ -197,6 +197,7 @@ struct Root: View {
         }
         .onChange(of: phase) { old, new in back(old, new); Pulse.watched = phase != .background; if phase == .active { Task { await store.resync(); await YouTube.shared.sync(); await Edits.shared.look() } } }
         .task(id: store.user?.id) { await YouTube.shared.sync() }
+        .task { await Edits.shared.watch() }
     }
 }
 

@@ -3,9 +3,29 @@ import SwiftUI
 
 /// What the server changes in the catalog. The engine puts it into the lists and plays the right song by itself; here only what is
 /// kept on the phone follows: the sound of a song that was replaced is thrown away, a saved one is saved anew.
-@MainActor final class Edits {
+@MainActor @Observable final class Edits {
     static let shared = Edits()
-    private var asked = Date.distantPast
+    @ObservationIgnored private var asked = Date.distantPast
+    /// goes up when anybody has changed anything: open pages and lists are read anew
+    private(set) var edition = 0
+    @ObservationIgnored private var tag = ""
+    /// While somebody looks at the app the server is asked every few seconds whether something was changed; it answers "as before"
+    /// in a few bytes.
+    func watch() async {
+        while !Task.isCancelled {
+            if UIApplication.shared.applicationState == .active, let new = try? await Engine.shared.call("edition", [], timeout: 10).str, !new.isEmpty, new != tag {
+                let first = tag.isEmpty
+                tag = new
+                if !first {
+                    edition += 1
+                    await look(now: true)
+                    await Store.shared.loadLibrary()
+                    await Store.shared.loadHome()
+                }
+            }
+            try? await Task.sleep(for: .seconds(5))
+        }
+    }
     private var known: [String: Double] {
         get { UserDefaults.standard.dictionary(forKey: "swaps") as? [String: Double] ?? [:] }
         set { UserDefaults.standard.set(newValue, forKey: "swaps") }
