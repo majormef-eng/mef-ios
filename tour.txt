@@ -1,0 +1,83 @@
+[mef] 11:58:20 AM engine 1798540769 ready in 1452 ms
+IOSurfaceClientSetSurfaceNotify failed e00002c7
+[mef] 11:58:24 AM sounds BI9HQCzpDgQ after 1592 ms
+[mef] 11:58:25 AM warm: youtube Direct audio resolution failed (WEB_REMIX: PO tokens need a newer Liner app vers, soundcloud 21
+MOVE album0 at 0 ms, clock 1798631923697
+FRAMES album0: 112 frames, longest gap 49 ms, over 20 ms: 7, over 34 ms: 2, over 50 ms: 0
+MOVE back0 at 2601 ms, clock 1798631926298
+FRAMES back0: 64 frames, longest gap 80 ms, over 20 ms: 5, over 34 ms: 2, over 50 ms: 1
+MOVE album1 at 3815 ms, clock 1798631927512
+FRAMES album1: 140 frames, longest gap 115 ms, over 20 ms: 6, over 34 ms: 4, over 50 ms: 2
+MOVE back1 at 6431 ms, clock 1798631930129
+FRAMES back1: 61 frames, longest gap 120 ms, over 20 ms: 4, over 34 ms: 1, over 50 ms: 1
+MOVE album2 at 7632 ms, clock 1798631931329
+FRAMES album2: 138 frames, longest gap 141 ms, over 20 ms: 7, over 34 ms: 6, over 50 ms: 2
+MOVE back2 at 10248 ms, clock 1798631933946
+FRAMES back2: 62 frames, longest gap 105 ms, over 20 ms: 5, over 34 ms: 2, over 50 ms: 1
+MOVE album-again at 11449 ms, clock 1798631935147
+FRAMES album-again: 96 frames, longest gap 120 ms, over 20 ms: 4, over 34 ms: 2, over 50 ms: 1
+MOVE back-again at 13265 ms, clock 1798631936962
+FRAMES back-again: 50 frames, longest gap 119 ms, over 20 ms: 6, over 34 ms: 1, over 50 ms: 1
+MOVE artist at 14273 ms, clock 1798631937970
+FRAMES artist: 182 frames, longest gap 123 ms, over 20 ms: 7, over 34 ms: 3, over 50 ms: 3
+MOVE back-artist at 17681 ms, clock 1798631941379
+FRAMES back-artist: 50 frames, longest gap 116 ms, over 20 ms: 4, over 34 ms: 1, over 50 ms: 1
+MOVE likes at 18683 ms, clock 1798631942380
+FRAMES likes: 93 frames, longest gap 122 ms, over 20 ms: 6, over 34 ms: 2, over 50 ms: 1
+MOVE tap-row at 20483 ms, clock 1798631944181
+FRAMES tap-row: 109 frames, longest gap 17 ms, over 20 ms: 0, over 34 ms: 0, over 50 ms: 0
+MOVE scroll at 22298 ms, clock 1798631945996
+FRAMES scroll: 96 frames, longest gap 27 ms, over 20 ms: 1, over 34 ms: 0, over 50 ms: 0
+MOVE scroll-back at 23899 ms, clock 1798631947597
+FRAMES scroll-back: 97 frames, longest gap 21 ms, over 20 ms: 1, over 34 ms: 0, over 50 ms: 0
+MOVE actions at 25515 ms, clock 1798631949213
+FRAMES actions: 91 frames, longest gap 283 ms, over 20 ms: 3, over 34 ms: 1, over 50 ms: 1
+MOVE actions-away at 27331 ms, clock 1798631951029
+FRAMES actions-away: 53 frames, longest gap 116 ms, over 20 ms: 2, over 34 ms: 1, over 50 ms: 1
+MOVE settings at 28332 ms, clock 1798631952030
+FRAMES settings: 69 frames, longest gap 135 ms, over 20 ms: 2, over 34 ms: 1, over 50 ms: 1
+MOVE looks at 29933 ms, clock 1798631953631
+FRAMES looks: 36 frames, longest gap 590 ms, over 20 ms: 6, over 34 ms: 5, over 50 ms: 3
+MOVE home-scroll at 32748 ms, clock 1798631956446
+FRAMES home-scroll: 105 frames, longest gap 33 ms, over 20 ms: 3, over 34 ms: 0, over 50 ms: 0
+MOVE home-scroll-back at 34548 ms, clock 1798631958246
+FRAMES home-scroll-back: 96 frames, longest gap 18 ms, over 20 ms: 0, over 34 ms: 0, over 50 ms: 0
+MOVE tab-search at 36149 ms, clock 1798631959847
+FRAMES tab-search: 88 frames, longest gap 233 ms, over 20 ms: 3, over 34 ms: 1, over 50 ms: 1
+MOVE search at 38165 ms, clock 1798631961862
+FRAMES search: 348 frames, longest gap 147 ms, over 20 ms: 4, over 34 ms: 2, over 50 ms: 2
+MOVE search-more at 44166 ms, clock 1798631967864
+FRAMES search-more: 289 frames, longest gap 113 ms, over 20 ms: 7, over 34 ms: 2, over 50 ms: 1
+MOVE search-album at 49170 ms, clock 1798631972868
+FRAMES search-album: 136 frames, longest gap 104 ms, over 20 ms: 9, over 34 ms: 6, over 50 ms: 3
+MOVE tab at 54831 ms, clock 1798631978529
+FRAMES tab: 73 frames, longest gap 31 ms, over 20 ms: 3, over 34 ms: 0, over 50 ms: 0
+MOVE tab2 at 56434 ms, clock 1798631980132
+FRAMES tab2: 81 frames, longest gap 246 ms, over 20 ms: 3, over 34 ms: 1, over 50 ms: 1
+MOVE player at 58045 ms, clock 1798631981743
+FRAMES player: 118 frames, longest gap 31 ms, over 20 ms: 3, over 34 ms: 0, over 50 ms: 0
+MOVE next at 60049 ms, clock 1798631983747
+[mef] 11:59:44 AM sounds -8Df-LC8C28 after 643 ms
+FRAMES next: 77 frames, longest gap 128 ms, over 20 ms: 6, over 34 ms: 1, over 50 ms: 1
+MOVE next2 at 61562 ms, clock 1798631985260
+[mef] 11:59:45 AM sounds FDzYuXpyUTI after 316 ms
+FRAMES next2: 79 frames, longest gap 78 ms, over 20 ms: 7, over 34 ms: 1, over 50 ms: 1
+MOVE back2 at 63015 ms, clock 1798631986713
+[mef] 11:59:47 AM sounds -8Df-LC8C28 after 841 ms
+FRAMES back2: 78 frames, longest gap 94 ms, over 20 ms: 7, over 34 ms: 2, over 50 ms: 1
+MOVE lyrics at 64465 ms, clock 1798631988163
+FRAMES lyrics: 107 frames, longest gap 76 ms, over 20 ms: 7, over 34 ms: 1, over 50 ms: 1
+MOVE cover at 66475 ms, clock 1798631990173
+FRAMES cover: 93 frames, longest gap 33 ms, over 20 ms: 7, over 34 ms: 0, over 50 ms: 0
+MOVE queue at 68098 ms, clock 1798631991795
+FRAMES queue: 85 frames, longest gap 47 ms, over 20 ms: 3, over 34 ms: 1, over 50 ms: 0
+MOVE cover2 at 69718 ms, clock 1798631993416
+FRAMES cover2: 98 frames, longest gap 33 ms, over 20 ms: 5, over 34 ms: 0, over 50 ms: 0
+MOVE close at 71393 ms, clock 1798631995091
+FRAMES close: 83 frames, longest gap 67 ms, over 20 ms: 3, over 34 ms: 1, over 50 ms: 1
+MOVE again at 72846 ms, clock 1798631996544
+FRAMES again: 82 frames, longest gap 32 ms, over 20 ms: 4, over 34 ms: 0, over 50 ms: 0
+MOVE draw at 74253 ms, clock 1798631997951
+FRAMES draw: 95 frames, longest gap 65 ms, over 20 ms: 3, over 34 ms: 1, over 50 ms: 1
+TOUR DONE
+win.mefmajor.mef.ios: 6372

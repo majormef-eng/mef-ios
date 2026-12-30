@@ -1,0 +1,11 @@
+Cannot find process for provided pid: 6372
+Cannot find process for provided pid: 6372
+File does not exist at path: /Users/runner/work/mef-ios/mef-ios/run.trace
+File does not exist at path: /Users/runner/work/mef-ios/mef-ios/run.trace
+total 32
+drwxr-xr-x   6 runner  staff   192 Dec 30 12:00 .
+drwxr-xr-x  25 runner  staff   800 Dec 30 12:00 ..
+-rw-r--r--   1 runner  staff     0 Dec 30 12:00 toc.xml
+-rw-r--r--   1 runner  staff  5619 Dec 30 12:00 tour.txt
+-rw-r--r--   1 runner  staff   234 Dec 30 12:00 trace.txt
+-rw-r--r--   1 runner  staff    20 Dec 30 12:00 trace.xml.gz
