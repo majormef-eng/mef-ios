@@ -92,7 +92,7 @@ struct YouTubeView: View {
                     Text(tr("Открой страницу Google, войди и введи этот код. Он уже будет скопирован.")).foregroundStyle(Look.soft)
                     Text(code.text).font(.bold(32)).lineLimit(1).minimumScaleFactor(0.6).textSelection(.enabled).frame(maxWidth: .infinity).padding(.vertical, 24).padding(.horizontal, 12).pane()
                     PlayButton(title: tr("Открыть Google"), icon: "arrow.up.right", wide: true) { UIPasteboard.general.string = code.text; open(code.link) }
-                    HStack { Text(tr("Жду подтверждения…")).foregroundStyle(Look.dim); Spacer(); Button(tr("Отменить")) { youtube.cancel() }.font(.semi(15)).soft() }
+                    HStack { Text(tr("Жду подтверждения…")).foregroundStyle(Look.dim); Spacer(); Button(tr("Отмена")) { youtube.cancel() }.font(.semi(15)).soft() }
                 } else if youtube.on {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(youtube.name.isEmpty ? tr("Подключён") : youtube.name).font(.semi(18))

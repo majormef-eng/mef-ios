@@ -100,7 +100,7 @@ struct FriendsHome: View {
             case "incoming":
                 act(tr("Принять"), main: true) { try await API.shared.post("friends/requests/\(p.id)/accept") }
                 Button { store.attempt { try await API.shared.call("DELETE", "friends/requests/\(p.id)"); await load() } } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(Look.dim).frame(width: 36, height: 36).contentShape(.rect) }.buttonStyle(Press()).accessibilityLabel(tr("Отклонить"))
-            case "outgoing": act(tr("Отменить"), main: false) { try await API.shared.call("DELETE", "friends/requests/\(p.id)") }
+            case "outgoing": act(tr("Отмена"), main: false) { try await API.shared.call("DELETE", "friends/requests/\(p.id)") }
             default: Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(0.28))
             }
         }.foregroundStyle(.white).padding(.horizontal, Look.side).frame(height: 64)

@@ -147,7 +147,7 @@ enum Net {
         c.httpShouldSetCookies = false
         return URLSession(configuration: c)
     }()
-    private static let allowed = ["mefmajor.win", "tryliner.fun", "youtube.com", "googlevideo.com", "googleapis.com", "soundcloud.com", "soundcloud.cloud", "sndcdn.com", "ytimg.com",
+    private static let allowed = ["mefmajor.win", "yandex.net", "tryliner.fun", "youtube.com", "googlevideo.com", "googleapis.com", "soundcloud.com", "soundcloud.cloud", "sndcdn.com", "ytimg.com",
         "google.com", "r2.cloudflarestorage.com", "r2.dev", "spotify.com", "spotify.link", "spotifycdn.com", "scdn.co", "apple.com", "mzstatic.com",
         "deezer.com", "dzcdn.net", "youtu.be"]
     private static let dropped: Set<String> = ["host", "cookie", "connection", "content-length", "accept-encoding", "origin", "referer"]

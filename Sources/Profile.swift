@@ -238,7 +238,7 @@ struct FriendsView: View {
             case "incoming":
                 act(tr("Принять")) { try await API.shared.post("friends/requests/\(p.id)/accept") }
                 Button(tr("Отклонить"), systemImage: "xmark") { store.attempt { try await API.shared.call("DELETE", "friends/requests/\(p.id)"); await load() } }.labelStyle(.iconOnly).soft()
-            case "outgoing": act(tr("Отменить")) { try await API.shared.call("DELETE", "friends/requests/\(p.id)") }
+            case "outgoing": act(tr("Отмена")) { try await API.shared.call("DELETE", "friends/requests/\(p.id)") }
             case "none": act(tr("Добавить")) { try await API.shared.post("friends/requests", ["userId": p.id]); store.say(tr("Заявка отправлена")) }
             default: if let t = p.playing { Button(tr("Слушать"), systemImage: "play.fill") { Player.shared.play([t]) }.labelStyle(.iconOnly).soft() }
             }
@@ -253,6 +253,7 @@ struct FriendsView: View {
 struct ImportView: View {
     private struct Service: Hashable { let id: String, name: String, hint: String, steps: [String] }
     private let services = [
+        Service(id: "yandex", name: tr("Яндекс Музыка"), hint: "https://music.yandex.ru/…", steps: [tr("Открой плейлист или «Мне нравится» и сделай его открытым для всех."), tr("Нажми «Поделиться», скопируй ссылку и вставь ниже."), tr("Не получилось? Скопируй код страницы (на компьютере Ctrl+U) или сам список треков и вставь сюда.")]),
         Service(id: "spotify", name: "Spotify", hint: "https://open.spotify.com/playlist/…", steps: [tr("Собери любимые треки в новый плейлист: на компьютере выдели все и перетащи."), tr("Открой меню плейлиста и сделай его публичным."), tr("Нажми «Поделиться», скопируй ссылку и вставь ниже.")]),
         Service(id: "apple", name: "Apple Music", hint: "https://music.apple.com/…/playlist/…", steps: [tr("Добавь песни в новый плейлист."), tr("Опубликуй плейлист в своём профиле Apple Music."), tr("Нажми «Поделиться», скопируй ссылку и вставь ниже.")]),
         Service(id: "soundcloud", name: "SoundCloud", hint: tr("Ник, плейлист или ссылка"), steps: [tr("Введи ник или название плейлиста и выбери результат."), tr("Или вставь ссылку на открытый плейлист.")]),
@@ -260,13 +261,24 @@ struct ImportView: View {
     ]
     @State private var service = 0
     @State private var link = ""
+    /// the code of a page or a long list: too much for the field
+    @State private var pasted = ""
     @State private var like = true
     @State private var progress: JSON?
     @State private var error = ""
     @State private var done: (moved: Int, total: Int, title: String, missing: [String])?
     @State private var found: [(String, String)] = []
     private let store = Store.shared
-    private var direct: Bool { link.hasPrefix("http") && (services[service].id != "soundcloud" || link.contains("/sets/") || link.contains("/likes") || link.contains("on.soundcloud.com/")) }
+    private var direct: Bool {
+        if services[service].id == "yandex" { return !pasted.isEmpty || !link.trimmingCharacters(in: .whitespaces).isEmpty }
+        // the name of a profile alone: its lists are shown to choose from
+        let path = link.contains("soundcloud.com/") ? link.components(separatedBy: "soundcloud.com/").last?.components(separatedBy: "?").first?.split(separator: "/").count ?? 0 : 0
+        return link.hasPrefix("http") && (services[service].id != "soundcloud" || path > 1 || link.contains("on.soundcloud.com/"))
+    }
+    private func take(_ text: String?) {
+        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
+        if text.count > 300 || text.contains(where: \.isNewline) || text.hasPrefix("<") { pasted = text; link = ""; service = 0 } else { link = text; pasted = "" }
+    }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
@@ -279,7 +291,7 @@ struct ImportView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(services.indices, id: \.self) { i in
-                    Button { service = i; link = ""; found = [] } label: {
+                    Button { service = i; link = ""; pasted = ""; found = [] } label: {
                         Text(services[i].name).font(.medium(14.5)).padding(.horizontal, 15).frame(height: 36).chip(i == service)
                     }.buttonStyle(Press())
                 }
@@ -293,8 +305,16 @@ struct ImportView: View {
         }
         HStack {
             TextField(s.hint, text: $link).font(.body(16)).textInputAutocapitalization(.never).autocorrectionDisabled()
-            PasteButton(payloadType: String.self) { items in Task { @MainActor in link = items.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? link } }.labelStyle(.iconOnly).buttonBorderShape(.capsule)
+            PasteButton(payloadType: String.self) { items in Task { @MainActor in take(items.first) } }.labelStyle(.iconOnly).buttonBorderShape(.capsule)
         }.padding(.leading, 14).padding(6).pane(12)
+        if !pasted.isEmpty {
+            HStack(spacing: 12) {
+                Image(systemName: "doc.text").font(.system(size: 19)).foregroundStyle(store.accent)
+                Text(tr("Вставлено знаков: \(pasted.count)")).font(.medium(15.5))
+                Spacer(minLength: 0)
+                Button { pasted = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 19)).foregroundStyle(Look.dim).frame(width: 40, height: 44).contentShape(.rect) }.buttonStyle(Press()).accessibilityLabel(tr("Стереть"))
+            }.padding(.leading, 16).padding(.trailing, 6).frame(height: 50).pane(12).transition(.opacity)
+        }
         ForEach(found, id: \.1) { name, url in Button { link = url; found = [] } label: { Label(name, systemImage: "cloud.fill").font(.semi(15)).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6) } }
         Toggle(tr("Добавить в «Любимые»"), isOn: $like).font(.semi(16))
         if !error.isEmpty { Text(error).font(.body(15)).foregroundStyle(Color(hex: 0xFF8A8A)) }
@@ -318,7 +338,7 @@ struct ImportView: View {
         Text("\(d.moved)").font(.hero(72)).tracking(-2)
         Text(tr("перенесено из \(d.total). Плейлист «\(d.title)» в медиатеке.")).font(.semi(17))
         if !d.missing.isEmpty { Text(tr("Не нашлись в каталоге")).font(.semi(16)).padding(.top, 8); ForEach(d.missing.prefix(200), id: \.self) { Text($0).font(.body(14)).foregroundStyle(Look.dim) } }
-        Button(tr("Перенести ещё")) { done = nil; link = "" }.soft()
+        Button(tr("Перенести ещё")) { done = nil; link = ""; pasted = "" }.soft()
     }
     private func run() {
         error = ""; progress = JSON(nil)
@@ -327,16 +347,17 @@ struct ImportView: View {
         Task {
             defer { progress = nil; Engine.shared.onProgress = { _ in }; UIApplication.shared.isIdleTimerDisabled = false }
             do {
-                let o = try await Engine.shared.call("importLibrary", [link.trimmingCharacters(in: .whitespaces)], timeout: 1800)
+                let o = try await Engine.shared.call("importLibrary", [pasted.isEmpty ? link.trimmingCharacters(in: .whitespaces) : pasted], timeout: 1800)
                 let tracks = Track.list(o["tracks"]), title = o["title"].str.isEmpty ? tr("Перенесённое") : o["title"].str, total = max(o["result"]["total"].int, tracks.count)
                 if tracks.isEmpty { error = tr("В плейлисте не нашлось треков. Проверь, что он открытый."); return }
                 try await API.shared.post("me/imports", ["title": title, "source": o["source"].str, "total": total, "tracks": tracks.map(\.body), "like": like])
                 done = (tracks.count, total, title, o["missing"].list.map { [$0["title"].str, $0["artist"].str].filter { !$0.isEmpty }.joined(separator: ", ") })
                 await store.loadLibrary()
+                store.say(tr("Перенос готов. Треков: \(tracks.count)"))
             } catch {
                 let m = error.localizedDescription
-                self.error = m.contains("Unsupported import host") ? tr("Эту ссылку перенести нельзя: нужна ссылка Spotify, Apple Music, SoundCloud, Deezer или YouTube.")
-                    : m.contains("No tracks found") ? tr("В плейлисте нет треков. Проверь, что он открытый.") : m.contains("valid absolute URL") ? tr("Это не похоже на ссылку.") : tr("Не получилось: \(m)")
+                self.error = m.contains("Unsupported import host") ? tr("Эту ссылку перенести нельзя. Подойдёт Яндекс Музыка, Spotify, Apple Music, SoundCloud, Deezer или YouTube")
+                    : m.contains("No tracks found") ? tr("В плейлисте нет треков. Проверь, что он открытый.") : m.contains("valid absolute URL") ? tr("Это не похоже на ссылку.") : m.range(of: "[а-яё]", options: [.regularExpression, .caseInsensitive]) != nil || Lang.shared.code != "ru" ? m : tr("Не получилось: \(m)")
             }
         }
     }

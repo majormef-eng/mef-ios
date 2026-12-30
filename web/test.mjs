@@ -37,7 +37,8 @@ ctx.Native = {
 const t = Date.now();
 vm.runInContext(fs.readFileSync(new URL("../Resources/engine/engine.js", import.meta.url), "utf8"), ctx, { filename: "engine.js" });
 console.error("loaded in", Date.now() - t);
-const [name, ...args] = process.argv.slice(2);
+// @file: what is in the file
+const [name, ...args] = process.argv.slice(2).map((a) => (a.startsWith("@") ? fs.readFileSync(a.slice(1), "utf8") : a));
 const keep = setInterval(() => {}, 1000);
 if (name) {
   const r = await new Promise((ok) => { replies.set(1, ok); ctx.engineCall(1, name, JSON.stringify(args.map((a) => (/^[{[]|^true$/.test(a) ? JSON.parse(a) : a)))); });
