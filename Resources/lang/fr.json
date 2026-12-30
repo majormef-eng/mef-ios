@@ -1198,5 +1198,7 @@
 "Трек скрыт у всех": "Le titre est masqué pour tous",
 "Вставь ссылку на профиль или плейлист: Яндекс Музыка, Spotify, Apple Music, YouTube или SoundCloud": "Colle un lien vers un profil ou une playlist : Yandex Music, Spotify, Apple Music, YouTube ou SoundCloud",
 "Плейлист Яндекса должен быть открыт для всех. Если ссылка не сработала, скопируй код страницы (Ctrl+U) или сам список.": "La playlist Yandex doit être publique. Si le lien ne marche pas, copie le code de la page (Ctrl+U) ou la liste.",
-"Вставить скопированное": "Coller le texte copié"
+"Вставить скопированное": "Coller le texte copié",
+"YouTube просит подождать. Продолжу сам с того же места.": "YouTube demande de patienter. Je reprendrai tout seul au même endroit.",
+"Ищу песни в каталоге. Длинный список займёт несколько минут.": "Recherche des titres. Une longue liste prend quelques minutes."
 }

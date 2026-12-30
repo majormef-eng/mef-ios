@@ -332,6 +332,7 @@ struct ImportView: View {
         if !p["title"].str.isEmpty { Text(p["title"].str).font(.semi(16)).foregroundStyle(Look.soft) }
         ProgressView(value: Double(now + lost), total: Double(max(1, total)))
         if total > 0 { Text(tr("Найдено \(now) из \(total)") + (lost > 0 ? tr(", не нашлось \(lost)") : "")).font(.body(15)).monospacedDigit().foregroundStyle(Look.dim) }
+        if p["phase"].str == "waiting" { Text(tr("YouTube просит подождать. Продолжу сам с того же места.")).font(.medium(15)).foregroundStyle(store.accent).fixedSize(horizontal: false, vertical: true) }
         Text(tr("Не закрывай приложение, пока идёт перенос.")).font(.body(14)).foregroundStyle(Look.dim)
     }
     @ViewBuilder private func result(_ d: (moved: Int, total: Int, title: String, missing: [String])) -> some View {
