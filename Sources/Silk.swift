@@ -83,7 +83,10 @@ final class Silk: Painter {
 
 extension Images {
     func palette(_ url: String) async -> Cloth? {
-        guard let cg = await load(url, 400)?.cgImage else { return nil }
+        // small soft colours: any size that is here already will do
+        var from = best(url)
+        if from == nil { from = await load(url, 400) }
+        guard let cg = from?.cgImage else { return nil }
         return await Task.detached(priority: .userInitiated) { Images.cloth(cg, Melted.screen) }.value
     }
 }

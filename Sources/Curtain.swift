@@ -16,6 +16,8 @@ struct Curtain: View {
                 if built, player.track != nil {
                     PlayerView(top: top, bottom: bottom)
                         .frame(width: wide, height: tall)
+                        // one body: what changes in it on the way (the time of the song) does not run ahead of the rest
+                        .geometryGroup()
                         .clipShape(.rect(cornerRadius: moving || router.pull > 0 ? 50 : 0, style: .continuous))
                         .offset(y: up ? router.pull : tall + 20)
                         .allowsHitTesting(up).accessibilityHidden(!up)

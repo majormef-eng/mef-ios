@@ -1,7 +1,7 @@
 #!/bin/bash
 # on the cloud's Mac: builds the app for a simulator, opens it and takes what the tour asks for
 #   test/tour.sh <1|stream|note|move> [film|trace]     pictures, the log and the film go into shots/
-#   trace: what the screen's thread is busy with, a thousand times a second (shots/trace.xml.gz)
+#   trace: what the screen's thread is busy with, a thousand times a second (shots/busy-*.txt)
 set -o pipefail
 kind=$1
 xcodebuild -project MEF.xcodeproj -scheme MEF -configuration Release -sdk iphonesimulator \
@@ -13,21 +13,15 @@ mkdir -p shots
 # the first launch fetches newer search code, the second one runs it
 xcrun simctl launch "$id" win.mefmajor.mef.ios && sleep $([ "$kind" = 1 ] && echo 26 || echo 8) && xcrun simctl terminate "$id" win.mefmajor.mef.ios
 if [ "$2" = film ]; then xcrun simctl io "$id" recordVideo --codec=hevc --force film.mp4 & film=$!; sleep 2; fi
-if [ "$2" = trace ]; then (
-  sleep 2
-  for i in $(seq 1 6); do
-    pid=$(pgrep -nx MEF); rm -rf run.trace
-    [ -n "$pid" ] && xcrun xctrace record --template 'Time Profiler' --attach "$pid" --time-limit 100s --output run.trace >> shots/trace.txt 2>&1
-    [ -e run.trace ] && break; sleep 1
-  done
-) & trace=$!; fi
 # like on the phone: no compiler inside JavaScriptCore
-(SIMCTL_CHILD_MEF_STREAM="$PWD/test/stream.m4a" SIMCTL_CHILD_MEF_TOUR=$kind SIMCTL_CHILD_MEF_WAIT=$([ "$2" = trace ] && echo 16 || echo 0) SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl launch --console-pty "$id" win.mefmajor.mef.ios 2>&1 || true) | while IFS= read -r line; do
+(SIMCTL_CHILD_MEF_STREAM="$PWD/test/stream.m4a" SIMCTL_CHILD_MEF_TOUR=$kind SIMCTL_CHILD_MEF_WAIT=$([ "$2" = trace ] && echo 1 || echo 0) SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl launch --console-pty "$id" win.mefmajor.mef.ios 2>&1 || true) | while IFS= read -r line; do
   echo "$line" | tee -a shots/tour.txt
   case "$line" in
     *"SHOT "*) n=$(echo "${line#*SHOT }" | tr -d '\r'); xcrun simctl io "$id" screenshot --type=jpeg "shots/$n.jpg" > /dev/null 2>&1; sips -Z 1100 "shots/$n.jpg" > /dev/null ;;
     *BACKGROUND*) xcrun simctl launch "$id" com.apple.Preferences > /dev/null ;;
     *FOREGROUND*) xcrun simctl launch "$id" win.mefmajor.mef.ios > /dev/null ;;
+    # what the app is busy with during this move, a thousand times a second
+    *"NEXT "*) n=$(echo "${line#*NEXT }" | tr -d '\r'); sudo sample "$(pgrep -nx MEF)" 3 1 -mayDie -file "shots/busy-$n.txt" >> shots/trace.txt 2>&1 < /dev/null & ;;
     *"TOUR DONE"*) xcrun simctl terminate "$id" win.mefmajor.mef.ios ;;
   esac
 done
@@ -37,10 +31,5 @@ if [ -n "$film" ]; then
   split -b 90m film.mp4 shots/move.mp4.
   ls -la film.mp4 shots/ >> shots/film.txt
 fi
-if [ -n "$trace" ]; then
-  wait $trace || true
-  xcrun xctrace export --input run.trace --toc > shots/toc.xml 2>> shots/trace.txt
-  xcrun xctrace export --input run.trace --xpath '/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]' 2>> shots/trace.txt | gzip > shots/trace.xml.gz
-  ls -la shots >> shots/trace.txt
-fi
+[ "$2" = trace ] && { sleep 8; ls -la shots >> shots/trace.txt; sudo chmod -R a+r shots; }
 cp ~/Library/Logs/DiagnosticReports/MEF* shots/ 2>/dev/null || true

@@ -25,15 +25,20 @@ import SwiftUI
         for t in chart.prefix(4) { if let s = try? Stream(total: data.count, target: Player.cache.appending(path: Store.fileName(t.id) + ".m4a"), read: { r in data.subdata(in: r) }) { player.inject(t, s) } }
         for _ in 0..<40 where store.albums.count < 6 { try? await Task.sleep(for: .milliseconds(250)) }
         player.play(chart)
-        // the one who measures needs a moment to come
-        try? await Task.sleep(for: .seconds(5 + (Double(ProcessInfo.processInfo.environment["MEF_WAIT"] ?? "") ?? 0)))
+        // somebody measures: he is told before every move
+        let measured = ProcessInfo.processInfo.environment["MEF_WAIT"] == "1"
+        // a finger touches only what is on the screen: its cover is here already
+        for a in store.albums.prefix(6) { _ = await Images.shared.load(a.cover, 400) }
+        try? await Task.sleep(for: .seconds(5))
+        store.likes = chart; store.history = Array(chart[8..<28])
         func film(_ name: String, _ seconds: Double = 1.6, _ run: () -> Void) async {
+            if measured { print("NEXT \(name)"); fflush(stdout); try? await Task.sleep(for: .seconds(1.6)) }
             let f = Frames(); f.start(); print("MOVE \(name) at \(Int(CACurrentMediaTime() * 1000) - began) ms, clock \(Int(Date.now.timeIntervalSince1970 * 1000))"); fflush(stdout); run()
             try? await Task.sleep(for: .seconds(seconds)); f.stop(); print("FRAMES \(name): \(f.report)"); fflush(stdout)
         }
         // pages nobody has seen yet: their songs and covers come while the page is moving in
         let fresh = store.albums.dropFirst(3).prefix(3)
-        for (n, a) in fresh.enumerated() { await film("album\(n)", 2.6) { router.open(.album(a.id, a.title, a.cover)) }; await film("back\(n)", 1.2) { router.home = [] } }
+        for (n, a) in fresh.enumerated() { Images.shared.foresee(a.cover); try? await Task.sleep(for: .milliseconds(90)); await film("album\(n)", 2.6) { router.open(.album(a.id, a.title, a.cover)) }; await film("back\(n)", 1.2) { router.home = [] } }
         if let a = fresh.first { await film("album-again", 1.8) { router.open(.album(a.id, a.title, a.cover)) }; await film("back-again", 1) { router.home = [] } }
         await film("artist", 3.4) { router.open(.artist(chart[0].artistId, chart[0].artist, "")) }
         await film("back-artist", 1) { router.home = [] }
