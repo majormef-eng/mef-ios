@@ -15,7 +15,7 @@ struct SettingsView: View {
                 if let mine = store.user?.artists, !mine.isEmpty {
                     Pane(tr("Твои страницы артиста"), note: tr("Личный аккаунт остаётся отдельно."), inset: 74) {
                         ForEach(mine) { a in
-                            NavigationLink(value: Page.studio(a.id, a.name)) {
+                            NavigationLink(value: Page.studio(a.id, a.name, a.cover)) {
                                 HStack(spacing: 14) { Avatar(url: a.cover, name: a.name, side: 44); Text(a.name).font(.semi(17)).foregroundStyle(Look.text).lineLimit(1); Spacer(minLength: 0); Text(tr("Управлять")).font(.body(15)).foregroundStyle(Look.dim); Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Look.dim) }.contentShape(.rect)
                             }
                         }

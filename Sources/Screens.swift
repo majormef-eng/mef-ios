@@ -807,7 +807,7 @@ struct ArtistView: View {
                 Menu {
                     if let a {
                         Button(tr("Лайкнуть все треки артиста"), systemImage: "heart.text.square") { store.likeAll(of: a.id) }
-                        if mine { Button(tr("Управлять"), systemImage: "slider.horizontal.3") { Router.shared.open(.studio(a.id, a.name)) } }
+                        if mine { Button(tr("Управлять"), systemImage: "slider.horizontal.3") { Router.shared.open(.studio(a.id, a.name, a.cover)) } }
                         if store.isOwner { Button(tr("Выдать доступ"), systemImage: "person.badge.key") { nick = ""; granting = true } }
                     }
                 } label: { Image(systemName: "ellipsis").font(.system(size: 20, weight: .semibold)).foregroundStyle(.white.opacity(0.82)).frame(width: 46, height: 48).contentShape(.rect) }.accessibilityLabel(tr("Ещё"))

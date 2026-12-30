@@ -11,7 +11,9 @@ import SwiftUI
     /// the pages of 31 December 2026
     private static func fresh(_ path: String) async {
         let store = Store.shared, router = Router.shared
-        func shot(_ name: String, _ wait: Double = 1.6) async { try? await Task.sleep(for: .seconds(wait)); print("SHOT \(name)"); fflush(stdout); try? await Task.sleep(for: .seconds(1.2)) }
+        // the picture is taken before the next page comes
+        let flags = ProcessInfo.processInfo.environment["MEF_FLAGS"] ?? ""
+        func shot(_ name: String, _ wait: Double = 1.6) async { try? await Task.sleep(for: .seconds(wait)); print("SHOT \(name)"); fflush(stdout); for _ in 0..<150 where !FileManager.default.fileExists(atPath: flags + "/SHOT-" + name) { try? await Task.sleep(for: .milliseconds(100)) } }
         for _ in 0..<60 where store.chart.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
         store.onboarded = false; UserDefaults.standard.removeObject(forKey: "language"); Lang.shared.use("en"); UserDefaults.standard.removeObject(forKey: "language"); await shot("n01-language", 4)
         Lang.shared.use("ru"); store.onboarded = true; store.powerAsked = true
@@ -31,6 +33,7 @@ import SwiftUI
             "GET admin/requests": JSON(["waiting": 2, "auto": 1, "done": 0, "items": [
                 ["id": "1", "state": "waiting", "note": "Запикали припев", "asked": 4, "people": [person("lesha", 1), person("nastya", 2)], "track": chart[5].body, "candidates": [["track": chart[6].body, "why": "канал артиста, без пометок, длина та же"], ["track": chart[9].body, "why": "чужой канал, в названии «без цензуры», длина отличается на 2 с"]]],
                 ["id": "2", "state": "searching", "note": "", "asked": 1, "people": [person("dima", 3)], "track": chart[11].body, "candidates": []]]]),
+            "POST admin/artists/open": JSON(["ok": true]),
             "GET admin/artists": JSON([["artist": face, "people": [person("lesha", 1), person("nastya", 2)]]]),
             "GET artists/\(star.artistId)/studio": JSON(["artist": ["id": star.artistId, "name": star.artist, "cover": star.cover, "avatar": chart[13].cover, "banner": chart[20].cover, "bio": "Пишу музыку дома."], "own": [chart[2].body, Track(local: "mef:11111111-1111-1111-1111-111111111111", title: "Новая песня", artist: star.artist, cover: chart[13].cover, durationMs: 150_000).body], "hidden": [chart[17].body], "stats": ["likes": 128, "plays": 54210, "listeners": 3120]]),
         ]
@@ -47,7 +50,7 @@ import SwiftUI
         store.cleaning = chart[5]; await shot("n05-clean"); store.cleaning = nil; try? await Task.sleep(for: .seconds(1))
         router.home = [.requests]; await shot("n06-requests", 2.5)
         router.home = [.access]; await shot("n07-access", 2.5)
-        router.home = [.studio(star.artistId, star.artist)]; await shot("n08-studio", 3); pull(420); await shot("n08b-studio-low")
+        router.home = [.studio(star.artistId, star.artist, star.cover)]; await shot("n08-studio", 3); pull(420); await shot("n08b-studio-low")
         router.home = [.playlist("p9", "Ночью", "")]; await shot("n09-mine", 3)
         router.home = [.playlist("p7", "Чужой", "")]; await shot("n09b-other", 3)
         router.home = [.settings]; await shot("n10-settings"); router.home = [.language]; await shot("n10b-languages"); router.home = []

@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 /// looks after it keeps its own profile, the two know nothing of each other.
 struct StudioView: View {
     let id: String, name: String
+    var face = ""
     @State private var data: JSON?
     @State private var failed: String?
     @State private var bio = ""
@@ -54,12 +55,12 @@ struct StudioView: View {
         } message: { t in Text(t.id.hasPrefix("mef:") ? tr("«\(t.title)» пропадёт у всех, файл удалится навсегда.") : tr("«\(t.title)» уйдёт со страницы артиста. В поиске трек останется.")) }
     }
     private func page(_ a: JSON, _ own: [Track], _ hidden: [Track], _ stats: JSON) -> some View {
-        let face = a["avatar"].str.isEmpty ? a["cover"].str : a["avatar"].str
+        let photo = a["avatar"].str.isEmpty ? a["cover"].str : a["avatar"].str
         return VStack(alignment: .leading, spacing: 26) {
             VStack(alignment: .leading, spacing: 14) {
                 Banner(url: a["banner"].str.isEmpty ? a["cover"].str : a["banner"].str).overlay(alignment: .bottomLeading) {
                     HStack(alignment: .bottom, spacing: 14) {
-                        Avatar(url: face, name: a["name"].str, side: 92).overlay { Circle().strokeBorder(.black, lineWidth: 4) }
+                        Avatar(url: photo, name: a["name"].str, side: 92).overlay { Circle().strokeBorder(.black, lineWidth: 4) }
                         Text(a["name"].str).font(.hero(28)).tracking(-1).lineLimit(1).minimumScaleFactor(0.6).padding(.bottom, 8)
                     }.padding(.leading, Look.side).padding(.trailing, Look.side).offset(y: 34)
                 }.padding(.bottom, 34)
@@ -135,6 +136,8 @@ struct StudioView: View {
     }
     private func load() async {
         do {
+            // the owner may change every artist, also one nobody has had before
+            if data == nil, store.isOwner { try await API.shared.post("admin/artists/open", ["artist": Star(id: id, name: name, cover: face).body]) }
             let new = try await API.shared.get(path + "/studio")
             if data == nil || bio == data?["artist"]["bio"].str { bio = new["artist"]["bio"].str }
             withAnimation(.smooth(duration: 0.3)) { data = new }
@@ -312,7 +315,7 @@ struct AccessView: View {
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
                         let a = r["artist"]
                         VStack(alignment: .leading, spacing: 4) {
-                            Button { Router.shared.open(.studio(a["id"].str, a["name"].str)) } label: {
+                            Button { Router.shared.open(.studio(a["id"].str, a["name"].str, a["cover"].str)) } label: {
                                 HStack(spacing: 13) { Avatar(url: a["avatar"].str.isEmpty ? a["cover"].str : a["avatar"].str, name: a["name"].str, side: 52); Text(a["name"].str).font(.bold(19)).tracking(-0.4).lineLimit(1); Spacer(minLength: 0); Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Look.dim) }.contentShape(.rect)
                             }.buttonStyle(Press()).padding(.bottom, 8)
                             ForEach(r["people"].list.map { Person($0) }) { p in

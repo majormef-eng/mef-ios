@@ -276,7 +276,7 @@ private struct RequestCard: View {
                 if open {
                     let list = item["candidates"].list
                     if !list.isEmpty { Text(tr("Похожие версии")).font(.semi(14)).foregroundStyle(Look.dim) }
-                    ForEach(Array(list.enumerated()), id: \.offset) { _, c in if let s = Track(c["track"]) { song(s, c["why"].str, put: true) } }
+                    ForEach(Array(list.enumerated()), id: \.offset) { _, c in if let s = Track(c["track"]) { song(s, c["signs"].list.isEmpty ? c["why"].str : c["signs"].list.map { said($0["key"].str, $0["args"].list.map(\.str)) }.joined(separator: ", "), put: true) } }
                     HStack(spacing: 8) {
                         TextField(tr("Ссылка на YouTube"), text: $link).font(.body(16)).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                         Button { let l = link; act(changed: true) { try await API.shared.post(path + "/replace", ["link": l]) } } label: { Text(tr("Поставить")).font(.semi(14)).foregroundStyle(.black).padding(.horizontal, 14).frame(height: 34).background(.white, in: .capsule) }.buttonStyle(Press()).disabled(link.isEmpty).opacity(link.isEmpty ? 0.45 : 1)

@@ -75,7 +75,7 @@ struct ProfileView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 14) {
                     ForEach(Array(m["artists"].list.enumerated()), id: \.offset) { _, a in
-                        NavigationLink(value: Page.artist(a["id"].str, a["name"].str, a["id"].str.isEmpty ? "" : a["cover"].str)) { Card(title: a["name"].str, note: plural(a["plays"].int, tr("раз"), tr("раза"), tr("раз")), cover: a["cover"].str, side: 104, round: true) }.buttonStyle(Press())
+                        NavigationLink(value: Page.artist(a["id"].str, a["name"].str, a["id"].str.isEmpty ? "" : a["cover"].str)) { Card(title: a["name"].str, note: plural(a["plays"].int, "раз", "раза", "раз"), cover: a["cover"].str, side: 104, round: true) }.buttonStyle(Press())
                     }
                 }.padding(.horizontal, Look.side)
             }
