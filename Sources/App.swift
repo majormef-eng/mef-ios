@@ -10,7 +10,16 @@ enum Page: Hashable {
     static let shared = Router()
     enum Tab: Hashable { case home, friends, library, search }
     var tab = Tab.home
-    var home: [Page] = []
+    var home: [Page] = [] { didSet { if home.count > oldValue.count { hush() } } }
+    /// Something large is on its way over the first page: the wave behind it stands still for this moment, all the strength
+    /// of the phone belongs to the movement.
+    private(set) var still = false
+    @ObservationIgnored private var quiet: Task<Void, Never>?
+    func hush(_ ms: Int = 520) {
+        if !still { still = true }
+        quiet?.cancel()
+        quiet = Task { try? await Task.sleep(for: .milliseconds(ms)); if !Task.isCancelled { still = false } }
+    }
     var friends: [Page] = []
     var library: [Page] = []
     var search: [Page] = []

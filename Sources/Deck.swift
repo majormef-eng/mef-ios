@@ -54,19 +54,23 @@ import SwiftUI
 /// How the cover in front floats: slow circles that never repeat, and a breath with the bass. It has a clock of its own that
 /// comes to rest on pause; the place in the song is nothing to it, so a finger on the time line does not shake the picture.
 @MainActor private final class Sway: NSObject {
-    var show: (CATransform3D) -> Void = { _ in }
+    /// gets the seconds since the last time and the movement, by how much of it is wanted
+    var show: (Double, (Double) -> CATransform3D) -> Void = { _, _ in }
+    /// a cover is on its way to the front or away from it
+    var busy: () -> Bool = { false }
     private var link: CADisplayLink?, last = 0.0, phase = 0.0, pace = 0.0, breath = 0.0, ear = Pulse.Ear()
     func run(_ on: Bool) {
         guard on != (link != nil) else { return }
         link?.invalidate(); link = nil
         guard on else { return }
-        let l = CADisplayLink(target: self, selector: #selector(tick)), top: Float = Store.shared.power == .high && !Economy.shared.frames ? 120 : 60
-        l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: top, preferred: top)
+        let l = CADisplayLink(target: self, selector: #selector(tick))
+        // it goes a few points in many seconds: more often than this nobody sees, and the screen's thread stays free
+        l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         l.add(to: .main, forMode: .common)
         link = l; last = 0
     }
     @objc private func tick(_ l: CADisplayLink) {
-        let now = l.targetTimestamp, dt = last == 0 ? 0 : min(0.05, max(0, now - last)), p = Player.shared, on = p.playing && !p.buffering
+        let now = l.targetTimestamp, dt = last == 0 ? 0 : min(0.05, max(0, now - last)), on = Player.shared.playing && !Player.shared.buffering
         last = now
         let before = (phase, breath)
         // it sets off and comes to rest like something heavy
@@ -74,13 +78,18 @@ import SwiftUI
         phase += dt * pace
         let bass = on ? Double(ear.listen().bass) : 0
         breath += (bass - breath) * (1 - exp(-dt / (bass > breath ? 0.12 : 0.6)))
-        if abs(phase - before.0) < 0.00002, abs(breath - before.1) < 0.0002, dt > 0 { return }
-        var t = CATransform3DMakeTranslation(5 * sin(phase * 0.23), 4 * sin(phase * 0.31 + 0.8) - 3, 0)
-        t = CATransform3DRotate(t, 0.082 * sin(phase * 0.42) + 0.024 * sin(phase * 0.97), 0, 1, 0)
-        t = CATransform3DRotate(t, 0.046 * sin(phase * 0.33) + 0.016 * sin(phase * 0.81), 1, 0, 0)
-        t = CATransform3DRotate(t, 0.008 * sin(phase * 0.27), 0, 0, 1)
-        let k = 1 + 0.02 * breath
-        show(CATransform3DScale(t, k, k, 1))
+        if abs(phase - before.0) < 0.00002, abs(breath - before.1) < 0.0002, dt > 0, !busy() { return }
+        let p = phase, b = breath
+        show(dt) { much in
+            let x: Double = 5 * sin(p * 0.23), y: Double = 4 * sin(p * 0.31 + 0.8) - 3
+            let side: Double = 0.082 * sin(p * 0.42) + 0.024 * sin(p * 0.97), nod: Double = 0.046 * sin(p * 0.33) + 0.016 * sin(p * 0.81)
+            let lean: Double = 0.008 * sin(p * 0.27), k: Double = 1 + 0.02 * b * much
+            var t = CATransform3DMakeTranslation(x * much, y * much, 0)
+            t = CATransform3DRotate(t, side * much, 0, 1, 0)
+            t = CATransform3DRotate(t, nod * much, 1, 0, 0)
+            t = CATransform3DRotate(t, lean * much, 0, 0, 1)
+            return CATransform3DScale(t, k, k, 1)
+        }
     }
 }
 
@@ -100,6 +109,8 @@ final class DeckView: UIView, UIGestureRecognizerDelegate {
     @MainActor private final class Card {
         let outer = CALayer(), plane = CALayer()
         var url = "?", task: Task<Void, Never>?
+        /// 0 stands straight, 1 floats: a song that comes or goes does not jerk its cover
+        var lift = 0.0
         init() {
             for l in [outer, plane] { l.actions = DeckView.quiet }
             var far = CATransform3DIdentity
@@ -126,7 +137,8 @@ final class DeckView: UIView, UIGestureRecognizerDelegate {
         let pan = UIPanGestureRecognizer(target: self, action: #selector(moved(_:)))
         pan.delegate = self
         addGestureRecognizer(pan)
-        sway.show = { [weak self] t in self?.float(t) }
+        sway.show = { [weak self] dt, t in self?.float(dt, t) }
+        sway.busy = { [weak self] in guard let self else { return false }; return cards.contains { $0.value.lift != ($0.key == self.index ? 1 : 0) } }
         isAccessibilityElement = true
         accessibilityLabel = "Обложка"
     }
@@ -134,8 +146,17 @@ final class DeckView: UIView, UIGestureRecognizerDelegate {
     var awake = false { didSet { if awake != oldValue { move() } } }
     override func didMoveToWindow() { super.didMoveToWindow(); move() }
     private func move() { sway.run(awake && window != nil && deep && !UIAccessibility.isReduceMotionEnabled) }
-    /// the cover in front, as it floats right now; its neighbours stand straight
-    private func float(_ t: CATransform3D) { still { for (i, c) in cards { c.plane.transform = i == index ? t : CATransform3DIdentity } } }
+    /// the cover in front floats, its neighbours stand straight; between the two they go softly
+    private func float(_ dt: Double, _ t: (Double) -> CATransform3D) {
+        still {
+            for (i, c) in cards {
+                let to = i == index ? 1.0 : 0
+                if c.lift == 0, to == 0 { continue }
+                c.lift = c.lift < to ? min(to, c.lift + dt / 0.6) : max(to, c.lift - dt / 0.6)
+                c.plane.transform = t(c.lift * c.lift * (3 - 2 * c.lift))
+            }
+        }
+    }
     override func layoutSubviews() {
         super.layoutSubviews()
         guard abs(bounds.width - wide) > 0.5 else { return }
@@ -170,7 +191,7 @@ final class DeckView: UIView, UIGestureRecognizerDelegate {
             for i in near { if let c = cards[i], list.indices.contains(i) { fill(c, list[i].cover) } }
         }
         if moved { glide(0) } else if !held { still { for (i, c) in cards { c.outer.position.x = place(i) } } }
-        if deep != self.deep { self.deep = deep; move(); if !deep { float(CATransform3DIdentity) } }
+        if deep != self.deep { self.deep = deep; move(); if !deep { still { for c in cards.values { c.lift = 0; c.plane.transform = CATransform3DIdentity } } } }
         for i in cards.keys where !near.contains(i) && !moved { if let c = cards.removeValue(forKey: i) { drop(c) } }
     }
     private func drop(_ c: Card) { c.task?.cancel(); c.outer.removeFromSuperlayer() }
@@ -178,18 +199,22 @@ final class DeckView: UIView, UIGestureRecognizerDelegate {
         guard c.url != url else { return }
         c.url = url
         c.task?.cancel()
-        c.plane.contents = Images.shared.soon(url)?.picture.cgImage
+        let now = Images.shared.soon(url)
+        c.plane.contents = now?.picture.cgImage
         if Images.shared.ready(url, melted: .page) != nil { return }
         c.task = Task { [weak self, weak c] in
+            if now == nil { let first = await Images.shared.melt(url, .sketch); self?.put(first, c, url) }
             let best = await Images.shared.melt(url, .page)
             self?.put(best, c, url)
         }
     }
     private func put(_ m: Melted?, _ c: Card?, _ url: String) {
         guard let c, let m, c.url == url, !Task.isCancelled else { return }
-        let fade = CATransition()
-        fade.duration = 0.22
-        c.plane.add(fade, forKey: "contents")
+        if c.plane.contents != nil {
+            let fade = CATransition()
+            fade.duration = 0.22
+            c.plane.add(fade, forKey: "contents")
+        }
         c.plane.contents = m.picture.cgImage
     }
 
@@ -361,6 +386,8 @@ final class WaveView: UIView {
             if moving, let old = l.presentation()?.path ?? l.path {
                 let a = CABasicAnimation(keyPath: "path")
                 a.fromValue = old; a.toValue = p.cgPath; a.duration = 0.5; a.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
+                // two hundred bars are drawn anew for every frame of it
+                a.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
                 l.add(a, forKey: "path")
             }
             l.path = p.cgPath

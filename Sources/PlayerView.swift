@@ -130,7 +130,7 @@ struct PlayerView: View {
             paneButton("quote.bubble", "Текст", .lyrics)
             Spacer(minLength: 0)
             let sign = Group {
-                if let p = store.loading[t.id] { ProgressView(value: p).progressViewStyle(.circular).tint(.white) }
+                if let p = Mark.of(t.id).part { ProgressView(value: p).progressViewStyle(.circular).tint(.white) }
                 else { Image(systemName: store.isSaved(t) ? "checkmark.circle.fill" : "arrow.down.circle").contentTransition(.symbolEffect(.replace)) }
             }.font(.system(size: 21)).frame(width: 46, height: 44).contentShape(.rect)
             Group {

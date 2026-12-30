@@ -100,7 +100,7 @@ private struct Stage: View {
 /// The wave behind the title: it alone knows whether the music plays, the page around it is not made again for that.
 private struct Sea: View {
     var seen: Bool
-    var body: some View { FieldView(mode: Store.shared.shownVisual, playing: Player.shared.playing, hero: true, snow: Store.shared.winter, seen: seen) }
+    var body: some View { FieldView(mode: Store.shared.shownVisual, playing: Player.shared.playing, hero: true, snow: Store.shared.winter, seen: seen && !Router.shared.player && !Router.shared.still) }
 }
 private struct Hero: View {
     private let store = Store.shared

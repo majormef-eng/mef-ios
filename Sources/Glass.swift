@@ -133,6 +133,10 @@ struct Flat: ButtonStyle {
     }
 }
 
+/// A finger lies on it. The covers inside use this moment: what the page behind them needs is made before it opens.
+private struct HeldKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues { var held: Bool { get { self[HeldKey.self] } set { self[HeldKey.self] = newValue } } }
+
 /// Everything that is pressed sinks under the finger by about the same few points, so a small sign shrinks more than a card,
 /// and comes back with a little spring.
 struct Press: ButtonStyle {
@@ -140,7 +144,7 @@ struct Press: ButtonStyle {
     init(_ to: CGFloat = 0.96) { self.to = to }
     func makeBody(configuration: Configuration) -> some View {
         let on = configuration.isPressed
-        configuration.label.scaleEffect(on ? to : 1).opacity(on ? 0.8 : 1).animation(.spring(duration: on ? 0.13 : 0.42, bounce: on ? 0 : 0.38), value: on)
+        configuration.label.environment(\.held, on).scaleEffect(on ? to : 1).opacity(on ? 0.8 : 1).animation(.spring(duration: on ? 0.13 : 0.42, bounce: on ? 0 : 0.38), value: on)
     }
 }
 

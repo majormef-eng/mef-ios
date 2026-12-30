@@ -51,6 +51,8 @@ extension Color {
     /// which sizes of a picture are here already
     private var sizes: [String: Set<Int>] = [:]
     let melts = NSCache<NSString, Box>(), tiles = NSCache<NSString, UIImage>()
+    /// one work for everybody who waits for the same picture
+    var making: [String: Task<Melted?, Never>] = [:]
     private let session: URLSession = {
         let c = URLSessionConfiguration.default
         c.urlCache = URLCache(memoryCapacity: 8 << 20, diskCapacity: 250 << 20)
@@ -142,6 +144,7 @@ struct Cover: View {
     /// a hair of light around it: a black cover does not drown in a black page
     var edge = true
     @State private var image: UIImage?
+    @Environment(\.held) private var held
     var body: some View {
         Color.clear.aspectRatio(1, contentMode: .fit)
             .background {
@@ -157,6 +160,7 @@ struct Cover: View {
                 if image != nil { image = nil }
                 do { let had = Images.shared.best(url) != nil, i = await Images.shared.load(url, size); withAnimation(had ? nil : .easeOut(duration: 0.22)) { image = i } }
             }
+            .onChange(of: held) { if held { Images.shared.foresee(url) } }
             .accessibilityHidden(true)
     }
 }
@@ -185,16 +189,66 @@ struct Heading: View {
 }
 
 /// Four bars that show what the music really does right now.
-struct Bars: View {
+/// Layers of their own: the row around them is not laid out again thirty times a second.
+struct Bars: UIViewRepresentable {
     var moving: Bool
     var color = Color.white
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !moving)) { _ in
-            let l = moving ? Pulse.now : Pulse.Level()
-            HStack(alignment: .center, spacing: 2.5) {
-                ForEach(0..<4, id: \.self) { i in Capsule().fill(color).frame(width: 3, height: 4 + 15 * CGFloat(min(1, [l.bands[2], l.bands[8], l.bands[14], l.bands[5]][i] * 1.25))) }
-            }.frame(width: 22, height: 20).animation(.easeOut(duration: 0.12), value: l.bands)
-        }.accessibilityHidden(true)
+    func makeUIView(context: Context) -> BarsView { BarsView() }
+    func updateUIView(_ v: BarsView, context: Context) { v.paint(UIColor(color)); v.moving = moving }
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: BarsView, context: Context) -> CGSize? { BarsView.size }
+}
+final class BarsView: UIView {
+    static let size = CGSize(width: 22, height: 20)
+    private let bars = (0..<4).map { _ in CALayer() }
+    private var link: CADisplayLink?
+    var moving = false { didSet { if moving != oldValue { run() } } }
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        for (i, b) in bars.enumerated() {
+            b.bounds = CGRect(x: 0, y: 0, width: 3, height: 4); b.cornerRadius = 1.5
+            b.position = CGPoint(x: 2.75 + CGFloat(i) * 5.5, y: 10)
+            layer.addSublayer(b)
+        }
+    }
+    required init?(coder: NSCoder) { nil }
+    override var intrinsicContentSize: CGSize { BarsView.size }
+    override func didMoveToWindow() { super.didMoveToWindow(); run() }
+    func paint(_ c: UIColor) { CATransaction.begin(); CATransaction.setDisableActions(true); bars.forEach { $0.backgroundColor = c.cgColor }; CATransaction.commit() }
+    private func run() {
+        link?.invalidate(); link = nil
+        guard moving, window != nil else { return stand(Pulse.Level()) }
+        let l = CADisplayLink(target: self, selector: #selector(tick))
+        l.preferredFrameRateRange = CAFrameRateRange(minimum: 20, maximum: 30, preferred: 30)
+        l.add(to: .main, forMode: .common)
+        link = l
+    }
+    // behind the open player nobody sees them
+    @objc private func tick() { if !Router.shared.covered { stand(Pulse.now) } }
+    private func stand(_ l: Pulse.Level) {
+        CATransaction.begin(); CATransaction.setAnimationDuration(0.12); CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
+        for (b, v) in zip(bars, [l.bands[2], l.bands[8], l.bands[14], l.bands[5]]) { b.bounds.size.height = 4 + 15 * CGFloat(min(1, v * 1.25)) }
+        CATransaction.commit()
+    }
+}
+
+/// What a row has to know of its song: whether it plays now and how much of it is saved. A song that begins touches two rows,
+/// not every row of every list.
+@MainActor @Observable final class Mark {
+    private(set) var on = false
+    private(set) var part: Double?
+    private static var all: [String: Mark] = [:]
+    private static var playing = ""
+    static func of(_ id: String) -> Mark { if let m = all[id] { return m }; let m = Mark(); all[id] = m; return m }
+    static func plays(_ id: String) {
+        guard id != playing else { return }
+        if !playing.isEmpty { of(playing).on = false }
+        playing = id
+        if !id.isEmpty { of(id).on = true }
+    }
+    static func parts(_ old: [String: Double], _ new: [String: Double]) {
+        for (id, v) in new where old[id] != v { of(id).part = v }
+        for id in old.keys where new[id] == nil { of(id).part = nil }
     }
 }
 
@@ -210,7 +264,7 @@ struct TrackRow: View {
     private let store = Store.shared
     private let player = Player.shared
     var body: some View {
-        let on = player.track?.id == track.id
+        let mark = Mark.of(track.id), on = mark.on
         HStack(spacing: 0) {
             Button { Silence.shared.pale(track) ? Silence.shared.touch(track, play) : play() } label: {
                 HStack(spacing: 12) {
@@ -231,7 +285,7 @@ struct TrackRow: View {
                         }
                     }.lineLimit(1)
                     Spacer(minLength: 4)
-                    if let p = store.loading[track.id] { ProgressView(value: p).progressViewStyle(.circular).controlSize(.small).transition(.opacity) }
+                    if let p = mark.part { ProgressView(value: p).progressViewStyle(.circular).controlSize(.small).transition(.opacity) }
                 }.padding(.leading, Look.side).frame(minHeight: 60).contentShape(.rect).pale(track)
             }.buttonStyle(RowPress())
             Button { store.asked = Asked(track: track, remove: remove) } label: {
@@ -255,7 +309,7 @@ struct TrackRow: View {
 /// The row under the finger lights up at once and goes out softly.
 struct RowPress: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.background(.white.opacity(configuration.isPressed ? 0.09 : 0)).animation(configuration.isPressed ? nil : .easeOut(duration: 0.35), value: configuration.isPressed)
+        configuration.label.environment(\.held, configuration.isPressed).background(.white.opacity(configuration.isPressed ? 0.09 : 0)).animation(configuration.isPressed ? nil : .easeOut(duration: 0.35), value: configuration.isPressed)
     }
 }
 

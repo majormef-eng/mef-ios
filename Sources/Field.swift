@@ -41,12 +41,11 @@ private final class FieldRenderer: Painter {
     /// what the page asks for; everything else belongs to the thread that draws
     struct Wish { var brand = SIMD4<Float>(1, 0.62, 0.81, 1), playing = false, hero = false, snow = false, mode = -1 }
     let wish = OSAllocatedUnfairLock(initialState: Wish())
-    private let line: MTLCommandQueue, points: MTLRenderPipelineState, ocean: MTLRenderPipelineState
-    private var from = -1, to = -1, changed = 0.0, ear = Pulse.Ear()
-    private var last = 0.0, clock = 6.0, pace = 0.5, bass = 0.0, kick = 0.0
-
-    init?(_ device: MTLDevice) {
-        guard let line = device.makeCommandQueue(), let lib = device.makeDefaultLibrary() else { return nil }
+    private let line: MTLCommandQueue
+    /// How the lights are drawn: made once, by the first picture, on the thread of the pictures. A page that opens never waits for it.
+    private struct Kit { let points: MTLRenderPipelineState, ocean: MTLRenderPipelineState }
+    private static let kit: Kit? = {
+        guard let device = MTLCreateSystemDefaultDevice(), let lib = device.makeDefaultLibrary() else { return nil }
         func make(_ v: String, _ f: String) -> MTLRenderPipelineState? {
             let d = MTLRenderPipelineDescriptor()
             d.vertexFunction = lib.makeFunction(name: v)
@@ -59,8 +58,12 @@ private final class FieldRenderer: Painter {
             do { return try device.makeRenderPipelineState(descriptor: d) } catch { Log.add("field \(f): \(error.localizedDescription)"); return nil }
         }
         guard let points = make("fieldVertex", "fieldFragment"), let ocean = make("wholeVertex", "oceanFragment") else { return nil }
-        self.line = line; self.points = points; self.ocean = ocean
-    }
+        return Kit(points: points, ocean: ocean)
+    }()
+    private var from = -1, to = -1, changed = 0.0, ear = Pulse.Ear()
+    private var last = 0.0, clock = 6.0, pace = 0.5, bass = 0.0, kick = 0.0
+
+    init?(_ device: MTLDevice) { guard let line = device.makeCommandQueue() else { return nil }; self.line = line }
     private func show(_ mode: Int) {
         guard mode != to else { return }
         from = to < 0 ? mode : to
@@ -70,7 +73,7 @@ private final class FieldRenderer: Painter {
     }
     func paint(_ drawable: CAMetalDrawable) {
         let w = wish.withLock { $0 }
-        guard w.mode >= 0, let buffer = line.makeCommandBuffer() else { return }
+        guard w.mode >= 0, let kit = FieldRenderer.kit, let buffer = line.makeCommandBuffer() else { return }
         show(w.mode)
         let brand = w.brand, playing = w.playing, hero = w.hero, snow = w.snow, pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
@@ -91,11 +94,11 @@ private final class FieldRenderer: Painter {
         u.sea = to == 2 ? (from == 2 ? 1 : max(0, blend * 2 - 1)) : from == 2 ? max(0, 1 - blend * 3) : 0
         let size = MemoryLayout<FieldUniforms>.stride
         if u.sea > 0 {
-            e.setRenderPipelineState(ocean)
+            e.setRenderPipelineState(kit.ocean)
             e.setFragmentBytes(&u, length: size, index: 0)
             e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         }
-        e.setRenderPipelineState(points)
+        e.setRenderPipelineState(kit.points)
         e.setVertexBytes(&u, length: size, index: 0)
         if to != 2 || blend < 1 { e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: FieldRenderer.lights) }
         if snow { e.drawPrimitives(type: .point, vertexStart: FieldRenderer.lights, vertexCount: FieldRenderer.flakes) }

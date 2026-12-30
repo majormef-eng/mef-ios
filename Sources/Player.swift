@@ -8,8 +8,8 @@ import SwiftUI
     static let shared = Player()
     enum Repeat { case off, all, one }
 
-    private(set) var queue: [Track] = []
-    private(set) var index = 0
+    private(set) var queue: [Track] = [] { didSet { Mark.plays(track?.id ?? "") } }
+    private(set) var index = 0 { didSet { Mark.plays(track?.id ?? "") } }
     private(set) var playing = false
     private(set) var buffering = false
     private(set) var duration = 0.0
@@ -228,7 +228,7 @@ import SwiftUI
         halt()
         flow?.close()
         flow = nil
-        av.replaceCurrentItem(with: nil)
+        if av.currentItem != nil { av.replaceCurrentItem(with: nil) }
         playing = play
         buffering = true
         position = from
@@ -259,10 +259,12 @@ import SwiftUI
                 }
                 if Task.isCancelled { return }
                 Log.add("sounds \(t.id) after \(Int(Date.now.timeIntervalSince(born) * 1000)) ms")
+                // iOS takes its time to give us the loudspeaker: the screen does not wait for it
+                if playing { await Task.detached(priority: .userInitiated) { try? AVAudioSession.sharedInstance().setActive(true) }.value }
+                if Task.isCancelled { return }
                 buffering = false
                 failures = 0
                 Silence.shared.plays(t)
-                if playing { try? AVAudioSession.sharedInstance().setActive(true) }
                 // in a room the common clock starts the music
                 if rooms.room != nil { rooms.align() } else if playing { start() }
                 info()

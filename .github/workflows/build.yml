@@ -79,3 +79,23 @@ jobs:
           git add -A
           git -c user.name=ci -c user.email=ci@localhost commit -qm "look"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" ci-move
+  trace:
+    if: contains(github.event.head_commit.message, '[move]') || contains(github.event.head_commit.message, '[all]')
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen generate
+      - run: xcodebuild -downloadComponent MetalToolchain || true
+      - name: Look
+        timeout-minutes: 18
+        run: bash test/tour.sh move trace
+      - name: Report
+        if: always()
+        run: |
+          mkdir -p shots && cd shots && git init -q -b ci-trace
+          { echo "commit $GITHUB_SHA"; echo "result ${{ job.status }}"; grep -hE "error:" ../sim.log | sort -u | head -60; } > log.txt 2>&1 || true
+          find . -size +95M -not -path './.git/*' -delete
+          git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "look"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" ci-trace

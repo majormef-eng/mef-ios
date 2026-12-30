@@ -28,6 +28,7 @@ struct Curtain: View {
             built = true
             moving = true
             router.covered = false
+            router.hush(on ? 520 : 400)
             let way: Animation? = router.instant ? nil : on ? .spring(duration: 0.46, bounce: 0) : .interpolatingSpring(mass: 1, stiffness: 270, damping: 32, initialVelocity: router.fall)
             withAnimation(way) { up = on; if on { router.pull = 0 } } completion: {
                 if up == router.player { moving = false; router.covered = up }

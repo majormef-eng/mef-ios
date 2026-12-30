@@ -162,6 +162,8 @@ private final class Decoder {
     private var over = false
     private var ticks: [Any] = []
     private var watch: [NSObjectProtocol] = []
+    /// where a song that is over is put away
+    private static let away = DispatchQueue(label: "away", qos: .userInitiated)
     /// what sounds now, for the wave and the 3D scene
     private let heard = OSAllocatedUnfairLock(initialState: (from: 0, samples: [Float]()))
 
@@ -170,9 +172,13 @@ private final class Decoder {
         let head = try await stream.bytes(0..<min(stream.total, 65536))
         guard let parts = Parts(head: head) else { throw APIError(message: "Другой формат") }
         self.parts = parts
-        clock.delaysRateChangeUntilHasSufficientMediaData = false
-        renderer.audioTimePitchAlgorithm = .timeDomain
-        clock.addRenderer(renderer)
+        let clock = clock, renderer = renderer
+        // these three wait for iOS's sound service: not on the screen's thread
+        await Task.detached(priority: .userInitiated) {
+            clock.delaysRateChangeUntilHasSufficientMediaData = false
+            renderer.audioTimePitchAlgorithm = .timeDomain
+            clock.addRenderer(renderer)
+        }.value
         ticks.append(clock.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 10), queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } })
         let heard = heard, rate = parts.rate
         ticks.append(clock.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 60), queue: DispatchQueue(label: "pulse")) { t in
@@ -189,10 +195,10 @@ private final class Decoder {
     func close() {
         pump?.cancel(); again?.cancel()
         clock.rate = 0
-        ticks.forEach(clock.removeTimeObserver)
-        ticks = []
         watch.forEach(NotificationCenter.default.removeObserver)
-        renderer.flush()
+        let clock = clock, renderer = renderer, old = ticks
+        ticks = []
+        Flow.away.async { old.forEach(clock.removeTimeObserver); renderer.flush() }
     }
 
     func play() { wanted = true; if over { seek(0) } else if !waiting { clock.rate = speed } }

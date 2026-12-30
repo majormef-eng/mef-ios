@@ -34,18 +34,22 @@ final class Silk: Painter {
     struct Wish { var playing = false, swell = 1.0, next: MTLTexture? }
     let wish = OSAllocatedUnfairLock(uncheckedState: Wish())
     private let device: MTLDevice
-    private let line: MTLCommandQueue, state: MTLRenderPipelineState
+    private let line: MTLCommandQueue
+    /// made once, on the thread of the pictures
+    private static let state: MTLRenderPipelineState? = {
+        let d = MTLRenderPipelineDescriptor()
+        guard let device = MTLCreateSystemDefaultDevice(), let lib = device.makeDefaultLibrary() else { return nil }
+        d.vertexFunction = lib.makeFunction(name: "quadVertex")
+        d.fragmentFunction = lib.makeFunction(name: "silkFragment")
+        d.colorAttachments[0].pixelFormat = .bgra8Unorm
+        return try? device.makeRenderPipelineState(descriptor: d)
+    }()
     private var old: MTLTexture?, new: MTLTexture?
     private var changed = 0.0, last = 0.0, clock = 4.0, pace = 0.22
 
     init?(_ device: MTLDevice) {
-        let d = MTLRenderPipelineDescriptor()
-        guard let line = device.makeCommandQueue(), let lib = device.makeDefaultLibrary() else { return nil }
-        d.vertexFunction = lib.makeFunction(name: "quadVertex")
-        d.fragmentFunction = lib.makeFunction(name: "silkFragment")
-        d.colorAttachments[0].pixelFormat = .bgra8Unorm
-        guard let state = try? device.makeRenderPipelineState(descriptor: d) else { return nil }
-        self.device = device; self.line = line; self.state = state
+        guard let line = device.makeCommandQueue() else { return nil }
+        self.device = device; self.line = line
     }
     func show(_ p: Cloth) {
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: p.w, height: p.h, mipmapped: false)
@@ -57,7 +61,7 @@ final class Silk: Painter {
         let w = wish.withLockUnchecked { $0 }, playing = w.playing, now = CACurrentMediaTime(), dt = min(0.1, max(0, now - last))
         // one change after another: a song skipped quickly does not make the colours jump
         if let next = w.next, next !== new, old == nil || now - changed > 0.9 { old = new; new = next; changed = now }
-        guard let new, let buffer = line.makeCommandBuffer() else { return }
+        guard let new, let state = Silk.state, let buffer = line.makeCommandBuffer() else { return }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
         pass.colorAttachments[0].loadAction = .dontCare; pass.colorAttachments[0].storeAction = .store

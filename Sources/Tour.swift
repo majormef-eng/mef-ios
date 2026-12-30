@@ -26,7 +26,7 @@ import SwiftUI
         player.play(chart)
         try? await Task.sleep(for: .seconds(5))
         func film(_ name: String, _ seconds: Double = 1.6, _ run: () -> Void) async {
-            let f = Frames(); f.start(); print("MOVE \(name) at \(Int(CACurrentMediaTime() * 1000) - began) ms"); run()
+            let f = Frames(); f.start(); print("MOVE \(name) at \(Int(CACurrentMediaTime() * 1000) - began) ms, clock \(Int(Date.now.timeIntervalSince1970 * 1000))"); fflush(stdout); run()
             try? await Task.sleep(for: .seconds(seconds)); f.stop(); print("FRAMES \(name): \(f.report)"); fflush(stdout)
         }
         // pages nobody has seen yet: their songs and covers come while the page is moving in
@@ -78,7 +78,7 @@ import SwiftUI
         @objc private func tick() { seen.append(CACurrentMediaTime()) }
         var report: String {
             let gaps = zip(seen.dropFirst(), seen).map { ($0 - $1) * 1000 }
-            return "\(seen.count) frames, longest gap \(Int(gaps.max() ?? 0)) ms, over 34 ms: \(gaps.filter { $0 > 34 }.count), over 50 ms: \(gaps.filter { $0 > 50 }.count)"
+            return "\(seen.count) frames, longest gap \(Int(gaps.max() ?? 0)) ms, over 20 ms: \(gaps.filter { $0 > 20 }.count), over 34 ms: \(gaps.filter { $0 > 34 }.count), over 50 ms: \(gaps.filter { $0 > 50 }.count)"
         }
     }
     /// the page in front, held by a finger that is not there

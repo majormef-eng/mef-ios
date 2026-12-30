@@ -23,4 +23,4 @@ fetch() {
 }
 if echo "$said" | grep -qE '\[(look|stream|note|all)\]'; then fetch ci-look; fi
 # the film lies in a folder of its own
-if echo "$said" | grep -qE '\[(move|all)\]'; then fetch ci-move move; fi
+if echo "$said" | grep -qE '\[(move|all)\]'; then fetch ci-move move; fetch ci-trace trace; fi

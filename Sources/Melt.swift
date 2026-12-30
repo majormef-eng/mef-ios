@@ -19,17 +19,25 @@ extension Images {
     func ready(_ url: String, melted shape: Shape) -> Melted? { melts.object(forKey: "\(shape.rawValue) \(url)" as NSString)?.value }
     func melt(_ url: String, _ shape: Shape) async -> Melted? {
         if let m = ready(url, melted: shape) { return m }
-        guard !url.isEmpty, let full = await load(url, shape == .page ? 1200 : 600) else { return nil }
-        return await bake(full, url, shape)
-    }
-    /// Out of whatever is already here, at once: a page moves in with its cover and its colours on it, nothing appears on it later.
-    func soon(_ url: String) -> Melted? {
         if url.isEmpty { return nil }
-        if let m = ready(url, melted: .page) ?? ready(url, melted: .sketch) { return m }
-        guard let small = best(url), let made = Images.make(small, .sketch) else { return nil }
-        melts.setObject(Box(made), forKey: "sketch \(url)" as NSString, cost: 1 << 20)
+        let key = "\(shape.rawValue) \(url)"
+        if let running = making[key] { return await running.value }
+        let task = Task { () -> Melted? in
+            var from = best(url)
+            // a sketch is made of whatever is already here
+            if shape != .sketch { from = await load(url, shape == .page ? 1200 : 600) }
+            guard let from else { return nil }
+            return await bake(from, url, shape)
+        }
+        making[key] = task
+        let made = await task.value
+        making[key] = nil
         return made
     }
+    /// What is ready: a page moves in with its cover and its colours on it. Nothing is ever made here, on the screen's thread.
+    func soon(_ url: String) -> Melted? { url.isEmpty ? nil : ready(url, melted: .page) ?? ready(url, melted: .sketch) }
+    /// a finger lies on this cover: its page will need it in a moment
+    func foresee(_ url: String) { if !url.isEmpty, soon(url) == nil { Task { _ = await melt(url, .sketch) } } }
     private func bake(_ image: UIImage, _ url: String, _ shape: Shape) async -> Melted? {
         guard let made = await Task.detached(priority: .userInitiated, operation: { Images.make(image, shape) }).value else { return nil }
         melts.setObject(Box(made), forKey: "\(shape.rawValue) \(url)" as NSString, cost: shape == .page ? 6 << 20 : 1 << 20)
@@ -141,18 +149,21 @@ extension Images {
         return Cloth(bytes: out, w: w, h: h)
     }
     nonisolated private static func soften(_ from: [Float], _ w: Int, _ h: Int, _ r: Int, across: Bool) -> [Float] {
-        var out = from
         let lines = across ? h : w, long = across ? w : h, step = across ? 1 : w
-        for l in 0..<lines {
-            let base = across ? l * w : l
-            var sum: Float = 0
-            for k in -r...r { sum += from[base + min(long - 1, max(0, k)) * step] }
-            for i in 0..<long {
-                out[base + i * step] = sum / Float(r * 2 + 1)
-                sum += from[base + min(long - 1, i + r + 1) * step] - from[base + max(0, i - r) * step]
+        return from.withUnsafeBufferPointer { from in
+            [Float](unsafeUninitializedCapacity: from.count) { out, count in
+                for l in 0..<lines {
+                    let base = across ? l * w : l
+                    var sum: Float = 0
+                    for k in -r...r { sum += from[base + min(long - 1, max(0, k)) * step] }
+                    for i in 0..<long {
+                        out[base + i * step] = sum / Float(r * 2 + 1)
+                        sum += from[base + min(long - 1, i + r + 1) * step] - from[base + max(0, i - r) * step]
+                    }
+                }
+                count = from.count
             }
         }
-        return out
     }
     /// a cover in one colour, for the tile of a genre
     func tile(_ url: String, _ hex: Int) async -> UIImage? {
@@ -202,10 +213,13 @@ struct Plate: UIViewRepresentable {
 }
 final class PlateView: UIView {
     private var shown: UIImage?
+    private let born = CACurrentMediaTime()
     override init(frame: CGRect) { super.init(frame: frame); isUserInteractionEnabled = false; layer.contentsGravity = .resize }
     required init?(coder: NSCoder) { nil }
     func show(_ image: UIImage?, _ soft: Double) {
         guard image !== shown else { return }
+        // the page has only begun to move: its picture is simply there
+        let soft = shown == nil && CACurrentMediaTime() - born < 0.25 ? 0 : soft
         shown = image
         CATransaction.begin(); CATransaction.setDisableActions(true)
         if soft > 0, window != nil {
@@ -224,7 +238,10 @@ struct Glow: View {
     @State private var done: (url: String, image: UIImage)?
     var body: some View {
         Plate(image: done?.url == url ? done?.image : Images.shared.soon(url)?.glow ?? done?.image).background(.black)
-            .task(id: url) { if !url.isEmpty, let m = await Images.shared.melt(url, .page), !Task.isCancelled { done = (url, m.glow) } }
+            .task(id: url) {
+                if Images.shared.soon(url) == nil, let s = await Images.shared.melt(url, .sketch), !Task.isCancelled { done = (url, s.glow) }
+                if let m = await Images.shared.melt(url, .page), !Task.isCancelled { done = (url, m.glow) }
+            }
             .accessibilityHidden(true)
     }
 }
@@ -247,7 +264,10 @@ struct Top: View {
                     return v.scaleEffect((h + max(0, y)) / h, anchor: .bottom)
                 }
             }
-            .task(id: url) { if !url.isEmpty, let m = await Images.shared.melt(url, .page), !Task.isCancelled { done = (url, m.picture) } }
+            .task(id: url) {
+                if Images.shared.soon(url) == nil, let s = await Images.shared.melt(url, .sketch), !Task.isCancelled { done = (url, s.picture) }
+                if let m = await Images.shared.melt(url, .page), !Task.isCancelled { done = (url, m.picture) }
+            }
             .accessibilityHidden(true)
     }
 }
@@ -258,6 +278,7 @@ struct Pick<Words: View>: View {
     var width: CGFloat = 206
     @ViewBuilder let words: Words
     @State private var melted: Melted?
+    @Environment(\.held) private var held
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             Look.surface
@@ -269,5 +290,6 @@ struct Pick<Words: View>: View {
         }
         .frame(width: width, height: width * 1.33).clipShape(.rect(cornerRadius: 18)).overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.12), lineWidth: 0.6) }.contentShape(.rect)
         .task(id: cover) { if melted == nil, let m = await Images.shared.melt(cover, .card) { withAnimation(.easeOut(duration: 0.25)) { melted = m } } }
+        .onChange(of: held) { if held { Images.shared.foresee(cover) } }
     }
 }
