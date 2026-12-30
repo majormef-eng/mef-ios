@@ -14,8 +14,9 @@ import SwiftUI
     private init() {
         let d = UserDefaults.standard, phone = Locale.preferredLanguages.first.map { String($0.prefix(2)) } ?? "ru"
         // who had the app before keeps the language it had
-        code = d.string(forKey: "language") ?? (d.bool(forKey: "onboarded") ? "ru" : Lang.all.contains { $0.0 == phone } ? phone : "en")
-        words = Lang.read(code)
+        let first = d.string(forKey: "language") ?? (d.bool(forKey: "onboarded") ? "ru" : Lang.all.contains { $0.0 == phone } ? phone : "en")
+        words = Lang.read(first)
+        code = first
     }
     func use(_ code: String) {
         guard code != self.code else { return }
