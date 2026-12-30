@@ -9,7 +9,7 @@ import SwiftUI
     static func run() async {
         guard let kind = ProcessInfo.processInfo.environment["MEF_TOUR"] else { return }
         let path = ProcessInfo.processInfo.environment["MEF_STREAM"] ?? ""
-        if kind == "stream" { await stream(path) } else if kind == "note" { await sung(path) } else if kind == "move" { await move(path) } else { await look(path) }
+        if kind == "stream" { await stream(path) } else if kind == "note" { await sung(path) } else if kind == "move" { await move(path) } else if kind == "site" { await site(path) } else { await look(path) }
         print("TOUR DONE"); fflush(stdout)
     }
     /// what moves, one thing after another, while the screen is filmed; every motion says how even its frames came
@@ -72,6 +72,77 @@ import SwiftUI
         await film("again", 1.4) { router.player = true }
         // a finger draws it down a little and lets it go, then all the way
         await film("draw", 1.6) { Task { for i in 0..<30 { router.pull = CGFloat(i) * 9; try? await Task.sleep(for: .milliseconds(12)) }; router.fall = 2; router.player = false } }
+    }
+    /// The pictures and the short films for the page of the app. Whoever takes them answers with a file in MEF_FLAGS, so that
+    /// nothing goes on before a picture is taken.
+    private static func site(_ path: String) async {
+        let store = Store.shared, router = Router.shared, player = Player.shared, flags = URL(filePath: ProcessInfo.processInfo.environment["MEF_FLAGS"] ?? "/tmp")
+        func pause(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+        func tell(_ word: String, _ name: String) async {
+            print("\(word) \(name)"); fflush(stdout)
+            let f = flags.appending(path: "\(word)-\(name)").path()
+            for _ in 0..<150 where !FileManager.default.fileExists(atPath: f) { await pause(0.1) }
+        }
+        func shot(_ name: String, _ wait: Double = 1.6) async { await pause(wait); await tell("SHOT", name); await pause(0.2) }
+        for _ in 0..<80 where store.chart.isEmpty || store.albums.count < 6 { await pause(0.25) }
+        store.winterOn = false; store.powerAsked = true
+        store.onboarded = false; await shot("welcome", 6)
+        store.onboarded = true; await pause(3)
+        let chart = store.chart, want = ["See You Again", "Duvet", "Dark Red", "No One Noticed", "Loser", "Bad Habit", "Fever", "My Love Mine All Mine", "back to friends", "Cigarettes out the Window", "Harvey", "Sweater Weather", "NIGHTS LIKE THIS", "Loverboy", "As It Was", "Notion", "nuts", "Do I Wanna Know?", "LEGACY", "End of Beginning", "Babydoll", "Superpowers"]
+        let mine = want.compactMap { w in chart.first { $0.title == w } }
+        guard mine.count > 12, let data = try? Data(contentsOf: URL(filePath: path)) else { print("SITE too few songs \(mine.count)"); return }
+        store.user = User(JSON(["id": "nastya", "username": "nastya", "displayName": "Настя", "avatar": mine[1].cover]))
+        store.forYou = mine; store.likes = mine; store.history = Array(mine.dropFirst(4)) + Array(mine.prefix(4)); store.unread = 0
+        store.playlists = zip(["В дорогу", "Ночью", "На повторе", "Зал", "Дача", "Дождь"], [0, 4, 1, 6, 9, 3]).compactMap { n, i in Playlist(JSON(["id": "p\(i)", "title": n, "cover": mine[i].cover, "count": 18 + i * 7])) }
+        store.mixes = [4, 1, 2, 5, 9].map { i in Mix(id: mine[i].artist, title: mine[i].artist, cover: mine[i].cover, names: [mine[i + 1].artist, mine[i + 2].artist].joined(separator: ", ")) }
+        store.found = [mine[1], mine[5], mine[7], mine[3], mine[9]].enumerated().map { n, t in Found(kind: n % 2 == 0 ? .artist : .album, id: "f\(n)", title: n % 2 == 0 ? t.artist : t.albumTitle, cover: t.cover) }
+        words.friends = zip(["Лёша", "Дима", "Соня", "Макс", "Аня"], [0, 5, 3, 7, 1]).map { n, i in Person(JSON(["id": n, "username": n.lowercased(), "displayName": n, "avatar": mine[(i + 9) % mine.count].cover, "relation": "friend", "nowPlaying": mine[i].body])) }
+        // the test sound is one tone: the line shows a song as it usually looks
+        for t in mine {
+            let seed = Double(t.id.utf8.reduce(0) { ($0 * 31 + Int($1)) % 9973 }), at = URL.cachesDirectory.appending(path: "waves").appending(path: Store.fileName(t.id))
+            try? FileManager.default.createDirectory(at: at.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? Data((0..<Waves.bars).map { i -> UInt8 in
+                let x = Double(i) / Double(Waves.bars), part = 0.35 + 0.3 * sin(x * .pi) + (sin(x * 19 + seed) > 0.1 ? 0.24 : 0), grain = 0.62 + 0.38 * abs(sin(Double(i) * 12.9898 + seed))
+                return UInt8(255 * max(0.08, min(1, part * grain * min(1, x * 12 + 0.2) * min(1, (1 - x) * 9 + 0.12))))
+            }).write(to: at)
+            if let s = try? Stream(total: data.count, target: Player.cache.appending(path: Store.fileName(t.id) + ".m4a"), read: { r in data.subdata(in: r) }) { player.inject(t, s) }
+            _ = await Images.shared.melt(t.cover, .page)
+        }
+        player.play(mine); await pause(3); player.seek(71)
+        for (v, n) in [(2, "home"), (1, "home-planet"), (3, "home-galaxy"), (0, "home-eye"), (4, "home-heart")] { store.visual = v; await shot(n, 3) }
+        store.visual = 2
+        router.home = [.likes]; await shot("likes", 3)
+        for (n, a) in store.albums.prefix(6).enumerated() { router.home = [.album(a.id, a.title, a.cover)]; await shot("album\(n)", 4) }
+        router.home = [.artist(mine[1].artistId, mine[1].artist, "")]; await shot("artist", 7)
+        router.home = [.settings]; await shot("settings", 2.5); pull(330); await shot("settings-low", 1)
+        router.home = [.looks]; await shot("looks", 3); pull(330); await shot("looks-low", 1.5)
+        Sound.shared.now = SoundSettings(enabled: true, boost: 1.2, bass: 5, bands: [4, 3, 1, -1, -2, 0, 2, 3, 4, 4], preset: "rock")
+        router.home = [.sound]; await shot("sound", 3); Sound.shared.now = SoundSettings()
+        router.home = [.storage]; await shot("storage", 2); router.home = [.importing]; await shot("import", 2.5); router.home = []
+        store.powerAsked = false; await shot("power", 3); store.powerAsked = true; await pause(1)
+        router.tab = .friends; await shot("friends", 3); router.tab = .library; await shot("library", 3)
+        router.tab = .search; await shot("search", 9); words.query = "tame impala"; await shot("results", 8); words.query = ""; router.search = []; router.tab = .home; await pause(1.5)
+        store.asked = Asked(track: mine[0]); await shot("actions", 1.6); store.asked = nil; await pause(1)
+        for (n, i) in [0, 1, 2, 4, 3].enumerated() { player.play(mine, at: i); await pause(2); player.seek(64); if n == 0 { router.player = true }; await shot("player\(n)", 3) }
+        // the words of a song with a time for every letter, in the middle of a line
+        var sung: [LyricLine] = []
+        for i in [0, 6, 16, 18] {
+            guard sung.isEmpty, let o = try? await API.shared.get("lyrics", Store.lyricsQuery(mine[i])), !o["words"].list.isEmpty else { continue }
+            sung = LyricLine.staged(Lyrics(o).lines); player.play(mine, at: i); await pause(2)
+        }
+        if sung.count > 12, let line = sung.dropFirst(8).first(where: { $0.words.count > 4 && !$0.note }) {
+            player.seek(Double(line.start) / 1000 - 3); words.lyrics = true; await pause(3 + Double(line.end - line.start) / 1000 * 0.55); player.pause(); await shot("words", 1.2)
+            player.seek(Double(line.start) / 1000 - 2); await pause(1); player.resume(); await pause(1.2)
+            await tell("FILM", "words"); await pause(10); await tell("CUT", "words")
+        }
+        words.lyrics = false; await pause(1); words.queue = true; await shot("queue", 2); words.queue = false; await pause(1)
+        player.play(mine, at: 1); await pause(2); player.seek(42); router.player = false; await pause(2)
+        await tell("FILM", "player"); await pause(0.7); router.player = true; await pause(2.6); player.next(); await pause(1.9); player.next(); await pause(1.9); player.next(); await pause(2.2); router.player = false; await pause(1); await tell("CUT", "player")
+        for a in store.albums.prefix(3) { Images.shared.foresee(a.cover) }
+        await tell("FILM", "browse"); await pause(1.2); glide(0, 760, 1.6); await pause(2.2); glide(760, 0, 1.4); await pause(1.7)
+        if let a = store.albums.dropFirst(2).first { router.open(.album(a.id, a.title, a.cover)); await pause(2.4); glide(0, 330, 1.2); await pause(1.8); router.home = []; await pause(1.2) }
+        await tell("CUT", "browse")
+        await tell("FILM", "figures"); for v in [1, 3, 4, 0, 2] { await pause(1.1); store.visual = v; await pause(1.9) }; await tell("CUT", "figures")
     }
     /// the page in front goes from one place to another, evenly, like after a throw
     private static func glide(_ from: CGFloat, _ to: CGFloat, _ seconds: Double) {

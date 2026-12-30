@@ -21,6 +21,6 @@ fi
 fetch() {
   wait_for "$1"; out="build/look-${head:0:7}"; mkdir -p "$out/$2"; git archive "origin/$1" | tar -x -C "$out/$2"; echo "$out/$2"
 }
-if echo "$said" | grep -qE '\[(look|stream|note|all)\]'; then fetch ci-look; fi
+if echo "$said" | grep -qE '\[(look|stream|note|site|all)\]'; then fetch ci-look; fi
 # the film lies in a folder of its own
 if echo "$said" | grep -qE '\[(move|all)\]'; then fetch ci-move move; fetch ci-trace trace; fi
