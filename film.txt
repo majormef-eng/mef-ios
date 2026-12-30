@@ -1,0 +1,10 @@
+-rw-r--r--@ 1 runner  staff  153394046 Dec 30 12:02 film.mp4
+
+shots/:
+total 299616
+drwxr-xr-x   6 runner  staff       192 Dec 30 12:03 .
+drwxr-xr-x  26 runner  staff       832 Dec 30 12:02 ..
+-rw-r--r--   1 runner  staff         0 Dec 30 12:03 film.txt
+-rw-r--r--   1 runner  staff  94371840 Dec 30 12:03 move.mp4.aa
+-rw-r--r--   1 runner  staff  59022206 Dec 30 12:03 move.mp4.ab
+-rw-r--r--   1 runner  staff      5624 Dec 30 12:02 tour.txt
