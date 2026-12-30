@@ -50,6 +50,7 @@ struct NewYear: View {
     @MainActor static var shift: TimeInterval = 0
     @State private var seen = true
     @State private var salute: Date?
+    @State private var bare = false
     /// the board sways a little, so that its depth is seen
     @State private var lean = false
     @Environment(\.accessibilityReduceMotion) private var still
@@ -86,7 +87,9 @@ struct NewYear: View {
     }
     private func fire() {
         let at = Date.now
-        salute = at
+        salute = at; bare = true
+        // the number itself stands before the last sparks have left it
+        Task { try? await Task.sleep(for: .seconds(5.6)); if salute == at { bare = false } }
         Task { try? await Task.sleep(for: .seconds(9)); if salute == at { salute = nil } }
     }
     @ViewBuilder private func board(_ now: Date, _ year: Int) -> some View {
@@ -129,7 +132,7 @@ struct NewYear: View {
         VStack(spacing: 4) {
             Text(tr("С Новым \(String(year)) годом!")).font(.bold(22)).tracking(-0.4).multilineTextAlignment(.center)
             // while the snow makes the number, the number itself comes slowly after it
-            Solid(text: String(year), size: 78).frame(height: 92).opacity(salute != nil && !calm ? 0 : 1).animation(.easeInOut(duration: 1.6), value: salute != nil)
+            Solid(text: String(year), size: 78).frame(height: 92).opacity(bare && !calm ? 0 : 1).animation(.easeInOut(duration: 1.2), value: bare)
         }.padding(.top, 6)
     }
 }
@@ -150,7 +153,7 @@ private struct Flap: View {
     @State private var old: Int?
     @State private var turn = 2.0
     var body: some View {
-        FlapFace(n: n, before: old ?? n, turn: turn).frame(maxWidth: 38)
+        FlapFace(n: n, before: old ?? n, turn: turn).frame(maxWidth: 36)
             .onChange(of: n) { was, _ in
                 guard !calm else { return }
                 old = was; turn = 0
@@ -225,7 +228,7 @@ private struct Snowburst: View {
         TimelineView(.animation) { c in
             Canvas { g, size in
                 guard let flake = g.resolveSymbol(id: 0) else { return }
-                let t = c.date.timeIntervalSince(from), middle = CGPoint(x: size.width / 2, y: size.height * 0.56), wide = min(size.width - 150, 290)
+                let t = c.date.timeIntervalSince(from), middle = CGPoint(x: size.width / 2, y: size.height * 0.615), wide = min(size.width - 150, 228)
                 func part(_ x: Double) -> Double { let v = min(1, max(0, x)); return v * v * (3 - 2 * v) }
                 func chance(_ i: Int, _ k: Int) -> Double { let v = sin(Double(i * 131 + k * 317) * 12.9898) * 43758.5453; return v - v.rounded(.down) }
                 for (i, goal) in goals.enumerated() {

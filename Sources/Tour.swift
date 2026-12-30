@@ -20,7 +20,7 @@ import SwiftUI
         let chart = store.chart
         guard chart.count > 40 else { return }
         func person(_ n: String, _ i: Int) -> [String: Any] { ["id": "00000000-0000-0000-0000-00000000000\(i)", "username": n, "displayName": n.capitalized, "avatar": chart[i + 10].cover, "relation": "friend"] }
-        let star = chart.first { !$0.artistId.isEmpty && !$0.artist.contains(",") } ?? chart[0], several = chart.first { $0.artist.contains(", ") } ?? chart[1], face = ["id": star.artistId, "name": star.artist, "cover": star.cover]
+        let star = chart.first { !$0.artistId.isEmpty && !$0.artist.contains(",") } ?? chart[0], several = chart.first { $0.artist.contains(", ") && !$0.artist.contains(", The") } ?? chart[1], face = ["id": star.artistId, "name": star.artist, "cover": star.cover]
         store.user = User(JSON(["id": Person.projectOwner, "username": "mef", "displayName": "MEF", "avatar": chart[7].cover, "artists": [face]]))
         store.likes = Array(chart[3..<30]); store.history = Array(chart[8..<28]); store.requests = 3
         store.stars = chart.prefix(5).map { Star(id: $0.artistId, name: $0.artist, cover: $0.cover) }
@@ -48,14 +48,15 @@ import SwiftUI
         router.home = []; store.people = several; await shot("n04-people", 4); store.people = nil; try? await Task.sleep(for: .seconds(1))
         store.asked = Asked(track: several); await shot("n04b-actions"); store.asked = nil; try? await Task.sleep(for: .seconds(1))
         store.cleaning = chart[5]; await shot("n05-clean"); store.cleaning = nil; try? await Task.sleep(for: .seconds(1))
+        
         router.home = [.requests]; await shot("n06-requests", 2.5)
         router.home = [.access]; await shot("n07-access", 2.5)
         router.home = [.studio(star.artistId, star.artist, star.cover)]; await shot("n08-studio", 3); pull(420); await shot("n08b-studio-low")
         router.home = [.playlist("p9", "Ночью", "")]; await shot("n09-mine", 3)
-        router.home = [.playlist("p7", "Чужой", "")]; await shot("n09b-other", 3)
+        router.home = []; try? await Task.sleep(for: .seconds(0.8)); router.home = [.playlist("p7", "Чужой", "")]; await shot("n09b-other", 3)
         router.home = [.settings]; await shot("n10-settings"); router.home = [.language]; await shot("n10b-languages"); router.home = []
         router.tab = .friends; await shot("n11-friends", 3); router.tab = .library; await shot("n12-library", 2); pull(620); await shot("n12b-library-low"); pull(0)
-        router.tab = .search; words.query = "arctic"; await shot("n13-search", 8); words.query = ""; try? await Task.sleep(for: .seconds(1))
+        router.tab = .search; try? await Task.sleep(for: .seconds(2)); words.query = "arctic"; await shot("n13-search", 8); words.query = ""; try? await Task.sleep(for: .seconds(1))
         router.tab = .home
         for code in ["de", "zh", "kk", "fr"] {
             Lang.shared.use(code); router.home = []; await shot("n20-\(code)-home", 2); router.home = [.settings]; await shot("n21-\(code)-settings"); router.home = [.requests]; await shot("n22-\(code)-requests", 2)

@@ -122,7 +122,7 @@ private struct Hero: View {
             }
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(tr("Моя волна")).font(.hero(32)).tracking(-1.1).foregroundStyle(.white)
+                    Text(tr("Моя волна")).font(.hero(32)).tracking(-1.1).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.65)
                     Text(like).font(.body(15)).tracking(-0.2).foregroundStyle(.white.opacity(0.64)).lineLimit(1)
                 }
                 Spacer(minLength: 0)
