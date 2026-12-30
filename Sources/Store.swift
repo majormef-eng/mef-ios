@@ -17,6 +17,8 @@ import SwiftUI
     var many: Many?
     var people: Track?
     var cleaning: Track?
+    /// a link that is given away in the window of iOS
+    var shared: URL?
     /// songs with bleeps that wait for the owner
     var requests = 0
     var playlists: [Playlist] = []

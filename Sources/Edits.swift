@@ -93,6 +93,22 @@ extension Store {
             } catch { likes = before; say(error.localizedDescription) }
         }
     }
+    /// a song that came as a link: it plays, and the player is open
+    func open(link code: String) {
+        guard code.count == 8 else { return }
+        onboarded = true
+        attempt {
+            guard let t = Track(try await API.shared.get("tracks/link/" + code)) else { throw APIError(message: tr("Эта песня больше недоступна")) }
+            Player.shared.play([t])
+            Router.shared.player = true
+        }
+    }
+    func share(_ t: Track) {
+        attempt { [self] in
+            guard let u = URL(string: try await API.shared.post("tracks/link", ["track": t.body])["link"].str) else { throw APIError(message: tr("Ошибка сервера")) }
+            shared = u
+        }
+    }
     /// what the server wants to say once: a song was replaced, a page of an artist was opened
     func tell(_ news: [JSON]) {
         guard !news.isEmpty else { return }

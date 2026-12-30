@@ -111,6 +111,7 @@ enum Page: Hashable {
             .onOpenURL { url in
                 if url.isFileURL { Task { await store.importFiles([url]) } }
                 // mef://playlist/<id>, from the page of a shared playlist
+                else if url.scheme == "mef", url.host() == "track" { store.open(link: url.lastPathComponent) }
                 else if url.scheme == "mef", url.host() == "playlist", UUID(uuidString: url.lastPathComponent) != nil { Router.shared.open(.playlist(url.lastPathComponent.lowercased(), "", "")) }
             }
         }

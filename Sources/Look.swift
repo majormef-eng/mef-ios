@@ -331,6 +331,7 @@ private struct TrackSheet: ViewModifier {
         .sheet(item: Binding(get: { Router.shared.player == inPlayer ? store.people : nil }, set: { if $0 == nil { store.people = nil } })) { t in
             PeopleSheet(track: t).presentationDetents([.medium, .tall]).presentationDragIndicator(.visible).sheetBack()
         }
+        .sheet(item: Binding(get: { Router.shared.player == inPlayer ? store.shared : nil }, set: { if $0 == nil { store.shared = nil } })) { SystemShare(url: $0).presentationDetents([.medium, .large]) }
         .sheet(item: Binding(get: { Router.shared.player == inPlayer ? store.cleaning : nil }, set: { if $0 == nil { store.cleaning = nil } })) { t in
             CleanSheet(track: t).presentationDetents([.height(400)]).presentationDragIndicator(.visible).sheetBack()
         }
@@ -371,6 +372,7 @@ private struct Actions: View {
                     row(tr("Играть следующим"), "text.line.first.and.arrowtriangle.forward") { close(); player.playNext(t) }
                     row(tr("Добавить в очередь"), "text.badge.plus") { close(); player.enqueue(t) }
                     if !t.isLocal, !store.playlists.isEmpty { row(tr("Добавить в плейлист"), "music.note.list") { withAnimation(.smooth(duration: 0.3)) { adding = true } } }
+                    if !t.isLocal { row(tr("Поделиться"), "square.and.arrow.up") { close(); store.share(t) } }
                     if store.isSaved(t) { row(t.isLocal ? tr("Удалить файл") : tr("Удалить загрузку"), "trash") { close(); store.removeDownload(t) } }
                     else { row(tr("Скачать"), "arrow.down.circle") { if store.isOwner { withAnimation(.smooth(duration: 0.3)) { saving = true } } else { close(); store.download(t) } } }
                     if store.isOwner, store.isSaved(t) { row(tr("Сохранить файлом"), "square.and.arrow.up") { close(); store.handOut(t) } }
