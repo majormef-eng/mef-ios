@@ -7,7 +7,7 @@ import SwiftUI
     static let shared = Rooms()
     struct Room: Equatable {
         var code: String, host: Bool, count: Int
-        var volume = 100, status = "Подключение…", running = false, held = false
+        var volume = 100, status = tr("Подключение…"), running = false, held = false
     }
     private(set) var room: Room?
     private(set) var error = ""
@@ -55,7 +55,7 @@ import SwiftUI
                 try await sync()
             } catch is CancellationError {} catch {
                 self.error = error.localizedDescription
-                if room != nil { Store.shared.say("Комната закрыта") }
+                if room != nil { Store.shared.say(tr("Комната закрыта")) }
                 leave()
             }
             busy = false
@@ -79,7 +79,7 @@ import SwiftUI
     func toggle() {
         guard var r = room else { return }
         if r.host { player.track == nil ? player.playWave() : publish(!desired); return }
-        guard r.running else { Store.shared.say("Воспроизведение запускает ведущий"); return }
+        guard r.running else { Store.shared.say(tr("Воспроизведение запускает ведущий")); return }
         r.held.toggle()
         room = r
         if r.held { player.roomPause() } else { align() }
@@ -101,7 +101,7 @@ import SwiftUI
         target = max(0, at ?? player.time)
         player.roomHold(desired)
         room?.running = desired
-        room?.status = desired ? "Подготовка…" : "Пауза"
+        room?.status = desired ? tr("Подготовка…") : tr("Пауза")
         send(volumeOnly: false)
     }
     private func send(volumeOnly: Bool) {
@@ -123,7 +123,7 @@ import SwiftUI
                 } catch {
                     if Task.isCancelled { return }
                     attempts += 1
-                    if attempts >= 3 { self.error = error.localizedDescription; Store.shared.say("Комната закрыта: \(error.localizedDescription)"); leave(); return }
+                    if attempts >= 3 { self.error = error.localizedDescription; Store.shared.say(tr("Комната закрыта: \(error.localizedDescription)")); leave(); return }
                     if pending == nil { pending = body }
                     try? await Task.sleep(for: .milliseconds(600))
                 }
@@ -145,7 +145,7 @@ import SwiftUI
             } catch let e as APIError {
                 failures += 1
                 if e.status == 404 || failures >= 6 { throw e }
-                room?.status = "Восстанавливаем связь…"
+                room?.status = tr("Восстанавливаем связь…")
                 try await Task.sleep(for: .seconds(1))
                 continue
             }
@@ -173,8 +173,8 @@ import SwiftUI
             r.count = reply["count"].int
             r.volume = reply["volume"].int
             r.running = waiting || playing
-            r.status = track == nil ? "Выбери трек из каталога" : waiting ? "Готовы \(reply["ready"].int) из \(r.count)"
-                : startIn > 0 ? "Общий старт…" : playing ? "Играет" : "Пауза"
+            r.status = track == nil ? tr("Выбери трек из каталога") : waiting ? tr("Готовы \(reply["ready"].int) из \(r.count)")
+                : startIn > 0 ? tr("Общий старт…") : playing ? tr("Играет") : tr("Пауза")
             room = r
             player.volume = Float(r.volume) / 100
             if !r.host, let track, player.track?.id != track.id {
@@ -237,41 +237,41 @@ struct RoomView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text(rooms.room == nil ? "Слушать вместе" : "Комната").font(.hero(28)).tracking(-0.7).padding(.top, 30)
+                Text(rooms.room == nil ? tr("Слушать вместе") : tr("Комната")).font(.hero(28)).tracking(-0.7).padding(.top, 30)
                 if let r = rooms.room { active(r) } else { entry }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(24)
         }.foregroundStyle(Look.text).presentationDragIndicator(.visible).toasts()
     }
     @ViewBuilder private var entry: some View {
-        Text("Слушайте вместе с телефона и компьютера, до 100 человек. Аккаунт не нужен, музыкой управляет тот, кто создал комнату.").font(.body(15)).foregroundStyle(Look.soft)
-        Button { rooms.enter() } label: { Text("Создать комнату").font(.semi(17)).foregroundStyle(Look.onAccent).frame(maxWidth: .infinity).padding(.vertical, 8) }.main()
-        Text("или войди по коду").font(.body(13)).foregroundStyle(Look.dim).frame(maxWidth: .infinity)
-        TextField("8 цифр", text: $code).keyboardType(.numberPad).font(.bold(24)).multilineTextAlignment(.center).padding(14).pane(12)
+        Text(tr("Слушайте вместе с телефона и компьютера, до 100 человек. Аккаунт не нужен, музыкой управляет тот, кто создал комнату.")).font(.body(15)).foregroundStyle(Look.soft)
+        Button { rooms.enter() } label: { Text(tr("Создать комнату")).font(.semi(17)).foregroundStyle(Look.onAccent).frame(maxWidth: .infinity).padding(.vertical, 8) }.main()
+        Text(tr("или войди по коду")).font(.body(13)).foregroundStyle(Look.dim).frame(maxWidth: .infinity)
+        TextField(tr("8 цифр"), text: $code).keyboardType(.numberPad).font(.bold(24)).multilineTextAlignment(.center).padding(14).pane(12)
             .onChange(of: code) { code = String(code.filter { ("0"..."9").contains($0) }.prefix(8)) }
-        Button { rooms.enter(code) } label: { Group { if rooms.busy { ProgressView() } else { Text("Подключиться").font(.semi(17)) } }.frame(maxWidth: .infinity).padding(.vertical, 8) }
+        Button { rooms.enter(code) } label: { Group { if rooms.busy { ProgressView() } else { Text(tr("Подключиться")).font(.semi(17)) } }.frame(maxWidth: .infinity).padding(.vertical, 8) }
             .soft().disabled(code.count != 8 || rooms.busy)
         if !rooms.error.isEmpty { Text(rooms.error).font(.body(14)).foregroundStyle(Color(hex: 0xFF8A8A)) }
     }
     @ViewBuilder private func active(_ r: Rooms.Room) -> some View {
-        Text(r.host ? "Ты ведущий. В комнате \(plural(r.count, "слушатель", "слушателя", "слушателей"))" : "Ты слушатель. Всего \(r.count) из 100").font(.body(15)).foregroundStyle(Look.soft)
+        Text(r.host ? tr("Ты ведущий. В комнате \(plural(r.count, "слушатель", "слушателя", "слушателей"))") : tr("Ты слушатель. Всего \(r.count) из 100")).font(.body(15)).foregroundStyle(Look.soft)
         HStack {
             Text(r.code).font(.system(size: 34, weight: .bold)).monospacedDigit().tracking(1)
             Spacer()
-            Button("Скопировать", systemImage: "doc.on.doc") { UIPasteboard.general.string = r.code; store.say("Код скопирован") }.labelStyle(.iconOnly).soft()
-            ShareLink(item: "Слушаем вместе в MEF Music. Код комнаты: \(r.code)") { Image(systemName: "square.and.arrow.up") }.soft()
+            Button(tr("Скопировать"), systemImage: "doc.on.doc") { UIPasteboard.general.string = r.code; store.say(tr("Код скопирован")) }.labelStyle(.iconOnly).soft()
+            ShareLink(item: tr("Слушаем вместе в MEF Music. Код комнаты: \(r.code)")) { Image(systemName: "square.and.arrow.up") }.soft()
         }.padding(16).pane()
         HStack(spacing: 12) {
             if let t = player.track { Cover(url: t.cover).frame(width: 52); VStack(alignment: .leading, spacing: 3) { Text(t.title).font(.semi(16)); Text(r.status).font(.body(13)).foregroundStyle(Look.dim) }.lineLimit(1) }
             else { Text(r.status).font(.body(15)) }
             Spacer()
-            Button { rooms.toggle() } label: { Image(systemName: r.running && !r.held ? "pause.fill" : "play.fill").font(.title2).frame(width: 44, height: 44) }.accessibilityLabel(r.running && !r.held ? "Пауза" : "Играть")
+            Button { rooms.toggle() } label: { Image(systemName: r.running && !r.held ? "pause.fill" : "play.fill").font(.title2).frame(width: 44, height: 44) }.accessibilityLabel(r.running && !r.held ? tr("Пауза") : tr("Играть"))
         }
         if r.host {
-            Text("Включай треки в приложении как обычно: их услышат все.").font(.body(14)).foregroundStyle(Look.dim)
-            Text("Громкость комнаты, \(Int(drag ?? Double(r.volume))) %").font(.semi(15))
+            Text(tr("Включай треки в приложении как обычно: их услышат все.")).font(.body(14)).foregroundStyle(Look.dim)
+            Text(tr("Громкость комнаты, \(Int(drag ?? Double(r.volume))) %")).font(.semi(15))
             Slider(value: Binding(get: { drag ?? Double(r.volume) }, set: { drag = $0 }), in: 0...100) { editing in if !editing, let d = drag { rooms.volume(Int(d)); drag = nil } }
-                .accessibilityLabel("Громкость комнаты")
+                .accessibilityLabel(tr("Громкость комнаты"))
         }
-        Button(role: .destructive) { rooms.leave(); dismiss() } label: { Text(r.host ? "Закрыть комнату" : "Выйти из комнаты").font(.semi(16)).frame(maxWidth: .infinity).padding(.vertical, 6) }.soft()
+        Button(role: .destructive) { rooms.leave(); dismiss() } label: { Text(r.host ? tr("Закрыть комнату") : tr("Выйти из комнаты")).font(.semi(16)).frame(maxWidth: .infinity).padding(.vertical, 6) }.soft()
     }
 }

@@ -34,7 +34,7 @@ import SwiftUI
         Task {
             guard let o = try? await API.shared.post("tracks/silent", ["id": t.id, "reason": "gone"]) else { return play() }
             if o["state"].str == "plays" { drop([t.id]); play() }
-            else { take(t.id, o["state"].str); Store.shared.say("Пока недоступна. Вернётся сама, когда снова заиграет") }
+            else { take(t.id, o["state"].str); Store.shared.say(tr("Пока недоступна. Вернётся сама, когда снова заиграет")) }
         }
     }
     func plays(_ t: Track) { if resting[t.id] != nil { drop([t.id]) } }
@@ -63,7 +63,7 @@ import SwiftUI
 
 extension Silence {
     /// what stands under a pale song instead of nothing
-    func word(_ t: Track) -> String? { pale(t) ? (closed(t) ? "18+" : "Недоступен") : nil }
+    func word(_ t: Track) -> String? { pale(t) ? (closed(t) ? "18+" : tr("Недоступен")) : nil }
     func closed(_ t: Track) -> Bool { resting[t.id]?.age == true }
 }
 
@@ -84,11 +84,11 @@ struct NeedsYouTube: View {
         VStack(spacing: 0) {
             Cover(url: track.cover, size: 400, corner: 16).frame(width: 104)
                 .overlay(alignment: .bottomTrailing) { Image(systemName: "lock.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(.black).frame(width: 36, height: 36).background(.white, in: .circle).offset(x: 11, y: 11) }.padding(.top, 34)
-            Text("Нужен твой YouTube").font(.bold(24)).tracking(-0.6).padding(.top, 26)
-            Text("«\(track.title)» YouTube открывает только взрослым. Подключи свой аккаунт один раз, и такие песни заиграют.").font(.body(16)).foregroundStyle(Look.soft).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+            Text(tr("Нужен твой YouTube")).font(.bold(24)).tracking(-0.6).padding(.top, 26)
+            Text(tr("«\(track.title)» YouTube открывает только взрослым. Подключи свой аккаунт один раз, и такие песни заиграют.")).font(.body(16)).foregroundStyle(Look.soft).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
             Spacer(minLength: 18)
-            PlayButton(title: "Подключить YouTube", icon: "play.rectangle.fill", wide: true) { close(); Router.shared.after { $0.open(.youtube) } }
-            Button(action: close) { Text("Позже").font(.medium(16)).foregroundStyle(Look.soft).frame(maxWidth: .infinity).frame(height: 46).contentShape(.rect) }.buttonStyle(Press())
+            PlayButton(title: tr("Подключить YouTube"), icon: "play.rectangle.fill", wide: true) { close(); Router.shared.after { $0.open(.youtube) } }
+            Button(action: close) { Text(tr("Позже")).font(.medium(16)).foregroundStyle(Look.soft).frame(maxWidth: .infinity).frame(height: 46).contentShape(.rect) }.buttonStyle(Press())
         }.foregroundStyle(.white).padding(.horizontal, 24).padding(.bottom, 4)
     }
 }

@@ -62,18 +62,28 @@ struct Album: Identifiable, Hashable {
 struct Playlist: Identifiable, Hashable {
     var id: String, title: String, cover: String, count: Int, mine: Bool
     var tracks: [Track] = []
+    /// private, link or public; empty while an old answer is shown
+    var visibility = "", saved = false, link = ""
+    /// who made it, when it was somebody else
+    var owner = "", ownerId = "", ownerAvatar = ""
     init?(_ o: JSON) {
         id = o["id"].str
         if id.isEmpty { return nil }
         title = o["title"].str; cover = o["cover"].str; count = o["count"].int; mine = o["mine"].bool
         tracks = Track.list(o["tracks"])
+        visibility = o["visibility"].str; saved = o["saved"].bool; link = o["link"].str
+        owner = o["owner"].str; ownerId = o["ownerId"].str; ownerAvatar = o["ownerAvatar"].str
     }
 }
 
 struct Artist {
     var id: String, name: String, cover: String, listeners: String, bio: String
     var tracks: [Track], albums: [Album], singles: [Album]
+    /// what the artist has made of the page: a banner, a picture beside the name, songs of its own
+    var banner: String, avatar: String, own: [Track]
+    var face: String { banner.isEmpty ? cover : banner }
     init(_ o: JSON) {
+        banner = o["banner"].str; avatar = o["avatar"].str; own = Track.list(o["own"])
         id = o["id"].str; name = o["name"].str; cover = o["cover"].str; listeners = o["listeners"].str; bio = o["bio"].str
         tracks = Track.list(o["tracks"]); albums = o["albums"].list.compactMap { Album($0) }; singles = o["singles"].list.compactMap { Album($0) }
     }
@@ -81,11 +91,14 @@ struct Artist {
 
 struct User: Equatable {
     var id: String, email: String, username: String, displayName: String, avatar: String
+    /// pages of artists this account looks after, apart from its own profile
+    var artists: [Star]
     var name: String { displayName.isEmpty ? username : displayName }
     init?(_ o: JSON) {
         id = o["id"].str
         if id.isEmpty { return nil }
         email = o["email"].str; username = o["username"].str; displayName = o["displayName"].str; avatar = o["avatar"].str
+        artists = o["artists"].list.compactMap { Star($0) }
     }
 }
 
@@ -133,7 +146,7 @@ struct Mix: Identifiable, Hashable, Codable {
 }
 /// Something opened from the search: it waits there for the next time.
 struct Found: Codable, Identifiable, Hashable {
-    enum Kind: String, Codable { case track, album, artist }
+    enum Kind: String, Codable { case track, album, artist, playlist }
     var kind: Kind, id: String, title: String, cover: String
     var track: Track? = nil
     static func read() -> [Found] { UserDefaults.standard.data(forKey: "found").flatMap { try? JSONDecoder().decode([Found].self, from: $0) } ?? [] }
@@ -176,8 +189,11 @@ struct Lyrics {
     /// the same lines without the words, and what the server is doing about the words
     var byLine: [LyricLine] = []
     var align = ""
+    /// nobody has written these words down: the server has listened to the song
+    var heard = false
 
     init(_ o: JSON) {
+        heard = o["heard"].bool
         instrumental = o["instrumental"].bool
         plain = o["plain"].str
         let words = o["words"].list
@@ -216,12 +232,7 @@ func clock(_ seconds: Double) -> String {
     return String(format: "%d:%02d", s / 60, s % 60)
 }
 
-func plural(_ n: Int, _ one: String, _ few: String, _ many: String) -> String {
-    let a = n % 10, b = n % 100
-    return "\(n) " + (a == 1 && b != 11 ? one : (2...4).contains(a) && !(12...14).contains(b) ? few : many)
-}
-
-func sizeText(_ bytes: Int) -> String { bytes >= 1 << 30 ? String(format: "%.1f ГБ", Double(bytes) / Double(1 << 30)) : bytes >= 1 << 20 ? "\(bytes >> 20) МБ" : "\(bytes >> 10) КБ" }
+func sizeText(_ bytes: Int) -> String { bytes >= 1 << 30 ? String(format: tr("%.1f ГБ"), Double(bytes) / Double(1 << 30)) : bytes >= 1 << 20 ? tr("\(bytes >> 20) МБ") : tr("\(bytes >> 10) КБ") }
 
 enum Covers {
     static let folder: URL = {

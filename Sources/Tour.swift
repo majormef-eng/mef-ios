@@ -6,10 +6,64 @@ import SwiftUI
 @MainActor enum Tour {
     @Observable final class Words { var track: Track?; var splash = false; var lyrics = false; var queue = false; var low = false; /* 1 half, 2 whole */ var tuning = 0; var choice = false; var query = ""; var quick: [LyricLine] = []; var friends: [Person] = [] }
     static let words = Words()
+    /// what the server would say, for pages it does not know yet
+    static var answers: [String: JSON] = [:]
+    /// the pages of 31 December 2026
+    private static func fresh(_ path: String) async {
+        let store = Store.shared, router = Router.shared
+        func shot(_ name: String, _ wait: Double = 1.6) async { try? await Task.sleep(for: .seconds(wait)); print("SHOT \(name)"); fflush(stdout); try? await Task.sleep(for: .seconds(1.2)) }
+        for _ in 0..<60 where store.chart.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
+        store.onboarded = false; UserDefaults.standard.removeObject(forKey: "language"); Lang.shared.use("en"); UserDefaults.standard.removeObject(forKey: "language"); await shot("n01-language", 4)
+        Lang.shared.use("ru"); store.onboarded = true; store.powerAsked = true
+        let chart = store.chart
+        guard chart.count > 40 else { return }
+        func person(_ n: String, _ i: Int) -> [String: Any] { ["id": "00000000-0000-0000-0000-00000000000\(i)", "username": n, "displayName": n.capitalized, "avatar": chart[i + 10].cover, "relation": "friend"] }
+        let star = chart.first { !$0.artistId.isEmpty && !$0.artist.contains(",") } ?? chart[0], several = chart.first { $0.artist.contains(", ") } ?? chart[1], face = ["id": star.artistId, "name": star.artist, "cover": star.cover]
+        store.user = User(JSON(["id": Person.projectOwner, "username": "mef", "displayName": "MEF", "avatar": chart[7].cover, "artists": [face]]))
+        store.likes = Array(chart[3..<30]); store.history = Array(chart[8..<28]); store.requests = 3
+        store.stars = chart.prefix(5).map { Star(id: $0.artistId, name: $0.artist, cover: $0.cover) }
+        let lists: [[String: Any]] = [("В дорогу", "private", 4), ("Ночью", "link", 9), ("Зал", "public", 2)].map { ["id": "p\($0.2)", "title": $0.0, "visibility": $0.1, "cover": chart[$0.2].cover, "count": 12, "mine": true] } + [["id": "p7", "title": "Чужой", "visibility": "public", "cover": chart[7].cover, "count": 31, "owner": "Настя", "ownerId": "x", "ownerAvatar": chart[12].cover]]
+        store.playlists = lists.compactMap { Playlist(JSON($0)) }
+        answers = [
+            "GET friends": JSON(["friends": [person("lesha", 1), person("nastya", 2)], "incoming": [], "outgoing": [], "shared": [["id": "p7", "title": "Для тебя", "cover": chart[15].cover, "count": 20, "from": person("nastya", 2)]]]),
+            "GET playlists/p9": JSON(lists[1].merging(["tracks": chart[4..<16].map(\.body), "link": "x"]) { a, _ in a }), "GET playlists/p7": JSON(lists[3].merging(["mine": false, "saved": false, "tracks": chart[14..<26].map(\.body)]) { a, _ in a }),
+            "GET playlists/search": JSON(lists.suffix(2).map { $0 }),
+            "GET admin/requests": JSON(["waiting": 2, "auto": 1, "done": 0, "items": [
+                ["id": "1", "state": "waiting", "note": "Запикали припев", "asked": 4, "people": [person("lesha", 1), person("nastya", 2)], "track": chart[5].body, "candidates": [["track": chart[6].body, "why": "канал артиста, без пометок, длина та же"], ["track": chart[9].body, "why": "чужой канал, в названии «без цензуры», длина отличается на 2 с"]]],
+                ["id": "2", "state": "searching", "note": "", "asked": 1, "people": [person("dima", 3)], "track": chart[11].body, "candidates": []]]]),
+            "GET admin/artists": JSON([["artist": face, "people": [person("lesha", 1), person("nastya", 2)]]]),
+            "GET artists/\(star.artistId)/studio": JSON(["artist": ["id": star.artistId, "name": star.artist, "cover": star.cover, "avatar": chart[13].cover, "banner": chart[20].cover, "bio": "Пишу музыку дома."], "own": [chart[2].body, Track(local: "mef:11111111-1111-1111-1111-111111111111", title: "Новая песня", artist: star.artist, cover: chart[13].cover, durationMs: 150_000).body], "hidden": [chart[17].body], "stats": ["likes": 128, "plays": 54210, "listeners": 3120]]),
+        ]
+        for (name, date) in [("a", (12, 24, 15, 20, 0)), ("b", (12, 31, 18, 20, 0)), ("c", (12, 31, 23, 59, 50)), ("d", (12, 31, 23, 59, 56)), ("e", (1, 2, 12, 0, 0))] {
+            let year = date.0 == 12 ? 2026 : 2027
+            NewYear.shift = (Calendar.current.date(from: DateComponents(year: year, month: date.0, day: date.1, hour: date.2, minute: date.3, second: date.4)) ?? .now).timeIntervalSinceNow
+            router.home = [.settings]; try? await Task.sleep(for: .seconds(0.2)); router.home = []; pull(260); await shot("n02-year-\(name)", name == "d" ? 5 : 2)
+        }
+        NewYear.shift = 0; pull(0)
+        router.home = [.artist(star.artistId, star.artist, "")]; await shot("n03-artist", 6)
+        store.many = Many(tracks: chart); await shot("n03b-many"); store.many = nil
+        router.home = []; store.people = several; await shot("n04-people", 4); store.people = nil; try? await Task.sleep(for: .seconds(1))
+        store.asked = Asked(track: several); await shot("n04b-actions"); store.asked = nil; try? await Task.sleep(for: .seconds(1))
+        store.cleaning = chart[5]; await shot("n05-clean"); store.cleaning = nil; try? await Task.sleep(for: .seconds(1))
+        router.home = [.requests]; await shot("n06-requests", 2.5)
+        router.home = [.access]; await shot("n07-access", 2.5)
+        router.home = [.studio(star.artistId, star.artist)]; await shot("n08-studio", 3); pull(420); await shot("n08b-studio-low")
+        router.home = [.playlist("p9", "Ночью", "")]; await shot("n09-mine", 3)
+        router.home = [.playlist("p7", "Чужой", "")]; await shot("n09b-other", 3)
+        router.home = [.settings]; await shot("n10-settings"); router.home = [.language]; await shot("n10b-languages"); router.home = []
+        router.tab = .friends; await shot("n11-friends", 3); router.tab = .library; await shot("n12-library", 2); pull(620); await shot("n12b-library-low"); pull(0)
+        router.tab = .search; words.query = "arctic"; await shot("n13-search", 8); words.query = ""; try? await Task.sleep(for: .seconds(1))
+        router.tab = .home
+        for code in ["de", "zh", "kk", "fr"] {
+            Lang.shared.use(code); router.home = []; await shot("n20-\(code)-home", 2); router.home = [.settings]; await shot("n21-\(code)-settings"); router.home = [.requests]; await shot("n22-\(code)-requests", 2)
+            router.home = []; router.tab = .library; await shot("n23-\(code)-library", 1.5); router.tab = .home
+        }
+        Lang.shared.use("ru")
+    }
     static func run() async {
         guard let kind = ProcessInfo.processInfo.environment["MEF_TOUR"] else { return }
         let path = ProcessInfo.processInfo.environment["MEF_STREAM"] ?? ""
-        if kind == "stream" { await stream(path) } else if kind == "note" { await sung(path) } else if kind == "move" { await move(path) } else if kind == "site" { await site(path) } else { await look(path) }
+        if kind == "stream" { await stream(path) } else if kind == "note" { await sung(path) } else if kind == "move" { await move(path) } else if kind == "site" { await site(path) } else if kind == "new" { await fresh(path) } else { await look(path) }
         print("TOUR DONE"); fflush(stdout)
     }
     /// what moves, one thing after another, while the screen is filmed; every motion says how even its frames came

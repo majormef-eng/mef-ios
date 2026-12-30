@@ -24,21 +24,23 @@ struct LyricsView: View {
                     let lines = LyricLine.staged(byLine && !l.byLine.isEmpty ? l.byLine : l.lines)
                     LyricStage(lines: lines, shift: shift, touch: touch).id(lines)
                         .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.05), .init(color: .black, location: 0.78), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                        .overlay(alignment: .bottomLeading) { if l.heard { Text(tr("Текст записан на слух, возможны ошибки")).font(.body(12.5)).foregroundStyle(.white.opacity(0.5)).padding(.leading, 28).padding(.trailing, 90).padding(.bottom, 18).opacity(bare ? 0 : 1) } }
                         .overlay(alignment: .bottomTrailing) {
                             Menu {
-                                if words { Picker("Подсветка", selection: $byLine) { Text("По словам").tag(false); Text("По строкам").tag(true) } }
-                                Section("Сдвиг текста: \(String(format: "%+.1f", Double(shift) / 1000)) с") {
-                                    Button("Текст раньше", systemImage: "backward") { move(500) }
-                                    Button("Текст позже", systemImage: "forward") { move(-500) }
-                                    if shift != 0 { Button("Сбросить") { move(-shift) } }
+                                if words { Picker(tr("Подсветка"), selection: $byLine) { Text(tr("По словам")).tag(false); Text(tr("По строкам")).tag(true) } }
+                                Section(tr("Сдвиг текста: \(String(format: "%+.1f", Double(shift) / 1000)) с")) {
+                                    Button(tr("Текст раньше"), systemImage: "backward") { move(500) }
+                                    Button(tr("Текст позже"), systemImage: "forward") { move(-500) }
+                                    if shift != 0 { Button(tr("Сбросить")) { move(-shift) } }
                                 }
-                            } label: { Image(systemName: "textformat.size").frame(width: 24, height: 26) }.soft().padding(.trailing, 20).padding(.bottom, 10).accessibilityLabel("Настройки текста").opacity(bare ? 0 : 1).allowsHitTesting(!bare)
+                            } label: { Image(systemName: "textformat.size").frame(width: 24, height: 26) }.soft().padding(.trailing, 20).padding(.bottom, 10).accessibilityLabel(tr("Настройки текста")).opacity(bare ? 0 : 1).allowsHitTesting(!bare)
                         }
                 }
                 else if !l.plain.isEmpty { ScrollView { Text(l.plain).font(.bold(24)).lineSpacing(9).frame(maxWidth: .infinity, alignment: .leading).padding(28) } }
-                else { Notice(icon: "quote.bubble", title: l.instrumental ? "Здесь без слов" : "Текст не найден", text: l.instrumental ? "Это инструментал, просто слушай." : "Для этого трека пока нет слов.") }
+                else if !l.instrumental, ["needs_audio", "queued", "working"].contains(l.align) { Notice(icon: "waveform.badge.magnifyingglass", title: tr("Слушаю песню и записываю слова"), text: tr("Это займёт несколько минут. Слова появятся сами.")) }
+                else { Notice(icon: "quote.bubble", title: l.instrumental ? tr("Здесь без слов") : tr("Текст не найден"), text: l.instrumental ? tr("Это инструментал, просто слушай.") : tr("Для этого трека пока нет слов.")) }
             }
-            else if let failed { Notice(icon: "wifi.slash", title: "Не загрузилось", text: failed) { self.failed = nil; Task { await load() } } }
+            else if let failed { Notice(icon: "wifi.slash", title: tr("Не загрузилось"), text: failed) { self.failed = nil; Task { await load() } } }
             else { ProgressView().controlSize(.large) }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
         .task { await load() }
@@ -62,7 +64,11 @@ struct LyricsView: View {
                 try await Task.sleep(for: .seconds(15))
                 let status = try await API.shared.get("lyrics/status", ["id": track.id])["align"].str
                 if status == "ready" || status == "done" { let new = Lyrics(try await Store.shared.lyrics(track)); Store.shared.keep(new, for: track); withAnimation(.smooth(duration: 0.45)) { lyrics = new }; return }
-                if status == "failed" || status == "none" { return }
+                if status == "failed" || status == "none" {
+                    // nothing was heard: the page says so
+                    if lyrics?.lines.isEmpty == true { lyrics?.align = "failed" }
+                    return
+                }
             }
         } catch is CancellationError {} catch { if lyrics == nil { failed = error.localizedDescription } }
     }

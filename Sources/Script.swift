@@ -154,7 +154,7 @@ enum Net {
 
     static func fetch(_ address: String, _ method: String, _ headers: [String: String], _ body: Data?) async -> Answer {
         guard let url = URL(string: address), url.scheme == "https", let host = url.host(),
-              allowed.contains(where: { host == $0 || host.hasSuffix("." + $0) }) else { Log.add("not allowed: \(address.prefix(80))"); return Answer(error: "Запрос отклонён") }
+              allowed.contains(where: { host == $0 || host.hasSuffix("." + $0) }) else { Log.add("not allowed: \(address.prefix(80))"); return Answer(error: tr("Запрос отклонён")) }
         var q = request(url)
         q.httpMethod = method
         q.httpBody = body
@@ -164,14 +164,14 @@ enum Net {
         }
         do {
             let (data, response) = try await session.data(for: q)
-            guard let http = response as? HTTPURLResponse else { return Answer(error: "Ошибка сети") }
+            guard let http = response as? HTTPURLResponse else { return Answer(error: tr("Ошибка сети")) }
             var out: [String: String] = [:]
             for (k, v) in http.allHeaderFields { let n = "\(k)".lowercased(); if n != "set-cookie" { out[n] = "\(v)" } }
             if http.statusCode >= 400 { Log.add("\(http.statusCode) \(host)\(url.path().prefix(60))") }
             return Answer(status: http.statusCode, url: http.url?.absoluteString ?? address, headers: out, body: data)
         } catch {
             if (error as? URLError)?.code != .cancelled { Log.add("net \(host): \(error.localizedDescription)") }
-            return Answer(error: "Ошибка сети")
+            return Answer(error: tr("Ошибка сети"))
         }
     }
     static func request(_ url: URL) -> URLRequest {

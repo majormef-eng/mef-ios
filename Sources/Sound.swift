@@ -16,12 +16,12 @@ struct SoundSettings: Codable, Equatable {
     static let shared = Sound()
     nonisolated static let freqs: [Double] = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
     nonisolated static let maxDb = 12.0
-    static let presets: [(id: String, name: String, bands: [Double])] = [
-        ("flat", "Обычный", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), ("bass", "Бас", [6, 5, 3.5, 1.5, 0, 0, 0, 0, 0, 0]),
-        ("vocal", "Вокал", [-2, -1, 0, 2, 3.5, 4, 3, 1, 0, -1]), ("rock", "Рок", [4, 3, 1, -1, -2, 0, 2, 3, 4, 4]),
-        ("edm", "Электро", [5, 4, 2, 0, -2, 1, 0, 2, 4, 5]), ("acoustic", "Акустика", [3, 2, 1, 1, 2, 2, 3, 3, 2, 1]),
-        ("loud", "Громко", [4, 3, 1, 0, 0, 0, 1, 2, 3, 3]),
-    ]
+    static var presets: [(id: String, name: String, bands: [Double])] { [
+        ("flat", tr("Обычный"), [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), ("bass", tr("Бас"), [6, 5, 3.5, 1.5, 0, 0, 0, 0, 0, 0]),
+        ("vocal", tr("Вокал"), [-2, -1, 0, 2, 3.5, 4, 3, 1, 0, -1]), ("rock", tr("Рок"), [4, 3, 1, -1, -2, 0, 2, 3, 4, 4]),
+        ("edm", tr("Электро"), [5, 4, 2, 0, -2, 1, 0, 2, 4, 5]), ("acoustic", tr("Акустика"), [3, 2, 1, 1, 2, 2, 3, 3, 2, 1]),
+        ("loud", tr("Громко"), [4, 3, 1, 0, 0, 0, 1, 2, 3, 3]),
+    ] }
     var now: SoundSettings { didSet {
         let s = now
         Processor.shared.withLock { $0 = (version: $0.version + 1, settings: s) }

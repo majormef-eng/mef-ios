@@ -8,9 +8,9 @@ struct APIError: LocalizedError {
     var errorDescription: String? { message }
     /// What the catalog said, in the words of the app. Its own words go into the report about an error and are never shown.
     static func catalog(_ e: JSON) -> APIError {
-        let said = e["message"].str
-        let plain = said.range(of: "[а-яё]", options: [.regularExpression, .caseInsensitive]) != nil && !said.localizedCaseInsensitiveContains("liner")
-        return APIError(status: e["status"].int, code: e["code"].str, message: plain ? said : "Не получилось загрузить. Попробуй ещё раз")
+        let told = e["message"].str
+        let plain = told.range(of: "[а-яё]", options: [.regularExpression, .caseInsensitive]) != nil && !told.localizedCaseInsensitiveContains("liner")
+        return APIError(status: e["status"].int, code: e["code"].str, message: plain ? said(told) : tr("Не получилось загрузить. Попробуй ещё раз"))
     }
 }
 
@@ -50,8 +50,38 @@ enum Keychain {
         return d
     }()
 
+    /// a large file, with how much of it has gone
+    func upload(_ path: String, query: [String: String], file: URL, sent: @escaping @MainActor (Double) -> Void) async throws -> JSON {
+        var parts = URLComponents(string: API.base + "/v1/" + path)!
+        parts.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
+        parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        var r = URLRequest(url: parts.url!, timeoutInterval: 600)
+        r.httpMethod = "PUT"
+        r.setValue(device, forHTTPHeaderField: "X-Mef-Device")
+        r.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        if let token { r.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+        let data: Data, response: URLResponse
+        do { (data, response) = try await URLSession.shared.upload(for: r, fromFile: file, delegate: Sent(sent)) }
+        catch let e as URLError where e.code == .cancelled { throw CancellationError() }
+        catch { throw APIError(message: tr("Файл не отправился. Проверь интернет")) }
+        let json = JSON.parse(data), status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else { throw APIError(status: status, message: json["error"]["message"].str.isEmpty ? tr("Ошибка сервера") : said(json["error"]["message"].str)) }
+        return json
+    }
+    private final class Sent: NSObject, URLSessionTaskDelegate, Sendable {
+        let say: @MainActor (Double) -> Void
+        init(_ say: @escaping @MainActor (Double) -> Void) { self.say = say }
+        func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytes: Int64, totalBytesSent: Int64, totalBytesExpectedToSend all: Int64) {
+            let part = all > 0 ? Double(totalBytesSent) / Double(all) : 0, say = say
+            Task { @MainActor in say(part) }
+        }
+    }
+
     @discardableResult
     func call(_ method: String, _ path: String, query: [String: String] = [:], body: [String: Any]? = nil, raw: Data? = nil) async throws -> JSON {
+        #if targetEnvironment(simulator)
+        if let ready = Tour.answers[method + " " + path] { return ready }
+        #endif
         var parts = URLComponents(string: API.base + "/v1/" + path)!
         if !query.isEmpty {
             parts.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
@@ -69,13 +99,13 @@ enum Keychain {
         let data: Data, response: URLResponse
         do { (data, response) = try await URLSession.shared.data(for: r) }
         catch let e as URLError where e.code == .cancelled { throw CancellationError() }
-        catch { throw APIError(message: "Нет соединения с сервером") }
+        catch { throw APIError(message: tr("Нет соединения с сервером")) }
         // thousands of likes are read away from the screen's thread
         let json = data.count > 20_000 ? await Task.detached(priority: .userInitiated) { JSON.parse(data) }.value : JSON.parse(data)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             let text = json["error"]["message"].str
-            throw APIError(status: status, message: text.isEmpty ? "Ошибка сервера" : text)
+            throw APIError(status: status, message: text.isEmpty ? tr("Ошибка сервера") : said(text))
         }
         return json
     }

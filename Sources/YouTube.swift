@@ -19,7 +19,7 @@ import SwiftUI
         waiting = Task {
             defer { if !Task.isCancelled { busy = false; code = nil } }
             guard let c = try? await Engine.shared.call("youtubeStart", []), let link = URL(string: c["link"].str), ["www.google.com", "www.youtube.com"].contains(link.host() ?? "") else {
-                if !Task.isCancelled { Store.shared.say("Google не ответил. Попробуй ещё раз") }
+                if !Task.isCancelled { Store.shared.say(tr("Google не ответил. Попробуй ещё раз")) }
                 return
             }
             guard !Task.isCancelled else { return }
@@ -31,9 +31,9 @@ import SwiftUI
                 // without the net, or while Safari is in front, the code still waits
                 guard let r = try? await Engine.shared.call("youtubeClaim", []), !Task.isCancelled else { continue }
                 switch r["status"].str {
-                case "signed_in": Keychain.youtube = r["token"].str; show(r); share(); Store.shared.say("YouTube подключён на всех твоих устройствах"); return
-                case "expired": Store.shared.say("Код устарел. Получи новый"); return
-                case "denied": Store.shared.say("Google отклонил вход"); return
+                case "signed_in": Keychain.youtube = r["token"].str; show(r); share(); Store.shared.say(tr("YouTube подключён на всех твоих устройствах")); return
+                case "expired": Store.shared.say(tr("Код устарел. Получи новый")); return
+                case "denied": Store.shared.say(tr("Google отклонил вход")); return
                 default: break
                 }
             }
@@ -47,7 +47,7 @@ import SwiftUI
         guard on, !known else { return }
         known = true
         guard let r = try? await Engine.shared.call("youtubeAccount", []) else { known = false; return }
-        if r["signedIn"].bool { show(r) } else { forget(); Store.shared.say("Вход в YouTube больше не действует") }
+        if r["signedIn"].bool { show(r) } else { forget(); Store.shared.say(tr("Вход в YouTube больше не действует")) }
     }
     /// The entrance is one for the account of MEF: what was done on another device is done here too.
     func sync() async {
@@ -72,7 +72,7 @@ import SwiftUI
         Task { _ = try? await API.shared.call("PUT", "me/youtube", body: ["token": token]) }
     }
     func out() {
-        forget(); Store.shared.say("YouTube отключён на всех твоих устройствах")
+        forget(); Store.shared.say(tr("YouTube отключён на всех твоих устройствах"))
         if Store.shared.user != nil { Task { _ = try? await API.shared.call("DELETE", "me/youtube") } }
         Task { _ = try? await Engine.shared.call("youtubeOut", []) }
     }
@@ -89,20 +89,20 @@ struct YouTubeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if let code = youtube.code {
-                    Text("Открой страницу Google, войди и введи этот код. Он уже будет скопирован.").foregroundStyle(Look.soft)
+                    Text(tr("Открой страницу Google, войди и введи этот код. Он уже будет скопирован.")).foregroundStyle(Look.soft)
                     Text(code.text).font(.bold(32)).lineLimit(1).minimumScaleFactor(0.6).textSelection(.enabled).frame(maxWidth: .infinity).padding(.vertical, 24).padding(.horizontal, 12).pane()
-                    PlayButton(title: "Открыть Google", icon: "arrow.up.right", wide: true) { UIPasteboard.general.string = code.text; open(code.link) }
-                    HStack { Text("Жду подтверждения…").foregroundStyle(Look.dim); Spacer(); Button("Отменить") { youtube.cancel() }.font(.semi(15)).soft() }
+                    PlayButton(title: tr("Открыть Google"), icon: "arrow.up.right", wide: true) { UIPasteboard.general.string = code.text; open(code.link) }
+                    HStack { Text(tr("Жду подтверждения…")).foregroundStyle(Look.dim); Spacer(); Button(tr("Отменить")) { youtube.cancel() }.font(.semi(15)).soft() }
                 } else if youtube.on {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(youtube.name.isEmpty ? "Подключён" : youtube.name).font(.semi(18))
+                        Text(youtube.name.isEmpty ? tr("Подключён") : youtube.name).font(.semi(18))
                         if !youtube.email.isEmpty { Text(youtube.email).font(.body(15)).foregroundStyle(Look.dim) }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(16).pane()
-                    Text("Треки 18+ теперь играют, если возраст в аккаунте подтверждён.").foregroundStyle(Look.soft)
-                    Button("Отключить") { youtube.out() }.font(.semi(15)).soft()
+                    Text(tr("Треки 18+ теперь играют, если возраст в аккаунте подтверждён.")).foregroundStyle(Look.soft)
+                    Button(tr("Отключить")) { youtube.out() }.font(.semi(15)).soft()
                 } else {
-                    Text("Треки 18+ YouTube включает только взрослому аккаунту. Подключи свой, и они будут играть. Достаточно войти на одном устройстве. Пароль MEF не узнает.").foregroundStyle(Look.soft)
-                    PlayButton(title: youtube.busy ? "Подключаю…" : "Подключить YouTube", icon: "play.rectangle.fill", wide: true) { youtube.start() }
+                    Text(tr("Треки 18+ YouTube включает только взрослому аккаунту. Подключи свой, и они будут играть. Достаточно войти на одном устройстве. Пароль MEF не узнает.")).foregroundStyle(Look.soft)
+                    PlayButton(title: youtube.busy ? tr("Подключаю…") : tr("Подключить YouTube"), icon: "play.rectangle.fill", wide: true) { youtube.start() }
                 }
             }.padding(.horizontal, Look.side).padding(.top, 12).padding(.bottom, 32).animation(.smooth(duration: 0.3), value: youtube.code?.text).animation(.smooth(duration: 0.3), value: youtube.on)
         }

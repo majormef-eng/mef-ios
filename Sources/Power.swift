@@ -5,9 +5,9 @@ import SwiftUI
 enum Power: Int, CaseIterable, Identifiable {
     case low, middle, high
     var id: Int { rawValue }
-    var name: String { ["Низкий", "Средний", "Максимум"][rawValue] }
+    var name: String { [tr("Низкий"), tr("Средний"), tr("Максимум")][rawValue] }
     var about: String {
-        ["Без стекла и живого фона, заряда хватает дольше.", "Обычное стекло, фон движется спокойнее.", "Прозрачное стекло, живой фон и вся плавность."][rawValue]
+        [tr("Без стекла и живого фона, заряда хватает дольше."), tr("Обычное стекло, фон движется спокойнее."), tr("Прозрачное стекло, живой фон и вся плавность.")][rawValue]
     }
     /// what suits this phone, by its memory: it goes with the age of the processor
     static var fits: Power {
@@ -65,7 +65,7 @@ struct PowerPage: View {
     var body: some View {
         let cover = song?.cover ?? ""
         VStack(spacing: 0) {
-            Text("Каким будет MEF").font(.hero(34)).tracking(-1.3).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 18)
+            Text(tr("Каким будет MEF")).font(.hero(34)).tracking(-1.3).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 18)
             Spacer(minLength: 20)
             TimelineView(.animation(minimumInterval: store.power == .high ? nil : 1 / 60, paused: store.power == .low)) { c in
                 let t = c.date.timeIntervalSinceReferenceDate, k = store.power == .low ? 0.0 : 1
@@ -78,7 +78,7 @@ struct PowerPage: View {
             HStack(spacing: 10) {
                 HStack(spacing: 11) {
                     Cover(url: cover, corner: 8).frame(width: 36)
-                    VStack(alignment: .leading, spacing: 0) { Text(song?.title ?? "Моя волна").font(.semi(14.5)); Text(song?.artist ?? "MEF").font(.body(12.5)).foregroundStyle(Look.soft) }.lineLimit(1)
+                    VStack(alignment: .leading, spacing: 0) { Text(song?.title ?? tr("Моя волна")).font(.semi(14.5)); Text(song?.artist ?? "MEF").font(.body(12.5)).foregroundStyle(Look.soft) }.lineLimit(1)
                     Spacer(minLength: 0)
                     Image(systemName: "pause.fill").font(.system(size: 20))
                 }.padding(.leading, 10).padding(.trailing, 20).frame(height: 56).floating(.capsule, flat: Look.raised, touch: false)
@@ -86,9 +86,9 @@ struct PowerPage: View {
             }.accessibilityHidden(true)
             Spacer(minLength: 34)
             PowerSwitch()
-            Text(store.power.about + (store.power == Power.fits ? " Подходит этому iPhone." : "")).font(.body(15)).foregroundStyle(.white.opacity(0.78)).multilineTextAlignment(.center).lineLimit(2, reservesSpace: true)
+            Text(store.power.about + (store.power == Power.fits ? tr(" Подходит этому iPhone.") : "")).font(.body(15)).foregroundStyle(.white.opacity(0.78)).multilineTextAlignment(.center).lineLimit(2, reservesSpace: true)
                 .id(store.power).transition(.opacity).padding(.top, 12).padding(.bottom, 14)
-            PlayButton(title: "Готово", icon: "checkmark", wide: true, run: done)
+            PlayButton(title: tr("Готово"), icon: "checkmark", wide: true, run: done)
         }
         .foregroundStyle(.white).padding(.horizontal, 22).padding(.bottom, 10)
         .opacity(here ? 1 : 0).offset(y: here ? 0 : 18)

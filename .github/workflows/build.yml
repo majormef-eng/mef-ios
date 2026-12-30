@@ -40,7 +40,7 @@ jobs:
           git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" ci-log
   # at the same time as the build: how the app looks, how it moves and what it logs
   look:
-    if: contains(github.event.head_commit.message, '[look]') || contains(github.event.head_commit.message, '[stream]') || contains(github.event.head_commit.message, '[note]') || contains(github.event.head_commit.message, '[site]') || contains(github.event.head_commit.message, '[all]')
+    if: contains(github.event.head_commit.message, '[look]') || contains(github.event.head_commit.message, '[new]') || contains(github.event.head_commit.message, '[stream]') || contains(github.event.head_commit.message, '[note]') || contains(github.event.head_commit.message, '[site]') || contains(github.event.head_commit.message, '[all]')
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -49,7 +49,7 @@ jobs:
       - run: xcodebuild -downloadComponent MetalToolchain || true
       - name: Look
         timeout-minutes: 18
-        run: bash test/tour.sh ${{ contains(github.event.head_commit.message, '[stream]') && 'stream' || contains(github.event.head_commit.message, '[note]') && 'note' || contains(github.event.head_commit.message, '[site]') && 'site' || '1' }}
+        run: bash test/tour.sh ${{ contains(github.event.head_commit.message, '[new]') && 'new' || contains(github.event.head_commit.message, '[stream]') && 'stream' || contains(github.event.head_commit.message, '[note]') && 'note' || contains(github.event.head_commit.message, '[site]') && 'site' || '1' }}
       - name: Report
         if: always()
         run: |

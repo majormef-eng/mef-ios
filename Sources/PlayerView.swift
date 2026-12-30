@@ -10,12 +10,12 @@ struct MiniPlayer: View {
                 VStack(alignment: .leading, spacing: 0) { Text(t.title).font(.semi(14)).foregroundStyle(Look.text); Text(t.artist).font(.body(12)).foregroundStyle(Look.soft) }.lineLimit(1).id(t.id).transition(.push(from: .trailing).combined(with: .opacity))
             } else {
                 Image(systemName: "waveform").font(.system(size: 15, weight: .bold)).foregroundStyle(.white).frame(width: 34, height: 34).background(.white.opacity(0.16), in: .rect(cornerRadius: 8))
-                Text("Включить мою волну").font(.semi(14)).foregroundStyle(Look.text)
+                Text(tr("Включить мою волну")).font(.semi(14)).foregroundStyle(Look.text)
             }
             Spacer(minLength: 4)
             if player.buffering { ProgressView().frame(width: 36) }
-            else { Button { player.toggle() } label: { Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 20)).frame(width: 36, height: 40).contentShape(.rect).contentTransition(.symbolEffect(.replace)) }.accessibilityLabel(player.playing ? "Пауза" : "Играть") }
-            if player.track != nil { Button { skips += 1; player.next() } label: { Image(systemName: "forward.fill").font(.system(size: 17)).symbolEffect(.wiggle.right, value: skips).frame(width: 34, height: 40).contentShape(.rect) }.accessibilityLabel("Следующий трек") }
+            else { Button { player.toggle() } label: { Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 20)).frame(width: 36, height: 40).contentShape(.rect).contentTransition(.symbolEffect(.replace)) }.accessibilityLabel(player.playing ? tr("Пауза") : tr("Играть")) }
+            if player.track != nil { Button { skips += 1; player.next() } label: { Image(systemName: "forward.fill").font(.system(size: 17)).symbolEffect(.wiggle.right, value: skips).frame(width: 34, height: 40).contentShape(.rect) }.accessibilityLabel(tr("Следующий трек")) }
         }
         .animation(.smooth(duration: 0.35), value: player.track?.id)
         .foregroundStyle(Look.text).padding(.horizontal, 14).contentShape(.rect)
@@ -89,10 +89,10 @@ struct PlayerView: View {
             .background { Light(cover: t.cover) }
             .accessibilityAction(.escape) { router.player = false }
             .sheet(isPresented: $room) { RoomView().presentationDetents([.medium, .tall]).sheetBack() }
-            .sheet(isPresented: $sound) { NavigationStack { SoundView().containerBackground(.clear, for: .navigation).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { sound = false } } } }.presentationDetents([.tall]).sheetBack() }
+            .sheet(isPresented: $sound) { NavigationStack { SoundView().containerBackground(.clear, for: .navigation).toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Готово")) { sound = false } } } }.presentationDetents([.tall]).sheetBack() }
             .trackSheet(inPlayer: true, extra: [
-                TrackAct(name: "Звук и эквалайзер", icon: "slider.vertical.3") { sound = true },
-                TrackAct(name: Rooms.shared.room == nil ? "Слушать вместе" : "Комната", icon: "person.2") { room = true },
+                TrackAct(name: tr("Звук и эквалайзер"), icon: "slider.vertical.3") { sound = true },
+                TrackAct(name: Rooms.shared.room == nil ? tr("Слушать вместе") : tr("Комната"), icon: "person.2") { room = true },
             ])
         } else { Color.clear.onAppear { router.player = false } }
     }
@@ -110,10 +110,10 @@ struct PlayerView: View {
                 Button { store.toggleLike(t) } label: {
                     Image(systemName: liked ? "heart.fill" : "heart").font(.system(size: 17, weight: .semibold)).foregroundStyle(liked ? store.accent : .white)
                         .contentTransition(.symbolEffect(.replace)).symbolEffect(.bounce.up, value: liked).frame(width: 36, height: 36).contentShape(.circle).floating(.circle)
-                }.buttonStyle(Press(0.86)).accessibilityLabel("Мне нравится").sensoryFeedback(.impact(weight: .light), trigger: liked)
+                }.buttonStyle(Press(0.86)).accessibilityLabel(tr("Мне нравится")).sensoryFeedback(.impact(weight: .light), trigger: liked)
             }
             Button { store.asked = Asked(track: t) } label: { Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).frame(width: 36, height: 36).contentShape(.circle).floating(.circle) }
-                .buttonStyle(Press(0.86)).accessibilityLabel("Действия с треком")
+                .buttonStyle(Press(0.86)).accessibilityLabel(tr("Действия с треком"))
         }.animation(.smooth(duration: 0.35), value: t.id)
     }
     private func panel(_ t: Track) -> some View {
@@ -127,7 +127,7 @@ struct PlayerView: View {
     }
     private func bottom(_ t: Track) -> some View {
         HStack(spacing: 0) {
-            paneButton("quote.bubble", "Текст", .lyrics)
+            paneButton("quote.bubble", tr("Текст"), .lyrics)
             Spacer(minLength: 0)
             let sign = Group {
                 if let p = Mark.of(t.id).part { ProgressView(value: p).progressViewStyle(.circular).tint(.white) }
@@ -137,16 +137,16 @@ struct PlayerView: View {
                 // the owner is asked which of the two is meant
                 if store.isOwner {
                     Menu {
-                        if store.isSaved(t) { Button("Уже в приложении", systemImage: "checkmark") {}.disabled(true) }
-                        else { Button("Слушать без интернета", systemImage: "arrow.down.circle") { store.download(t) } }
-                        Button("Сохранить файлом", systemImage: "square.and.arrow.up") { store.handOut(t) }
+                        if store.isSaved(t) { Button(tr("Уже в приложении"), systemImage: "checkmark") {}.disabled(true) }
+                        else { Button(tr("Слушать без интернета"), systemImage: "arrow.down.circle") { store.download(t) } }
+                        Button(tr("Сохранить файлом"), systemImage: "square.and.arrow.up") { store.handOut(t) }
                     } label: { sign }
-                } else { Button { store.isSaved(t) ? store.say("Трек уже скачан") : store.download(t) } label: { sign } }
-            }.buttonStyle(Press(0.88)).foregroundStyle(store.isSaved(t) ? store.accent : Look.soft).accessibilityLabel("Скачать")
+                } else { Button { store.isSaved(t) ? store.say(tr("Трек уже скачан")) : store.download(t) } label: { sign } }
+            }.buttonStyle(Press(0.88)).foregroundStyle(store.isSaved(t) ? store.accent : Look.soft).accessibilityLabel(tr("Скачать"))
             Spacer(minLength: 0)
-            RoutePicker().frame(width: 46, height: 44).accessibilityLabel("Наушники и колонки")
+            RoutePicker().frame(width: 46, height: 44).accessibilityLabel(tr("Наушники и колонки"))
             Spacer(minLength: 0)
-            paneButton("list.bullet", "Очередь", .queue)
+            paneButton("list.bullet", tr("Очередь"), .queue)
         }.padding(.horizontal, 14)
     }
     private func paneButton(_ icon: String, _ title: String, _ target: Pane) -> some View {
@@ -169,7 +169,7 @@ private struct TimeLine: View {
             WaveLine(track: t, duration: player.duration, awake: Router.shared.player) { held = $0 }.frame(height: small ? 40 : 58)
             HStack { Text(clock(at)); Spacer(); Text("-" + clock(max(0, player.duration - at))) }.font(.medium(12)).monospacedDigit().foregroundStyle(.white.opacity(held == nil ? 0.74 : 1))
         }
-        .accessibilityElement(children: .ignore).accessibilityLabel("Перемотка").accessibilityValue("\(clock(player.position)) из \(clock(player.duration))")
+        .accessibilityElement(children: .ignore).accessibilityLabel(tr("Перемотка")).accessibilityValue(tr("\(clock(player.position)) из \(clock(player.duration))"))
         .accessibilityAdjustableAction { player.seek(min(long, max(0, player.position + ($0 == .increment ? 15 : -15)))) }
     }
 }
@@ -178,16 +178,16 @@ private struct Controls: View {
     @State private var steps = (back: 0, on: 0)
     var body: some View {
         HStack(spacing: 0) {
-            Button { steps.back += 1; player.previous() } label: { Image(systemName: "backward.fill").font(.system(size: 32)).symbolEffect(.wiggle.left, value: steps.back) }.buttonStyle(Touch(side: 76)).accessibilityLabel("Предыдущий трек")
+            Button { steps.back += 1; player.previous() } label: { Image(systemName: "backward.fill").font(.system(size: 32)).symbolEffect(.wiggle.left, value: steps.back) }.buttonStyle(Touch(side: 76)).accessibilityLabel(tr("Предыдущий трек"))
             Spacer(minLength: 0)
             Button { player.toggle() } label: {
                 ZStack {
                     if player.buffering { ProgressView().controlSize(.large).tint(.white).transition(.opacity) }
                     else { Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 48)).contentTransition(.symbolEffect(.replace.downUp)).transition(.opacity) }
                 }.animation(.easeOut(duration: 0.2), value: player.buffering)
-            }.buttonStyle(Touch(side: 88)).accessibilityLabel(player.playing ? "Пауза" : "Играть").sensoryFeedback(.impact(weight: .medium), trigger: player.playing)
+            }.buttonStyle(Touch(side: 88)).accessibilityLabel(player.playing ? tr("Пауза") : tr("Играть")).sensoryFeedback(.impact(weight: .medium), trigger: player.playing)
             Spacer(minLength: 0)
-            Button { steps.on += 1; player.next() } label: { Image(systemName: "forward.fill").font(.system(size: 32)).symbolEffect(.wiggle.right, value: steps.on) }.buttonStyle(Touch(side: 76)).accessibilityLabel("Следующий трек")
+            Button { steps.on += 1; player.next() } label: { Image(systemName: "forward.fill").font(.system(size: 32)).symbolEffect(.wiggle.right, value: steps.on) }.buttonStyle(Touch(side: 76)).accessibilityLabel(tr("Следующий трек"))
         }.foregroundStyle(.white).padding(.horizontal, 16)
     }
 }
@@ -218,12 +218,12 @@ struct QueueView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                mode("shuffle", player.shuffle, "Перемешать") { player.toggleShuffle() }
-                mode(player.repeating == .one ? "repeat.1" : "repeat", player.repeating != .off, "Повтор") { player.cycleRepeat() }
+                mode("shuffle", player.shuffle, tr("Перемешать")) { player.toggleShuffle() }
+                mode(player.repeating == .one ? "repeat.1" : "repeat", player.repeating != .off, tr("Повтор")) { player.cycleRepeat() }
             }.padding(.horizontal, 24).padding(.top, 4)
-            Text("Далее").font(.bold(19)).tracking(-0.3).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 4)
+            Text(tr("Далее")).font(.bold(19)).tracking(-0.3).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 4)
             let rest = Array(player.queue.enumerated().dropFirst(player.index + 1))
-            if rest.isEmpty { Notice(icon: "list.bullet", title: "Очередь пуста", text: "Добавь треки через меню или включи повтор."); Spacer() }
+            if rest.isEmpty { Notice(icon: "list.bullet", title: tr("Очередь пуста"), text: tr("Добавь треки через меню или включи повтор.")); Spacer() }
             else {
                 ScrollView {
                     LazyVStack(spacing: 0) {

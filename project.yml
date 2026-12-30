@@ -5,8 +5,8 @@ options:
   deploymentTarget: { iOS: "26.0" }
 settings:
   SWIFT_VERSION: "5.0"
-  MARKETING_VERSION: "2.4.1"
-  CURRENT_PROJECT_VERSION: "16"
+  MARKETING_VERSION: "2.5.0"
+  CURRENT_PROJECT_VERSION: "17"
 targets:
   MEF:
     type: application
@@ -20,6 +20,8 @@ targets:
         buildPhase: resources
       - path: Resources/engine/build.txt
         buildPhase: resources
+      - path: Resources/lang
+        buildPhase: resources
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: win.mefmajor.mef.ios
       PRODUCT_NAME: MEF
@@ -32,7 +34,9 @@ targets:
       properties:
         CFBundleDisplayName: MEF Music
         CFBundleDevelopmentRegion: ru
-        CFBundleLocalizations: [ru]
+        CFBundleLocalizations: [ru, kk, en, uk, be, zh-Hans, de, fr]
+        CFBundleURLTypes:
+          - { CFBundleURLName: win.mefmajor.mef, CFBundleURLSchemes: [mef] }
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}

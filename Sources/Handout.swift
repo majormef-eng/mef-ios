@@ -17,7 +17,7 @@ enum Handout {
         let all = t.artist.isEmpty ? t.title : "\(t.artist) - \(t.title)"
         let kept = all.components(separatedBy: CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters).union(.newlines)).joined(separator: " ")
         let one = kept.split(separator: " ").joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: ". "))
-        return one.isEmpty ? "Трек" : String(one.prefix(90))
+        return one.isEmpty ? tr("Трек") : String(one.prefix(90))
     }
     static func make(_ t: Track, from source: URL, cover: Data?, in place: URL) async throws -> URL {
         let kind = source.pathExtension.lowercased(), named = place.appending(path: name(t))
@@ -84,12 +84,12 @@ extension Store {
     /// key of the account that is signed in; without its yes nothing is made.
     func handOut(_ t: Track) { handOut([t]) }
     func handOut(_ list: [Track]) {
-        guard isOwner else { return say("Это может только владелец проекта") }
-        guard !handing else { return say("Файлы уже готовятся") }
+        guard isOwner else { return say(tr("Это может только владелец проекта")) }
+        guard !handing else { return say(tr("Файлы уже готовятся")) }
         let list = list.filter { !Silence.shared.pale($0) }
         guard !list.isEmpty else { return }
         handing = true
-        say(list.count == 1 ? "Готовлю файл…" : "Готовлю файлы: \(list.count)")
+        say(list.count == 1 ? tr("Готовлю файл…") : tr("Готовлю файлы: \(list.count)"))
         Task {
             let began = Date(), pass = Pass()
             var files: [URL] = [], failed = 0
@@ -97,11 +97,11 @@ extension Store {
             do {
                 Handout.clean()
                 #if !targetEnvironment(simulator)
-                guard try await API.shared.post("me/handout")["ok"].bool else { throw APIError(message: "Сервер не подтвердил, что это ты") }
+                guard try await API.shared.post("me/handout")["ok"].bool else { throw APIError(message: tr("Сервер не подтвердил, что это ты")) }
                 #endif
                 for (i, t) in list.enumerated() {
                     pass.renew()
-                    if i > 0, i % 10 == 0 { say("Готово \(i) из \(list.count)") }
+                    if i > 0, i % 10 == 0 { say(tr("Готово \(i) из \(list.count)")) }
                     do { files.append(try await handout(t)) }
                     catch let e where !(e is CancellationError) { if list.count == 1 { throw e }; failed += 1; Log.add("handout \(t.id): \(e.localizedDescription)"); Silence.shared.add(t, e, quiet: true) }
                     loading[t.id] = nil
@@ -110,9 +110,9 @@ extension Store {
                 // the page with the actions leaves first
                 let rest = 0.7 - Date().timeIntervalSince(began)
                 if rest > 0 { try await Task.sleep(for: .seconds(rest)) }
-                if failed > 0 { say("Не получилось: \(failed), остальные готовы") }
+                if failed > 0 { say(tr("Не получилось: \(failed), остальные готовы")) }
                 Handout.show(files)
-            } catch { Handout.clean(); Log.add("handout: \(error.localizedDescription)"); say((error as? APIError)?.status == 403 ? "Это может только владелец проекта" : "Не удалось подготовить файл. Попробуй ещё раз") }
+            } catch { Handout.clean(); Log.add("handout: \(error.localizedDescription)"); say((error as? APIError)?.status == 403 ? tr("Это может только владелец проекта") : tr("Не удалось подготовить файл. Попробуй ещё раз")) }
         }
     }
     func handout(_ t: Track) async throws -> URL {

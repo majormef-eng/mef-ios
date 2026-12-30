@@ -1,0 +1,321 @@
+import SwiftUI
+
+/// What the server changes in the catalog. The engine puts it into the lists and plays the right song by itself; here only what is
+/// kept on the phone follows: the sound of a song that was replaced is thrown away, a saved one is saved anew.
+@MainActor final class Edits {
+    static let shared = Edits()
+    private var asked = Date.distantPast
+    private var known: [String: Double] {
+        get { UserDefaults.standard.dictionary(forKey: "swaps") as? [String: Double] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "swaps") }
+    }
+    func look(now: Bool = false) async {
+        guard now || Date.now.timeIntervalSince(asked) > 600 else { return }
+        asked = .now
+        guard let o = try? await API.shared.get("edits"), let raw = o["swaps"].raw as? [String: Any] else { return }
+        let fresh = raw.mapValues { JSON($0)["at"].raw.flatMap { ($0 as? NSNumber)?.doubleValue } ?? 0 }, before = known
+        let changed = Set(fresh.keys).union(before.keys).filter { fresh[$0] != before[$0] }
+        guard !changed.isEmpty else { return }
+        for id in changed { forget(id) }
+        known = fresh
+    }
+    private func forget(_ id: String) {
+        let store = Store.shared
+        // what plays right now plays to its end
+        if Player.shared.track?.id != id, let f = Store.file(id, in: Player.cache) { try? FileManager.default.removeItem(at: f) }
+        try? FileManager.default.removeItem(at: URL.cachesDirectory.appending(path: "waves").appending(path: Store.fileName(id)))
+        store.dropText(id)
+        if let t = store.downloads.first(where: { $0.id == id }) { store.removeDownload(t); store.download(t) }
+    }
+    /// after somebody has changed something here
+    func changed() async {
+        _ = try? await Engine.shared.call("editsAgain", [])
+        await look(now: true)
+    }
+}
+
+/// An artist with a heart, or one whose page this account looks after.
+struct Star: Identifiable, Hashable {
+    var id: String, name: String, cover: String
+    init?(_ o: JSON) {
+        id = o["id"].str; name = o["name"].str; cover = o["cover"].exists ? o["cover"].str : o["avatar"].str
+        if id.isEmpty { return nil }
+    }
+    init(id: String, name: String, cover: String) { self.id = id; self.name = name; self.cover = cover }
+    var body: [String: Any] { ["id": id, "name": name, "cover": cover] }
+}
+
+/// A question before many songs get their heart at once.
+struct Many: Identifiable { let id = UUID(); let tracks: [Track] }
+
+extension Store {
+    func isLoved(_ id: String) -> Bool { stars.contains { $0.id == id } }
+    func toggleStar(_ a: Star) {
+        guard user != nil else { showAuth = true; return }
+        let add = !isLoved(a.id), before = stars
+        withAnimation(.smooth(duration: 0.3)) { stars = add ? [a] + stars : stars.filter { $0.id != a.id } }
+        Task {
+            do {
+                if add { try await API.shared.call("PUT", "me/artist-likes", body: ["artist": a.body]) }
+                else { try await API.shared.call("DELETE", "me/artist-likes", query: ["id": a.id]) }
+                keepStars()
+            } catch { withAnimation { stars = before }; say(error.localizedDescription) }
+        }
+    }
+    /// every song of an artist: the catalog needs a few seconds to read all records
+    func likeAll(of artist: String) {
+        guard user != nil else { showAuth = true; return }
+        say(tr("Собираю все песни…"), keep: true)
+        attempt { [self] in
+            let list = Track.list(try await Engine.shared.call("artistSongs", [artist], timeout: 120))
+            toast = nil
+            likeAll(list)
+        }
+    }
+    func likeAll(_ list: [Track]) {
+        guard user != nil else { showAuth = true; return }
+        let new = list.filter { !$0.isLocal && !likedIds.contains($0.id) }
+        if new.isEmpty { return say(list.isEmpty ? tr("Песни не нашлись") : tr("Все эти треки уже в любимых")) }
+        many = Many(tracks: Array(new.prefix(1000)))
+    }
+    func likeMany(_ list: [Track]) {
+        let before = likes
+        likes = list + likes
+        Task {
+            do {
+                let r = try await API.shared.call("PUT", "me/likes/many", body: ["tracks": list.map(\.body)])
+                let ids = r["ids"].list.map(\.str)
+                say(tr("Добавлено: \(r["added"].int)"), act: (tr("Отменить"), { [self] in
+                    let gone = Set(ids)
+                    withAnimation(.smooth(duration: 0.3)) { likes.removeAll { gone.contains($0.id) } }
+                    attempt { try await API.shared.call("DELETE", "me/likes/many", body: ["ids": ids]) }
+                }))
+            } catch { likes = before; say(error.localizedDescription) }
+        }
+    }
+    /// what the server wants to say once: a song was replaced, a page of an artist was opened
+    func tell(_ news: [JSON]) {
+        guard !news.isEmpty else { return }
+        Task {
+            for n in news.prefix(3) {
+                say(said(n["key"].str.isEmpty ? n["text"].str : n["key"].str, n["args"].list.map(\.str)))
+                try? await Task.sleep(for: .seconds(3.2))
+            }
+        }
+        Task {
+            _ = try? await API.shared.post("notifications/read", ["ids": news.map { $0["id"].str }])
+            if news.contains(where: { $0["type"].str.hasPrefix("artist_") }) { await refreshUser() }
+            if news.contains(where: { $0["type"].str == "swap_done" }) { await Edits.shared.changed() }
+        }
+    }
+}
+
+// ---------- who made a song
+
+/// The people behind one song, when there are several: names at once, their pictures a moment later.
+struct PeopleSheet: View {
+    let track: Track
+    @State private var people: [Star]
+    @State private var ready = false
+    private let store = Store.shared
+    init(track: Track) {
+        self.track = track
+        _people = State(initialValue: Router.names(track.artist).enumerated().map { Star(id: "\($0.offset)", name: $0.element, cover: "") })
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 14) {
+                Cover(url: track.cover, corner: 9).frame(width: 56)
+                VStack(alignment: .leading, spacing: 2) { Text(tr("Кто записал трек")).font(.bold(20)).tracking(-0.4); Text(track.title).font(.body(15)).foregroundStyle(Look.dim).lineLimit(1) }
+                Spacer(minLength: 0)
+            }.padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 12)
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(people) { p in
+                        Button { open(p) } label: {
+                            HStack(spacing: 14) {
+                                Avatar(url: p.cover, name: p.name, side: 52)
+                                VStack(alignment: .leading, spacing: 2) { Text(p.name).font(.medium(17)).tracking(-0.2).foregroundStyle(.white); Text(tr("Исполнитель")).font(.body(14)).foregroundStyle(Look.dim) }.lineLimit(1)
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Look.dim)
+                            }.padding(.horizontal, 20).frame(height: 70).contentShape(.rect)
+                        }.buttonStyle(RowPress())
+                    }
+                }.padding(.bottom, 24)
+            }.scrollBounceBehavior(.basedOnSize)
+        }.foregroundStyle(Look.text)
+        .task {
+            guard !ready, let o = try? await Engine.shared.call("people", [["id": track.id, "title": track.title, "artist": track.artist, "artistId": track.artistId]], timeout: 20) else { return }
+            var n = 0
+            let found = o.list.compactMap { p -> Star? in
+                n += 1
+                let name = p["name"].str
+                return name.isEmpty ? nil : Star(id: p["id"].str.isEmpty ? "\(n - 1)" : p["id"].str, name: name, cover: p["cover"].str)
+            }
+            ready = true
+            if found.count == 1 { return open(found[0]) }
+            if !found.isEmpty { withAnimation(.easeOut(duration: 0.25)) { people = found } }
+        }
+    }
+    private func open(_ p: Star) {
+        store.people = nil
+        // a number stands where the catalog's own id is not known yet
+        let id = p.id.count < 4 ? "" : p.id
+        Router.shared.after { $0.open(.artist(id, p.name, p.cover)) }
+    }
+}
+
+// ---------- «Трек с цензурой»
+
+struct CleanSheet: View {
+    let track: Track
+    @State private var note = ""
+    @State private var busy = false
+    private let store = Store.shared
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 14) {
+                Cover(url: track.cover, corner: 9).frame(width: 60)
+                VStack(alignment: .leading, spacing: 2) { Text(track.title).font(.bold(18)).tracking(-0.4).lineLimit(2); Text(track.artist).font(.body(15)).foregroundStyle(Look.dim).lineLimit(1) }
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(tr("Найти версию без цензуры")).font(.bold(22)).tracking(-0.5)
+                Text(tr("Сервер поищет её сам. Если не найдёт, заявку посмотрит человек.")).font(.body(15)).foregroundStyle(Look.soft).fixedSize(horizontal: false, vertical: true)
+            }
+            TextField(tr("Комментарий, если нужен"), text: $note).font(.body(16)).padding(.horizontal, 16).frame(height: 50).pane(14)
+            Button { send() } label: {
+                ZStack { if busy { ProgressView().tint(.black) } else { Text(tr("Отправить")).font(.semi(17)) } }
+                    .foregroundStyle(.black).frame(maxWidth: .infinity).frame(height: 50).background(.white, in: .capsule).contentShape(.capsule)
+            }.buttonStyle(Press()).disabled(busy)
+        }.foregroundStyle(Look.text).padding(.horizontal, 20).padding(.top, 30).frame(maxHeight: .infinity, alignment: .top)
+    }
+    private func send() {
+        busy = true
+        Task {
+            defer { busy = false }
+            // this phone sees SoundCloud, the server does not
+            let found = Track.list((try? await Engine.shared.call("clean", [track.body], timeout: 12)) ?? JSON(nil))
+            do {
+                let r = try await API.shared.post("swaps/requests", ["track": track.body, "note": String(note.prefix(300)), "found": found.map(\.body)])
+                store.cleaning = nil
+                store.say(said(r["message"].str))
+            } catch { store.cleaning = nil; store.say(error.localizedDescription) }
+        }
+    }
+}
+
+// ---------- the owner answers
+
+struct RequestsView: View {
+    @State private var group = "waiting"
+    @State private var data: JSON?
+    @State private var failed: String?
+    private let store = Store.shared
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Picker(tr("Группа"), selection: $group) { Text(tr("Ждут")).tag("waiting"); Text(tr("Сам нашёл")).tag("auto"); Text(tr("Готово")).tag("done") }.pickerStyle(.segmented)
+                if let data {
+                    let items = data["items"].list
+                    if items.isEmpty { Notice(icon: "checkmark.circle", title: tr("Здесь пусто"), text: group == "waiting" ? tr("Новых заявок нет.") : tr("Заявок в этой группе нет.")) }
+                    LazyVStack(spacing: 14) { ForEach(items, id: \.request) { RequestCard(item: $0) { await load() } } }
+                } else if let failed { Notice(icon: "wifi.slash", title: tr("Не загрузилось"), text: failed) { self.failed = nil; Task { await load() } } }
+                else { ProgressView().controlSize(.large).frame(maxWidth: .infinity, minHeight: 240) }
+            }.padding(.horizontal, Look.side).padding(.top, 8).padding(.bottom, 32)
+        }
+        .under().foregroundStyle(Look.text).navigationTitle(tr("Заявки")).navigationBarTitleDisplayMode(.inline).refreshable { await load() }
+        .task(id: group) {
+            data = nil; failed = nil
+            while !Task.isCancelled { await load(); try? await Task.sleep(for: .seconds(8)) }
+        }
+    }
+    private func load() async {
+        do {
+            let new = try await API.shared.get("admin/requests", ["group": group])
+            if let a = data?.raw as? NSObject, let b = new.raw as? NSObject, a == b { return }
+            withAnimation(.smooth(duration: 0.3)) { data = new }
+            store.requests = new["waiting"].int
+        } catch is CancellationError {} catch { if data == nil { failed = error.localizedDescription } }
+    }
+}
+private extension JSON { var request: String { self["id"].str } }
+
+private struct RequestCard: View {
+    let item: JSON
+    let reload: () async -> Void
+    @State private var link = ""
+    @State private var busy = false
+    private let store = Store.shared, player = Player.shared
+    private var path: String { "admin/requests/\(item["id"].str)" }
+    var body: some View {
+        let state = item["state"].str, open = state == "waiting" || state == "searching"
+        if let t = Track(item["track"]) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 13) {
+                    Button { player.play([t]) } label: { Cover(url: t.cover, corner: 9).frame(width: 60).overlay { Image(systemName: "play.fill").font(.system(size: 18)).shadow(radius: 5) } }.buttonStyle(Press()).accessibilityLabel(tr("Послушать"))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(t.title).font(.semi(17)).tracking(-0.3).lineLimit(2)
+                        Text(t.artist).font(.body(14.5)).foregroundStyle(Look.soft).lineLimit(2)
+                        Text(who).font(.body(13)).foregroundStyle(Look.dim).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    if state == "searching" { ProgressView() }
+                }
+                if !item["note"].str.isEmpty { Text(item["note"].str).font(.body(15)).foregroundStyle(Look.soft).fixedSize(horizontal: false, vertical: true) }
+                HStack(spacing: 8) {
+                    small(tr("Скопировать"), "doc.on.doc") { UIPasteboard.general.string = t.artist + " " + t.title; store.say(tr("Скопировано")) }
+                    if state == "waiting" { small(tr("Искать ещё раз"), "arrow.clockwise") { act { let found = Track.list((try? await Engine.shared.call("clean", [t.body], timeout: 12)) ?? JSON(nil)); try await API.shared.post(path + "/search", ["found": found.map(\.body)]) } } }
+                    if state == "searching" { Text(tr("Ищу…")).font(.body(14)).foregroundStyle(Look.dim) }
+                }
+                if let now = Track(item["replaced"]) {
+                    Text(tr("Теперь играет")).font(.semi(14)).foregroundStyle(Look.dim)
+                    song(now, "", put: false)
+                    small(tr("Вернуть как было"), "arrow.uturn.backward") { act(changed: true) { try await API.shared.post(path + "/undo") } }
+                }
+                if open {
+                    let list = item["candidates"].list
+                    if !list.isEmpty { Text(tr("Похожие версии")).font(.semi(14)).foregroundStyle(Look.dim) }
+                    ForEach(Array(list.enumerated()), id: \.offset) { _, c in if let s = Track(c["track"]) { song(s, c["why"].str, put: true) } }
+                    HStack(spacing: 8) {
+                        TextField(tr("Ссылка на YouTube"), text: $link).font(.body(16)).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                        Button { let l = link; act(changed: true) { try await API.shared.post(path + "/replace", ["link": l]) } } label: { Text(tr("Поставить")).font(.semi(14)).foregroundStyle(.black).padding(.horizontal, 14).frame(height: 34).background(.white, in: .capsule) }.buttonStyle(Press()).disabled(link.isEmpty).opacity(link.isEmpty ? 0.45 : 1)
+                    }.padding(.leading, 14).padding(.trailing, 7).frame(height: 48).background(.white.opacity(0.08), in: .rect(cornerRadius: 14))
+                    Button { act { try await API.shared.post(path + "/decline") } } label: { Text(tr("Отклонить")).font(.medium(15)).foregroundStyle(Color(hex: 0xFF6961)).padding(.vertical, 6).contentShape(.rect) }.buttonStyle(Press())
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(16).pane().disabled(busy).opacity(busy ? 0.6 : 1)
+        }
+    }
+    private var who: String {
+        let names = item["people"].list.map { "@" + $0["username"].str }, more = item["asked"].int - names.count
+        return names.joined(separator: ", ") + (more > 0 ? tr(" и ещё \(more)") : "")
+    }
+    private func song(_ t: Track, _ why: String, put: Bool) -> some View {
+        HStack(spacing: 10) {
+            Button { player.play([t]) } label: {
+                HStack(spacing: 11) {
+                    Cover(url: t.cover).frame(width: 44)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(t.title).font(.body(15)).lineLimit(1)
+                        Text(t.artist).font(.body(13)).foregroundStyle(Look.soft).lineLimit(1)
+                        if !why.isEmpty { Text(why).font(.body(12)).foregroundStyle(Look.dim).lineLimit(2) }
+                    }
+                    Spacer(minLength: 0)
+                }.contentShape(.rect)
+            }.buttonStyle(Press())
+            if put { Button { act(changed: true) { try await API.shared.post(path + "/replace", ["track": t.body]) } } label: { Text(tr("Поставить")).font(.semi(14)).padding(.horizontal, 12).frame(height: 34).background(.white.opacity(0.14), in: .capsule).contentShape(.capsule) }.buttonStyle(Press()) }
+        }
+    }
+    private func small(_ title: String, _ icon: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) { Label(title, systemImage: icon).font(.semi(14)).lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 13).frame(height: 36).background(.white.opacity(0.13), in: .capsule).contentShape(.capsule) }.buttonStyle(Press())
+    }
+    private func act(changed: Bool = false, _ run: @escaping () async throws -> Void) {
+        busy = true
+        store.attempt {
+            defer { busy = false }
+            try await run()
+            await reload()
+            if changed { await Edits.shared.changed() }
+        }
+    }
+}

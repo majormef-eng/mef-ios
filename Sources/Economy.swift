@@ -7,7 +7,7 @@ import SwiftUI
     enum Mode: String, Codable { case off, auto, always }
     enum Preload: String, Codable, CaseIterable {
         case nothing, start, next, three
-        var name: String { ["nothing": "Ничего", "start": "Начало трека", "next": "Один трек", "three": "Три трека"][rawValue]! }
+        var name: String { ["nothing": tr("Ничего"), "start": tr("Начало трека"), "next": tr("Один трек"), "three": tr("Три трека")][rawValue]! }
     }
     struct Settings: Codable, Equatable {
         var mode = Mode.auto
@@ -51,11 +51,11 @@ import SwiftUI
         var why = ""
         switch set.mode {
         case .off: break
-        case .always: why = "Включена всегда"
+        case .always: why = tr("Включена всегда")
         case .auto:
-            if set.power, info.isLowPowerModeEnabled { why = "Энергосбережение iPhone включено" }
-            else if set.battery > 0, level >= 0, Int(level * 100) <= set.battery, !charging { why = "Заряд \(Int(level * 100)) %" }
-            else if set.heat, [.serious, .critical].contains(info.thermalState) { why = "Телефон нагрелся" }
+            if set.power, info.isLowPowerModeEnabled { why = tr("Энергосбережение iPhone включено") }
+            else if set.battery > 0, level >= 0, Int(level * 100) <= set.battery, !charging { why = tr("Заряд \(Int(level * 100)) %") }
+            else if set.heat, [.serious, .critical].contains(info.thermalState) { why = tr("Телефон нагрелся") }
         }
         if reason != why { reason = why }
         if active != !why.isEmpty { withAnimation(.smooth(duration: 0.5)) { active = !why.isEmpty } }

@@ -64,7 +64,7 @@ import Foundation
         start()
         var waited = 0
         while !ready {
-            if waited > 300 { throw APIError(message: "Каталог не запустился. Перезапусти приложение") }
+            if waited > 300 { throw APIError(message: tr("Каталог не запустился. Перезапусти приложение")) }
             waited += 1
             try await Task.sleep(for: .milliseconds(100))
         }
@@ -73,7 +73,7 @@ import Foundation
         let argv = String(decoding: try JSONSerialization.data(withJSONObject: args), as: UTF8.self)
         let limit = Task {
             try await Task.sleep(for: .seconds(timeout))
-            finish(id, .failure(APIError(message: "Каталог не ответил, попробуй ещё раз")))
+            finish(id, .failure(APIError(message: tr("Каталог не ответил, попробуй ещё раз"))))
         }
         defer { limit.cancel() }
         do {
@@ -102,14 +102,14 @@ import Foundation
         let r = try await call("resolve", [track.body])
         Log.add("found \(track.id) in \(Int(Date.now.timeIntervalSince(born) * 1000)) ms, \(r["source"].str) \(r["codec"].str)")
         let codec = r["codec"].str
-        if codec.contains("opus") { throw APIError(message: "У этого трека нет формата для iPhone") }
+        if codec.contains("opus") { throw APIError(message: tr("У этого трека нет формата для iPhone")) }
         let mp3 = codec == "mp3" || r["mime"].str.contains("mpeg"), target = folder.appending(path: name + (mp3 ? ".mp3" : ".m4a"))
         if !r["file"].str.isEmpty {
-            guard let d = script.takeFile(r["file"].str), d.count > 16_000 else { throw APIError(message: "Аудио пришло пустым") }
+            guard let d = script.takeFile(r["file"].str), d.count > 16_000 else { throw APIError(message: tr("Аудио пришло пустым")) }
             try await Engine.save(d, target)
             return .file(target)
         }
-        guard let url = URL(string: r["url"].str) else { throw APIError(message: "Нет аудио для этого трека") }
+        guard let url = URL(string: r["url"].str) else { throw APIError(message: tr("Нет аудио для этого трека")) }
         let address = Address(url), size = Engine.length(url)
         if size > 0 {
             return .stream(try Stream(total: size, target: target) { range in try await Engine.shared.read(track, address, size, range) })
@@ -119,12 +119,12 @@ import Foundation
         q.setValue("bytes=0-\(Stream.first - 1)", forHTTPHeaderField: "Range")
         let (data, response) = try await Net.session.data(for: q)
         let http = response as? HTTPURLResponse
-        guard let http, (200..<300).contains(http.statusCode) else { throw APIError(status: http?.statusCode ?? 0, message: "Источник не отдал аудио (\(http?.statusCode ?? 0))") }
+        guard let http, (200..<300).contains(http.statusCode) else { throw APIError(status: http?.statusCode ?? 0, message: tr("Источник не отдал аудио (\(http?.statusCode ?? 0))")) }
         let total = Int(http.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last ?? "") ?? 0
         if http.statusCode == 206, total > data.count {
             return .stream(try Stream(total: total, target: target, seed: data) { range in try await Engine.shared.read(track, address, total, range) })
         }
-        guard data.count > 16_000 else { throw APIError(message: "Аудио пришло пустым") }
+        guard data.count > 16_000 else { throw APIError(message: tr("Аудио пришло пустым")) }
         try await Engine.save(data, target)
         return .file(target)
     }
@@ -156,7 +156,7 @@ import Foundation
         q.timeoutInterval = 15
         let (d, response) = try await Net.session.data(for: q)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else { throw APIError(status: status, message: "Источник не отдал аудио (\(status))") }
+        guard (200..<300).contains(status) else { throw APIError(status: status, message: tr("Источник не отдал аудио (\(status))")) }
         guard status == 206 || d.count <= range.count else { return d.subdata(in: range.clamped(to: 0..<d.count)) }
         return d
     }
@@ -173,17 +173,17 @@ import Foundation
     private func fetch(_ track: Track, _ folder: URL, _ name: String, _ progress: @MainActor (Double) -> Void) async throws -> URL {
         let r = try await call("resolve", [track.body])
         let codec = r["codec"].str
-        if codec.contains("opus") { throw APIError(message: "У этого трека нет формата для iPhone") }
+        if codec.contains("opus") { throw APIError(message: tr("У этого трека нет формата для iPhone")) }
         let file = folder.appending(path: name + (codec == "mp3" || r["mime"].str.contains("mpeg") ? ".mp3" : ".m4a"))
         let data: Data
         if !r["file"].str.isEmpty {
-            guard let d = script.takeFile(r["file"].str) else { throw APIError(message: "Аудио пришло пустым") }
+            guard let d = script.takeFile(r["file"].str) else { throw APIError(message: tr("Аудио пришло пустым")) }
             data = d
         } else {
-            guard let url = URL(string: r["url"].str) else { throw APIError(message: "Нет аудио для этого трека") }
+            guard let url = URL(string: r["url"].str) else { throw APIError(message: tr("Нет аудио для этого трека")) }
             data = try await bytes(url, progress)
         }
-        guard data.count > 16_000 else { throw APIError(message: "Аудио пришло пустым") }
+        guard data.count > 16_000 else { throw APIError(message: tr("Аудио пришло пустым")) }
         try await Task.detached { try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }.value
         return file
     }
@@ -200,7 +200,7 @@ import Foundation
             try Task.checkCancellation()
             parts.percentEncodedQuery = signed + "&range=\(out.count)-\(min(out.count + 1_048_576, total) - 1)"
             let d = try await piece(parts.url!)
-            if d.isEmpty { throw APIError(message: "Загрузка оборвалась") }
+            if d.isEmpty { throw APIError(message: tr("Загрузка оборвалась")) }
             out.append(d)
             progress(Double(out.count) / Double(total))
         }
@@ -213,11 +213,11 @@ import Foundation
             do {
                 let (d, response) = try await Net.session.data(for: Net.request(url))
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                guard (200..<300).contains(status) else { throw APIError(status: status, message: "Источник не отдал аудио (\(status))") }
+                guard (200..<300).contains(status) else { throw APIError(status: status, message: tr("Источник не отдал аудио (\(status))")) }
                 return d
             } catch let e as APIError where e.status < 500 { throw e }
             catch { try Task.checkCancellation(); last = error }
         }
-        throw last ?? APIError(message: "Загрузка оборвалась")
+        throw last ?? APIError(message: tr("Загрузка оборвалась"))
     }
 }

@@ -77,7 +77,7 @@ import SwiftUI
         }
         center.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] n in
             let item = n.object as? AVPlayerItem, error = n.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
-            MainActor.assumeIsolated { if let self, item === self.av.currentItem { self.recover(error ?? APIError(message: "Звук остановился")) } }
+            MainActor.assumeIsolated { if let self, item === self.av.currentItem { self.recover(error ?? APIError(message: tr("Звук остановился"))) } }
         }
         center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
             let began = (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue
@@ -104,8 +104,8 @@ import SwiftUI
 
     func play(_ tracks: [Track], at i: Int = 0, wave: Bool = false) {
         guard tracks.indices.contains(i) else { return }
-        if rooms.guest { return Store.shared.say("Музыкой управляет ведущий комнаты") }
-        if rooms.room != nil, tracks[i].isLocal { return Store.shared.say("Для комнаты выбери трек из каталога") }
+        if rooms.guest { return Store.shared.say(tr("Музыкой управляет ведущий комнаты")) }
+        if rooms.room != nil, tracks[i].isLocal { return Store.shared.say(tr("Для комнаты выбери трек из каталога")) }
         report(completed: false)
         if shuffle && !wave {
             queue = [tracks[i]] + tracks.enumerated().filter { $0.offset != i }.map(\.element).shuffled()
@@ -116,8 +116,8 @@ import SwiftUI
         load()
     }
     func playWave() {
-        if rooms.guest { return Store.shared.say("Музыкой управляет ведущий комнаты") }
-        Store.shared.say("Настраиваю волну…")
+        if rooms.guest { return Store.shared.say(tr("Музыкой управляет ведущий комнаты")) }
+        Store.shared.say(tr("Настраиваю волну…"))
         Store.shared.attempt { self.play(try await Store.shared.wave(excluding: self.queue.map(\.id)), wave: true) }
     }
     func playRadio(_ t: Track) {
@@ -127,14 +127,14 @@ import SwiftUI
             self.play([t] + r.filter { $0.id != t.id })
         }
     }
-    func playNext(_ t: Track) { if track == nil { play([t]) } else { queue.insert(t, at: index + 1); Store.shared.say("Сыграет следующим"); ahead(); save() } }
-    func enqueue(_ t: Track) { if track == nil { play([t]) } else { queue.append(t); Store.shared.say("Добавлено в очередь"); ahead(); save() } }
+    func playNext(_ t: Track) { if track == nil { play([t]) } else { queue.insert(t, at: index + 1); Store.shared.say(tr("Сыграет следующим")); ahead(); save() } }
+    func enqueue(_ t: Track) { if track == nil { play([t]) } else { queue.append(t); Store.shared.say(tr("Добавлено в очередь")); ahead(); save() } }
     /// a whole list goes to the end of the queue
     func enqueue(_ list: [Track]) {
         guard !list.isEmpty else { return }
         if track == nil { return play(list) }
         queue += list
-        Store.shared.say("В очередь добавлено: \(plural(list.count, "трек", "трека", "треков"))")
+        Store.shared.say(tr("В очередь добавлено: \(plural(list.count, "трек", "трека", "треков"))"))
         ahead(); save()
     }
     func remove(_ i: Int) { guard i != index, queue.indices.contains(i) else { return }; queue.remove(at: i); if i < index { index -= 1 }; save() }
@@ -150,7 +150,7 @@ import SwiftUI
         if let flow { flow.play() } else if !buffering { start() }
         info()
     }
-    func next() { if rooms.guest { return Store.shared.say("Музыкой управляет ведущий комнаты") }; report(completed: false); step(1) }
+    func next() { if rooms.guest { return Store.shared.say(tr("Музыкой управляет ведущий комнаты")) }; report(completed: false); step(1) }
     func previous() {
         if rooms.guest { return }
         if time > 4 || index == 0 { seek(0) } else { report(completed: false); index -= 1; load() }
@@ -278,10 +278,10 @@ import SwiftUI
                 if !whole, !t.isLocal, streams[t.id] != nil { streams.removeValue(forKey: t.id)?.close(); return load(at: from, play: playing, whole: true) }
                 buffering = false
                 failures += 1
-                if !Economy.shared.online { Store.shared.say("Нет интернета. Скачанная музыка есть в медиатеке") }
+                if !Economy.shared.online { Store.shared.say(tr("Нет интернета. Скачанная музыка есть в медиатеке")) }
                 else {
                     Silence.shared.add(t, error)
-                    if Silence.shared.asks == nil { Store.shared.say(t.isLocal ? error.localizedDescription : "«\(t.title)» сейчас недоступна") }
+                    if Silence.shared.asks == nil { Store.shared.say(t.isLocal ? error.localizedDescription : tr("«\(t.title)» сейчас недоступна")) }
                 }
                 // skip a broken track, but do not run through the whole queue
                 if failures < 3, index + 1 < queue.count { step(1) } else { failures = 0; if rooms.room?.host == true { rooms.publish(false) } else { pause() } }
@@ -302,7 +302,7 @@ import SwiftUI
         av.replaceCurrentItem(with: item)
         if from > 0 { move(from) }
         for _ in 0..<800 where item.status == .unknown { try await Task.sleep(for: .milliseconds(25)) }
-        if item.status == .failed { throw item.error ?? APIError(message: "Файл не читается") }
+        if item.status == .failed { throw item.error ?? APIError(message: tr("Файл не читается")) }
     }
     /// our own player: sound that is still arriving
     private func begin(_ s: Stream, at from: Double) async throws {
@@ -318,7 +318,7 @@ import SwiftUI
         s.want(.whole)
         for _ in 0..<1600 where f.waiting && failure == nil { try await Task.sleep(for: .milliseconds(25)) }
         if let failure { throw failure }
-        if f.waiting { throw APIError(message: "Сеть слишком медленная") }
+        if f.waiting { throw APIError(message: tr("Сеть слишком медленная")) }
         f.onFail = { [weak self] e in self?.recover(e) }
         f.onEnd = { [weak self] in self?.ended() }
         f.onWait = { [weak self] on in
@@ -339,7 +339,7 @@ import SwiftUI
         guard let t = track else { return }
         Log.add("recover \(t.id) at \(Int(time)): \(error.localizedDescription)")
         failures += 1
-        if failures > 2 { failures = 0; pause(); Store.shared.say("Музыка остановилась. Нажми, чтобы продолжить"); return }
+        if failures > 2 { failures = 0; pause(); Store.shared.say(tr("Музыка остановилась. Нажми, чтобы продолжить")); return }
         let at = time
         streams.removeValue(forKey: t.id)?.close()
         load(at: at, play: playing, whole: true)
@@ -354,7 +354,7 @@ import SwiftUI
     }
     private func open(_ t: Track) async throws -> Engine.Sound {
         if let f = Player.saved(t) { return .file(f) }
-        if t.isLocal { throw APIError(message: "Файла больше нет на телефоне") }
+        if t.isLocal { throw APIError(message: tr("Файла больше нет на телефоне")) }
         if let s = streams[t.id] { return .stream(s) }
         if let running = opens[t.id] { return try await running.value }
         let task = Task { try await Engine.shared.open(t, to: Player.cache, name: Store.fileName(t.id)) }
@@ -374,7 +374,7 @@ import SwiftUI
     /// a source that does not give pieces: first the whole file, then the music
     private func entire(_ t: Track) async throws -> URL {
         if let f = Player.saved(t) { return f }
-        if t.isLocal { throw APIError(message: "Файла больше нет на телефоне") }
+        if t.isLocal { throw APIError(message: tr("Файла больше нет на телефоне")) }
         return try await Engine.shared.download(t, to: Player.cache, name: Store.fileName(t.id)) { _ in }
     }
     #if targetEnvironment(simulator)

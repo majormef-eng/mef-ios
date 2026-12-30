@@ -12,39 +12,53 @@ struct SettingsView: View {
             VStack(spacing: 28) {
                 person
                 if let new = store.release { NewVersion(release: new) }
+                if let mine = store.user?.artists, !mine.isEmpty {
+                    Pane(tr("Твои страницы артиста"), note: tr("Личный аккаунт остаётся отдельно."), inset: 74) {
+                        ForEach(mine) { a in
+                            NavigationLink(value: Page.studio(a.id, a.name)) {
+                                HStack(spacing: 14) { Avatar(url: a.cover, name: a.name, side: 44); Text(a.name).font(.semi(17)).foregroundStyle(Look.text).lineLimit(1); Spacer(minLength: 0); Text(tr("Управлять")).font(.body(15)).foregroundStyle(Look.dim); Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Look.dim) }.contentShape(.rect)
+                            }
+                        }
+                    }
+                }
                 VStack(spacing: 12) {
                     HStack(spacing: 12) {
-                        tile(.sound, "Звук", sound.now.enabled ? Sound.presets.first { $0.id == sound.now.preset }?.name ?? "Свой" : "Без обработки") { Curve(bands: sound.now.enabled ? sound.now.bands : []) }
-                        tile(.looks, "Оформление", ["Без стекла", "Обычное стекло", "Прозрачное стекло"][store.glass]) { Swatches() }
+                        tile(.sound, tr("Звук"), sound.now.enabled ? Sound.presets.first { $0.id == sound.now.preset }?.name ?? tr("Свой") : tr("Без обработки")) { Curve(bands: sound.now.enabled ? sound.now.bands : []) }
+                        tile(.looks, tr("Оформление"), [tr("Без стекла"), tr("Обычное стекло"), tr("Прозрачное стекло")][store.glass]) { Swatches() }
                     }
                     HStack(spacing: 12) {
                         Sleep()
-                        tile(.storage, "Память", store.downloads.isEmpty ? "Загрузок нет" : plural(store.downloads.count, "трек", "трека", "треков")) { Image(systemName: "arrow.down.circle").font(.system(size: 27, weight: .regular)).foregroundStyle(.white) }
+                        tile(.storage, tr("Память"), store.downloads.isEmpty ? tr("Загрузок нет") : plural(store.downloads.count, "трек", "трека", "треков")) { Image(systemName: "arrow.down.circle").font(.system(size: 27, weight: .regular)).foregroundStyle(.white) }
                     }
                 }.cascade(1)
-                Pane("Музыка", inset: 58) {
-                    Toggle(isOn: $store.autoLiked) { row("Скачивать любимые", "heart") }
-                    Toggle(isOn: $store.silk) { row("Живой фон в плеере", "water.waves") }
-                    if store.user != nil { link(.importing, "Перенести музыку", "square.and.arrow.down", "Spotify, Яндекс…") }
-                    link(.youtube, "YouTube", "play.rectangle", YouTube.shared.on ? (YouTube.shared.name.isEmpty ? "Подключён" : YouTube.shared.name) : "Для треков 18+")
-                    if store.isOwner { link(.owner, "Разметка по словам", "text.word.spacing") }
+                Pane(tr("Музыка"), inset: 58) {
+                    Toggle(isOn: $store.autoLiked) { row(tr("Скачивать любимые"), "heart") }
+                    Toggle(isOn: $store.silk) { row(tr("Живой фон в плеере"), "water.waves") }
+                    if store.user != nil { link(.importing, tr("Перенести музыку"), "square.and.arrow.down", tr("Spotify, Яндекс…")) }
+                    link(.youtube, "YouTube", "play.rectangle", YouTube.shared.on ? (YouTube.shared.name.isEmpty ? tr("Подключён") : YouTube.shared.name) : tr("Для треков 18+"))
+                    link(.language, tr("Язык"), "globe", Lang.shared.name)
+                    if store.isOwner {
+                        link(.requests, tr("Заявки"), "speaker.slash", store.requests > 0 ? "\(store.requests)" : "")
+                        link(.access, tr("Артисты и доступ"), "person.badge.key")
+                        link(.owner, tr("Разметка по словам"), "text.word.spacing")
+                    }
                 }.cascade(2)
                 if store.user != nil {
-                    Pane("Что видят друзья", inset: 58) {
-                        flag("Что сейчас играет", "waveform", "shareNowPlaying")
-                        flag("Статистика", "chart.bar", "shareStats")
-                        flag("Находить меня по нику", "magnifyingglass", "discoverable")
+                    Pane(tr("Что видят друзья"), inset: 58) {
+                        flag(tr("Что сейчас играет"), "waveform", "shareNowPlaying")
+                        flag(tr("Статистика"), "chart.bar", "shareStats")
+                        flag(tr("Находить меня по нику"), "magnifyingglass", "discoverable")
                     }.disabled(privacy == nil).cascade(3)
                     PasswordRow(has: privacy?["hasPassword"].bool ?? false).disabled(privacy == nil).cascade(4)
                 }
                 VStack(spacing: 4) {
-                    if store.user != nil { Button { store.logout() } label: { Text("Выйти из аккаунта").font(.medium(16)).foregroundStyle(Color(hex: 0xFF6961)).padding(10).contentShape(.rect) } }
-                    ShareLink(item: "MEF \(API.version), поиск \(Engine.shared.build), iOS \(UIDevice.current.systemVersion)\n" + Log.text) { Text("Сообщить об ошибке").font(.body(15)).foregroundStyle(Look.soft).padding(10).contentShape(.rect) }
+                    if store.user != nil { Button { store.logout() } label: { Text(tr("Выйти из аккаунта")).font(.medium(16)).foregroundStyle(Color(hex: 0xFF6961)).padding(10).contentShape(.rect) } }
+                    ShareLink(item: tr("MEF \(API.version), поиск \(Engine.shared.build), iOS \(UIDevice.current.systemVersion)\n") + Log.text) { Text(tr("Сообщить об ошибке")).font(.body(15)).foregroundStyle(Look.soft).padding(10).contentShape(.rect) }
                     Text("MEF Music \(API.version)").font(.body(13)).foregroundStyle(Look.dim)
                 }
             }.padding(.horizontal, Look.side).padding(.top, 8).padding(.bottom, 32)
         }
-        .under().switches().font(.body(16)).foregroundStyle(Look.text).buttonStyle(RowTouch()).navigationTitle("Настройки").navigationBarTitleDisplayMode(.inline)
+        .under().switches().font(.body(16)).foregroundStyle(Look.text).buttonStyle(RowTouch()).navigationTitle(tr("Настройки")).navigationBarTitleDisplayMode(.inline)
         .task { await YouTube.shared.look() }
         .task(id: store.user?.id) { if store.user != nil { privacy = try? await API.shared.get("me/settings") } else { privacy = nil } }
     }
@@ -63,8 +77,8 @@ struct SettingsView: View {
             }.buttonStyle(Press(0.975)).padding(.top, store.winter ? 16 : 0).cascade(0)
         } else {
             VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 4) { Text("Войди в MEF").font(.bold(23)).tracking(-0.4); Text("Лайки, плейлисты и друзья будут на всех твоих устройствах.").font(.body(15)).foregroundStyle(Look.dim) }
-                PlayButton(title: "Войти", icon: "person.fill", wide: true) { store.showAuth = true }
+                VStack(alignment: .leading, spacing: 4) { Text(tr("Войди в MEF")).font(.bold(23)).tracking(-0.4); Text(tr("Лайки, плейлисты и друзья будут на всех твоих устройствах.")).font(.body(15)).foregroundStyle(Look.dim) }
+                PlayButton(title: tr("Войти"), icon: "person.fill", wide: true) { store.showAuth = true }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(16).pane()
         }
     }
@@ -129,10 +143,10 @@ private struct Sleep: View {
     private let player = Player.shared
     var body: some View {
         Menu {
-            ForEach([5, 15, 30, 45, 60, 90], id: \.self) { m in Button("\(m) минут") { player.sleep(minutes: m) } }
-            if player.sleepAt != nil { Button("Выключить", systemImage: "xmark", role: .destructive) { player.sleep(minutes: 0) } }
+            ForEach([5, 15, 30, 45, 60, 90], id: \.self) { m in Button(tr("\(m) минут")) { player.sleep(minutes: m) } }
+            if player.sleepAt != nil { Button(tr("Выключить"), systemImage: "xmark", role: .destructive) { player.sleep(minutes: 0) } }
         } label: {
-            Tile(title: "Таймер сна", note: player.sleepAt.map { "Музыка до " + $0.formatted(date: .omitted, time: .shortened) } ?? "Выключен") {
+            Tile(title: tr("Таймер сна"), note: player.sleepAt.map { tr("Музыка до ") + $0.formatted(date: .omitted, time: .shortened) } ?? tr("Выключен")) {
                 Image(systemName: player.sleepAt == nil ? "moon.zzz" : "moon.zzz.fill").font(.system(size: 26)).foregroundStyle(player.sleepAt == nil ? .white : Store.shared.accent).contentTransition(.symbolEffect(.replace))
             }
         }.buttonStyle(Press(0.95))
@@ -151,21 +165,21 @@ private struct PasswordRow: View {
             Button { withAnimation(.smooth(duration: 0.3)) { open.toggle() } } label: {
                 HStack(spacing: 14) {
                     Image(systemName: "key").font(.system(size: 18)).foregroundStyle(store.accent).frame(width: 28)
-                    Text(has ? "Сменить пароль" : "Задать пароль").foregroundStyle(Look.text)
+                    Text(has ? tr("Сменить пароль") : tr("Задать пароль")).foregroundStyle(Look.text)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.down").font(.system(size: 13, weight: .semibold)).foregroundStyle(Look.dim).rotationEffect(.degrees(open ? 180 : 0))
                 }.contentShape(.rect)
             }
             if open {
-                if has { SecureField("Текущий пароль", text: $old).textContentType(.password) }
-                SecureField("Новый пароль, от 8 символов", text: $new).textContentType(.newPassword)
+                if has { SecureField(tr("Текущий пароль"), text: $old).textContentType(.password) }
+                SecureField(tr("Новый пароль, от 8 символов"), text: $new).textContentType(.newPassword)
                 Button {
                     store.attempt {
                         try await API.shared.post("me/password", ["current": old, "password": new])
-                        old = ""; new = ""; store.say("Пароль сохранён")
+                        old = ""; new = ""; store.say(tr("Пароль сохранён"))
                         withAnimation(.smooth(duration: 0.3)) { open = false }
                     }
-                } label: { Text("Сохранить").font(.semi(16)).frame(maxWidth: .infinity).contentShape(.rect) }.disabled(new.count < 8 || (has && old.isEmpty))
+                } label: { Text(tr("Сохранить")).font(.semi(16)).frame(maxWidth: .infinity).contentShape(.rect) }.disabled(new.count < 8 || (has && old.isEmpty))
             }
         }
     }
@@ -185,12 +199,12 @@ struct NewVersion: View {
         HStack(spacing: 14) {
             Image(systemName: "arrow.down.app").font(.system(size: 28)).foregroundStyle(.white)
             VStack(alignment: .leading, spacing: 3) {
-                Text("Вышла версия \(release.version)").font(.semi(16))
+                Text(tr("Вышла версия \(release.version)")).font(.semi(16))
                 Text(release.notes).font(.body(13)).foregroundStyle(Look.soft).lineLimit(3)
-                Text("Скачай на компьютере с mef.mefmajor.win и поставь через Sideloadly.").font(.body(13)).foregroundStyle(Look.dim).fixedSize(horizontal: false, vertical: true)
+                Text(tr("Скачай на компьютере с mef.mefmajor.win и поставь через Sideloadly.")).font(.body(13)).foregroundStyle(Look.dim).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            ShareLink(item: URL(string: "https://mef.mefmajor.win")!) { Image(systemName: "square.and.arrow.up") }.soft().accessibilityLabel("Отправить ссылку на страницу")
+            ShareLink(item: URL(string: "https://mef.mefmajor.win")!) { Image(systemName: "square.and.arrow.up") }.soft().accessibilityLabel(tr("Отправить ссылку на страницу"))
         }.foregroundStyle(Look.text).padding(16).pane()
     }
 }
@@ -205,42 +219,42 @@ struct LooksView: View {
                 VStack(spacing: 14) {
                     FieldView(mode: store.shownVisual, playing: true, snow: store.winter).frame(height: 330).padding(.horizontal, -Look.side)
                     along([2, 1, 3, 4, 0, 5], at: store.shownVisual) { i in
-                        Button { store.visual = i } label: { Text(i == 5 ? "Ель" : Look.visuals[i]).font(.medium(15)).padding(.horizontal, 17).frame(height: 38).chip(store.shownVisual == i) }
+                        Button { store.visual = i } label: { Text(i == 5 ? tr("Ель") : Look.visuals[i]).font(.medium(15)).padding(.horizontal, 17).frame(height: 38).chip(store.shownVisual == i) }
                             .buttonStyle(Press()).accessibilityAddTraits(store.shownVisual == i ? .isSelected : [])
                     }
                     Pane {
-                        if store.shownVisual == 2 { Toggle("Океан на всю главную", isOn: $store.sceneOn) }
-                        Toggle("Снег и новогодние шапки", isOn: $store.winterOn)
+                        if store.shownVisual == 2 { Toggle(tr("Океан на всю главную"), isOn: $store.sceneOn) }
+                        Toggle(tr("Снег и новогодние шапки"), isOn: $store.winterOn)
                     }.animation(.smooth(duration: 0.3), value: store.shownVisual)
                 }
-                part("Режим") { PowerChoice() }
-                part("Стекло") { GlassChoice() }
-                part("Цвет") {
+                part(tr("Режим")) { PowerChoice() }
+                part(tr("Стекло")) { GlassChoice() }
+                part(tr("Цвет")) {
                     along(Look.accents.map(\.1), at: nil) { hex in
                         Button { store.setAccent(hex) } label: {
                             Circle().fill(Color(hex: hex)).frame(width: 46, height: 46).overlay { if store.accent == Color(hex: hex) { Image(systemName: "checkmark").font(.system(size: 17, weight: .bold)).foregroundStyle(.black) } }
                         }.buttonStyle(Press()).accessibilityLabel(Look.accents.first { $0.1 == hex }?.0 ?? "")
                     }
-                    ColorPicker("Свой оттенок", selection: Binding(get: { store.accent }, set: { store.setAccent($0.hex) }), supportsOpacity: false)
+                    ColorPicker(tr("Свой оттенок"), selection: Binding(get: { store.accent }, set: { store.setAccent($0.hex) }), supportsOpacity: false)
                 }
-                part("Иконка на экране «Домой»") {
+                part(tr("Иконка на экране «Домой»")) {
                     along(AppIcon.all(solid: false) + AppIcon.festive + AppIcon.all(solid: true), at: nil) { i in
                         Button {
                             UIApplication.shared.setAlternateIconName(i.id) { error in
-                                Task { @MainActor in if let error { store.say("Не получилось сменить иконку"); Log.add("icon: \(error.localizedDescription)") } else { icon = i.id } }
+                                Task { @MainActor in if let error { store.say(tr("Не получилось сменить иконку")); Log.add("icon: \(error.localizedDescription)") } else { icon = i.id } }
                             }
                         } label: { BrandMark(icon: i).frame(width: 62, height: 62).clipShape(.rect(cornerRadius: 14)).padding(4).overlay { if icon == i.id { RoundedRectangle(cornerRadius: 18).stroke(.white, lineWidth: 2.5) } } }.buttonStyle(Press()).accessibilityLabel(i.name)
                     }
                 }
-                part("Плеер") {
+                part(tr("Плеер")) {
                     Pane {
-                        Toggle("Живой фон в плеере", isOn: $store.silk)
-                        Toggle("Обложка движется вместе с песней", isOn: $store.depth)
+                        Toggle(tr("Живой фон в плеере"), isOn: $store.silk)
+                        Toggle(tr("Обложка движется вместе с песней"), isOn: $store.depth)
                     }
                 }
             }.padding(.horizontal, Look.side).padding(.bottom, 32)
         }
-        .switches().font(.body(16)).foregroundStyle(Look.text).sensoryFeedback(.selection, trigger: store.visual).navigationTitle("Оформление").navigationBarTitleDisplayMode(.inline)
+        .switches().font(.body(16)).foregroundStyle(Look.text).sensoryFeedback(.selection, trigger: store.visual).navigationTitle(tr("Оформление")).navigationBarTitleDisplayMode(.inline)
     }
     private func part<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) { Text(title).font(.bold(20)).tracking(-0.2).accessibilityAddTraits(.isHeader); content() }
@@ -267,8 +281,8 @@ private struct GlassChoice: View {
     }
     /// why the phone shows less than was chosen
     private var note: String {
-        if dull, store.glassSet > 0 { return "На iPhone включено «Понижение прозрачности» (Универсальный доступ → Дисплей), поэтому стекло почти не видно." }
-        if store.glassSet == 2, store.glass < 2 { return "Прозрачное вернётся, когда закончится экономия: \(Economy.shared.reason.lowercased())." }
+        if dull, store.glassSet > 0 { return tr("На iPhone включено «Понижение прозрачности» (Универсальный доступ → Дисплей), поэтому стекло почти не видно.") }
+        if store.glassSet == 2, store.glass < 2 { return tr("Прозрачное вернётся, когда закончится экономия: \(Economy.shared.reason.lowercased()).") }
         return ""
     }
     private func sample(_ level: Int) -> some View {
@@ -294,9 +308,9 @@ private struct GlassChoice: View {
                     }
                     .clipShape(.rect(cornerRadius: 20, style: .continuous))
                     .overlay { RoundedRectangle(cornerRadius: 23, style: .continuous).stroke(.white, lineWidth: 2.5).padding(-3.5).opacity(on ? 1 : 0) }
-                Text(["Нет", "Обычное", "Прозрачное"][level]).font(on ? .semi(14) : .medium(14)).foregroundStyle(on ? .white : Look.dim)
+                Text([tr("Нет"), tr("Обычное"), tr("Прозрачное")][level]).font(on ? .semi(14) : .medium(14)).foregroundStyle(on ? .white : Look.dim)
             }
-        }.buttonStyle(Press(0.95)).accessibilityLabel(["Без стекла", "Обычное стекло", "Прозрачное стекло"][level]).accessibilityAddTraits(on ? .isSelected : [])
+        }.buttonStyle(Press(0.95)).accessibilityLabel([tr("Без стекла"), tr("Обычное стекло"), tr("Прозрачное стекло")][level]).accessibilityAddTraits(on ? .isSelected : [])
     }
     private func bar(_ w: CGFloat) -> some View { Capsule().fill(.white.opacity(0.85)).frame(width: w, height: 4) }
 }
@@ -317,23 +331,23 @@ struct SoundView: View {
     @State private var output = SoundView.current
     private static var current: String {
         let o = AVAudioSession.sharedInstance().currentRoute.outputs.first
-        return o == nil || o?.portType == .builtInSpeaker ? "Динамик телефона" : o!.portName
+        return o == nil || o?.portType == .builtInSpeaker ? tr("Динамик телефона") : o!.portName
     }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 HStack(spacing: 14) {
-                    Image(systemName: output == "Динамик телефона" ? "speaker.wave.2.fill" : "headphones").font(.system(size: 24)).foregroundStyle(.white).frame(width: 32)
-                    VStack(alignment: .leading, spacing: 2) { Text("Сейчас играет на").font(.body(13)).foregroundStyle(Look.dim); Text(output).font(.semi(17)) }
+                    Image(systemName: output == tr("Динамик телефона") ? "speaker.wave.2.fill" : "headphones").font(.system(size: 24)).foregroundStyle(.white).frame(width: 32)
+                    VStack(alignment: .leading, spacing: 2) { Text(tr("Сейчас играет на")).font(.body(13)).foregroundStyle(Look.dim); Text(output).font(.semi(17)) }
                     Spacer()
-                    RoutePicker().frame(width: 44, height: 44).accessibilityLabel("Выбрать наушники или колонку")
+                    RoutePicker().frame(width: 44, height: 44).accessibilityLabel(tr("Выбрать наушники или колонку"))
                 }.padding(.horizontal, 16).padding(.vertical, 10).pane()
-                Toggle(isOn: $sound.now.enabled) { VStack(alignment: .leading, spacing: 2) { Text("Обработка звука").font(.semi(17)); Text("Эквалайзер, бас и усиление").font(.body(14)).foregroundStyle(Look.dim) } }
+                Toggle(isOn: $sound.now.enabled) { VStack(alignment: .leading, spacing: 2) { Text(tr("Обработка звука")).font(.semi(17)); Text(tr("Эквалайзер, бас и усиление")).font(.body(14)).foregroundStyle(Look.dim) } }
                 VStack(alignment: .leading, spacing: 22) {
-                    slider("Громкость", "\(Int((sound.now.boost * 100).rounded())) %", $sound.now.boost, 1...2, loud: sound.now.boost > 1.5)
-                    if sound.now.boost > 1.5 { Text("Выше 150 % громкие места могут искажаться.").font(.body(13)).foregroundStyle(Color(hex: 0xFFB199)) }
-                    slider("Бас", "+\(Int(sound.now.bass.rounded())) дБ", $sound.now.bass, 0...Sound.maxDb)
-                    Text("Эквалайзер").font(.semi(17))
+                    slider(tr("Громкость"), "\(Int((sound.now.boost * 100).rounded())) %", $sound.now.boost, 1...2, loud: sound.now.boost > 1.5)
+                    if sound.now.boost > 1.5 { Text(tr("Выше 150 % громкие места могут искажаться.")).font(.body(13)).foregroundStyle(Color(hex: 0xFFB199)) }
+                    slider(tr("Бас"), tr("+\(Int(sound.now.bass.rounded())) дБ"), $sound.now.bass, 0...Sound.maxDb)
+                    Text(tr("Эквалайзер")).font(.semi(17))
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(Sound.presets, id: \.id) { p in
@@ -348,7 +362,7 @@ struct SoundView: View {
                 }.animation(.smooth, value: sound.now.enabled).opacity(sound.now.enabled ? 1 : 0.4).disabled(!sound.now.enabled)
             }.padding(.horizontal, Look.side).padding(.vertical, 12)
         }
-        .under().switches().foregroundStyle(Look.text).navigationTitle("Звук").navigationBarTitleDisplayMode(.inline)
+        .under().switches().foregroundStyle(Look.text).navigationTitle(tr("Звук")).navigationBarTitleDisplayMode(.inline)
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: DispatchQueue.main)) { _ in output = SoundView.current }
     }
     private func slider(_ title: String, _ value: String, _ v: Binding<Double>, _ range: ClosedRange<Double>, loud: Bool = false) -> some View {
@@ -363,7 +377,7 @@ struct SoundView: View {
 struct Equalizer: View {
     let bands: [Double]
     let change: (Int, Double) -> Void
-    private let labels = ["31", "62", "125", "250", "500", "1к", "2к", "4к", "8к", "16к"]
+    private let labels = ["31", "62", "125", "250", "500", tr("1к"), tr("2к"), tr("4к"), tr("8к"), tr("16к")]
     private struct Curve: Shape {
         var points: AnimatableBands
         var animatableData: AnimatableBands { get { points } set { points = newValue } }
@@ -406,7 +420,7 @@ struct Equalizer: View {
             }.frame(height: 200)
             HStack(spacing: 0) { ForEach(labels, id: \.self) { Text($0).font(.body(11)).foregroundStyle(Look.dim).frame(maxWidth: .infinity) } }
         }
-        .accessibilityElement(children: .ignore).accessibilityLabel("Эквалайзер, 10 полос")
+        .accessibilityElement(children: .ignore).accessibilityLabel(tr("Эквалайзер, 10 полос"))
         .sensoryFeedback(.selection, trigger: bands)
     }
 }
@@ -427,23 +441,23 @@ struct StorageView: View {
                             Spacer(minLength: 0)
                         }
                     }.frame(height: 14).background(.white.opacity(0.1)).clipShape(.capsule).padding(.bottom, 4)
-                    size("Загрузки", used.music, store.accent); size("Кэш", used.cache, store.accent.opacity(0.5)); size("Свободно", used.free, .white.opacity(0.15))
+                    size(tr("Загрузки"), used.music, store.accent); size(tr("Кэш"), used.cache, store.accent.opacity(0.5)); size(tr("Свободно"), used.free, .white.opacity(0.15))
                 }.padding(16).pane()
-                Pane("Загрузки", note: "Любимые скачиваются сами, пока приложение открыто или играет музыка.") {
-                    Toggle("Скачивать любимые", isOn: $store.autoLiked)
-                    if store.autoLiked { Toggle("Только по Wi-Fi", isOn: $store.wifiOnly) }
-                    choice("Готовить заранее", Binding(get: { eco.set.wifi }, set: { eco.set.wifi = $0; eco.set.mobile = $0 })) { ForEach(Economy.Preload.allCases, id: \.self) { Text($0.name).tag($0) } }
+                Pane(tr("Загрузки"), note: tr("Любимые скачиваются сами, пока приложение открыто или играет музыка.")) {
+                    Toggle(tr("Скачивать любимые"), isOn: $store.autoLiked)
+                    if store.autoLiked { Toggle(tr("Только по Wi-Fi"), isOn: $store.wifiOnly) }
+                    choice(tr("Готовить заранее"), Binding(get: { eco.set.wifi }, set: { eco.set.wifi = $0; eco.set.mobile = $0 })) { ForEach(Economy.Preload.allCases, id: \.self) { Text($0.name).tag($0) } }
                 }
-                Pane("Кэш", note: "Прослушанное открывается сразу. Старое удаляется само.") {
-                    choice("Размер", $store.cacheLimit) { Text("500 МБ").tag(500); Text("1 ГБ").tag(1000); Text("2 ГБ").tag(2000); Text("4 ГБ").tag(4000) }
-                    Button { store.clearCache(); measure() } label: { Text("Очистить").frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }.buttonStyle(RowTouch())
+                Pane(tr("Кэш"), note: tr("Прослушанное открывается сразу. Старое удаляется само.")) {
+                    choice(tr("Размер"), $store.cacheLimit) { Text(tr("500 МБ")).tag(500); Text(tr("1 ГБ")).tag(1000); Text(tr("2 ГБ")).tag(2000); Text(tr("4 ГБ")).tag(4000) }
+                    Button { store.clearCache(); measure() } label: { Text(tr("Очистить")).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }.buttonStyle(RowTouch())
                 }
-                Pane("Батарея", note: eco.active ? eco.reason + ". Меньше движения и стекла, качество музыки то же." : "Меньше движения и стекла. «Авто» включается при низком заряде и нагреве.") {
-                    choice("Беречь заряд", $eco.set.mode) { Text("Выкл").tag(Economy.Mode.off); Text("Авто").tag(Economy.Mode.auto); Text("Всегда").tag(Economy.Mode.always) }
+                Pane(tr("Батарея"), note: eco.active ? eco.reason + tr(". Меньше движения и стекла, качество музыки то же.") : tr("Меньше движения и стекла. «Авто» включается при низком заряде и нагреве.")) {
+                    choice(tr("Беречь заряд"), $eco.set.mode) { Text(tr("Выкл")).tag(Economy.Mode.off); Text(tr("Авто")).tag(Economy.Mode.auto); Text(tr("Всегда")).tag(Economy.Mode.always) }
                 }
             }.padding(.horizontal, Look.side).padding(.top, 8).padding(.bottom, 32).animation(.smooth(duration: 0.3), value: store.autoLiked)
         }
-        .under().switches().font(.body(16)).foregroundStyle(Look.text).navigationTitle("Загрузки и память").navigationBarTitleDisplayMode(.inline)
+        .under().switches().font(.body(16)).foregroundStyle(Look.text).navigationTitle(tr("Загрузки и память")).navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: measure)
         .onChange(of: store.cacheLimit) { Player.shared.trimCache(); Images.shared.limit(store.cacheLimit) }
         .onChange(of: store.downloads.count, measure)
@@ -476,14 +490,14 @@ struct OwnerView: View {
             VStack(alignment: .leading, spacing: 14) {
                 if let data {
                     let total = max(1, data["total"].int), done = data["done"].int
-                    Text("Готово \(done) из \(data["total"].int), \(done * 100 / total) %").font(.semi(16)).foregroundStyle(Crown.gold)
+                    Text(tr("Готово \(done) из \(data["total"].int), \(done * 100 / total) %")).font(.semi(16)).foregroundStyle(Crown.gold)
                     ProgressView(value: Double(done), total: Double(total)).tint(Crown.gold)
                 }
-                Picker("Группа", selection: $group) { Text("Очередь").tag("active"); Text("Готово").tag("done"); Text("Сбои").tag("retry") }.pickerStyle(.segmented)
+                Picker(tr("Группа"), selection: $group) { Text(tr("Очередь")).tag("active"); Text(tr("Готово")).tag("done"); Text(tr("Сбои")).tag("retry") }.pickerStyle(.segmented)
             }.padding(20)
             if let data {
                 let rows = data["items"].list, tracks = rows.compactMap { Track($0) }
-                if tracks.isEmpty { Notice(icon: "checkmark.circle", title: "Здесь пусто", text: "Треков в этой группе нет.") }
+                if tracks.isEmpty { Notice(icon: "checkmark.circle", title: tr("Здесь пусто"), text: tr("Треков в этой группе нет.")) }
                 LazyVStack(spacing: 0) {
                     ForEach(Array(tracks.enumerated()), id: \.offset) { i, t in
                         HStack(spacing: 0) {
@@ -494,7 +508,7 @@ struct OwnerView: View {
                 }
             } else { ProgressView().frame(height: 200) }
         }
-        .navigationTitle("Разметка по словам").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(tr("Разметка по словам")).navigationBarTitleDisplayMode(.inline)
         .task(id: group) {
             data = nil
             while !Task.isCancelled {
@@ -505,11 +519,11 @@ struct OwnerView: View {
     }
     private func status(_ o: JSON) -> String {
         switch o["status"].str {
-        case "working": o["estimatedPercent"].exists ? "\(o["estimatedPercent"].int) %" : "Обработка"
-        case "done": "Готово"
-        case "waiting_audio": "Ждёт аудио"
-        case "queued": "В очереди"
-        default: "Ошибка"
+        case "working": o["estimatedPercent"].exists ? "\(o["estimatedPercent"].int) %" : tr("Обработка")
+        case "done": tr("Готово")
+        case "waiting_audio": tr("Ждёт аудио")
+        case "queued": tr("В очереди")
+        default: tr("Ошибка")
         }
     }
 }

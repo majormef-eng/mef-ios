@@ -116,7 +116,7 @@ private final class Decoder {
         input.byteLength = UInt32(data.count)
         input.packetCount = AVAudioPacketCount(packets.count)
         for (i, p) in packets.enumerated() { input.packetDescriptions?[i] = AudioStreamPacketDescription(mStartOffset: Int64(p.lowerBound - base), mVariableFramesInPacket: 0, mDataByteSize: UInt32(p.count)) }
-        guard let out = AVAudioPCMBuffer(pcmFormat: to, frameCapacity: AVAudioFrameCount((packets.count + 3) * 1024)) else { throw APIError(message: "Нет памяти для звука") }
+        guard let out = AVAudioPCMBuffer(pcmFormat: to, frameCapacity: AVAudioFrameCount((packets.count + 3) * 1024)) else { throw APIError(message: tr("Нет памяти для звука")) }
         var given = false, error: NSError?
         converter.convert(to: out, error: &error) { _, status in
             if given { status.pointee = .noDataNow; return nil }
@@ -133,9 +133,9 @@ private final class Decoder {
         var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: CMTimeScale(to.sampleRate)), presentationTimeStamp: time, decodeTimeStamp: .invalid)
         var status = CMSampleBufferCreate(allocator: kCFAllocatorDefault, dataBuffer: nil, dataReady: false, makeDataReadyCallback: nil, refcon: nil, formatDescription: to.formatDescription,
                                           sampleCount: CMItemCount(b.frameLength), sampleTimingEntryCount: 1, sampleTimingArray: &timing, sampleSizeEntryCount: 0, sampleSizeArray: nil, sampleBufferOut: &out)
-        guard status == noErr, let out else { throw APIError(status: Int(status), message: "Звук не собрался (\(status))") }
+        guard status == noErr, let out else { throw APIError(status: Int(status), message: tr("Звук не собрался (\(status))")) }
         status = CMSampleBufferSetDataBufferFromAudioBufferList(out, blockBufferAllocator: kCFAllocatorDefault, blockBufferMemoryAllocator: kCFAllocatorDefault, flags: 0, bufferList: b.audioBufferList)
-        guard status == noErr else { throw APIError(status: Int(status), message: "Звук не собрался (\(status))") }
+        guard status == noErr else { throw APIError(status: Int(status), message: tr("Звук не собрался (\(status))")) }
         return out
     }
 }
@@ -170,7 +170,7 @@ private final class Decoder {
     init(_ stream: Stream) async throws {
         self.stream = stream
         let head = try await stream.bytes(0..<min(stream.total, 65536))
-        guard let parts = Parts(head: head) else { throw APIError(message: "Другой формат") }
+        guard let parts = Parts(head: head) else { throw APIError(message: tr("Другой формат")) }
         self.parts = parts
         let clock = clock, renderer = renderer
         // these three wait for iOS's sound service: not on the screen's thread
@@ -241,7 +241,7 @@ private final class Decoder {
     }
     private func tick() {
         let t = time
-        if renderer.status == .failed { let e = renderer.error ?? APIError(message: "Звук остановился"); pause(); onFail(e); return }
+        if renderer.status == .failed { let e = renderer.error ?? APIError(message: tr("Звук остановился")); pause(); onFail(e); return }
         if done, !over, t >= ready - 0.04 { over = true; clock.rate = 0; onEnd(); return }
         if !done, !waiting, t > ready - 0.06 { hold(true) }
         onTick()
@@ -257,7 +257,7 @@ private final class Decoder {
         heard.withLock { $0 = (Int(start * parts.rate), []) }
         pump = Task.detached(priority: .userInitiated) { [weak self] in
             do {
-                guard let decoder = Decoder(parts) else { throw APIError(message: "Нет декодера") }
+                guard let decoder = Decoder(parts) else { throw APIError(message: tr("Нет декодера")) }
                 let wanted = Int(start * parts.rate)
                 var index = parts.list.lastIndex { $0.start <= wanted } ?? 0
                 // one packet earlier warms the decoder up
@@ -266,7 +266,7 @@ private final class Decoder {
                     let part = parts.list[index]
                     let front = try await stream.bytes(part.at..<part.at + 8)
                     let moof = try await stream.bytes(part.at..<part.at + Parts.u32(front, 0))
-                    guard let packets = Parts.packets(moof, at: part.at), !packets.isEmpty else { throw APIError(message: "Кусок не читается") }
+                    guard let packets = Parts.packets(moof, at: part.at), !packets.isEmpty else { throw APIError(message: tr("Кусок не читается")) }
                     if stamp < 0 { stamp = part.start + min(skip, packets.count) * 1024 }
                     var i = min(skip, packets.count)
                     skip = 0

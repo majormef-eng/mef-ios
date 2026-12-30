@@ -4,6 +4,7 @@ enum Page: Hashable {
     /// what is known of it already: its name and its cover are on the page before it has moved in
     case album(String, String, String), artist(String, String, String), playlist(String, String, String), mix(String, String, String)
     case picks, chart, likes, history, downloads, locals, settings, friends, profile(String), importing, looks, visual, sound, storage, owner, economy, youtube
+    case language, requests, access, studio(String, String)
 }
 
 @MainActor @Observable final class Router {
@@ -43,22 +44,27 @@ enum Page: Hashable {
     func after(_ run: @escaping @MainActor (Router) -> Void) { Task { try? await Task.sleep(for: .milliseconds(player ? 420 : 160)); run(self) } }
     /// Songs brought over from another service know their artist and album only by name: the catalog is asked for the rest.
     func artist(of t: Track) {
+        // several people: the window asks which of them
+        if Router.names(t.artist).count > 1, !t.isLocal { Store.shared.people = t; return }
         if !t.artistId.isEmpty { return open(.artist(t.artistId, t.artist, "")) }
         let name = Router.first(t.artist)
-        if name.isEmpty || name == "Неизвестный исполнитель" { return Store.shared.say("Исполнитель не указан") }
+        if name.isEmpty || name == tr("Неизвестный исполнитель") { return Store.shared.say(tr("Исполнитель не указан")) }
         open(.artist("", name, ""))
     }
     func album(of t: Track) {
         if !t.albumId.isEmpty { return open(.album(t.albumId, t.albumTitle, t.cover)) }
-        if t.isLocal { return Store.shared.say("Это файл с телефона, у него нет альбома в каталоге") }
-        Store.shared.say("Ищу альбом…")
+        if t.isLocal { return Store.shared.say(tr("Это файл с телефона, у него нет альбома в каталоге")) }
+        Store.shared.say(tr("Ищу альбом…"))
         Store.shared.attempt { [self] in
             let name = Router.first(t.artist).lowercased(), title = t.title.lowercased()
             let list = Track.list(try await Engine.shared.call("search", [t.title + " " + Router.first(t.artist), true])["tracks"]).filter { !$0.albumId.isEmpty }
             let same = list.filter { $0.artist.lowercased().contains(name) }
-            guard let hit = same.first(where: { $0.title.lowercased() == title }) ?? same.first(where: { $0.title.lowercased().contains(title) || title.contains($0.title.lowercased()) }) else { throw APIError(message: "Альбом этого трека в каталоге не нашёлся") }
+            guard let hit = same.first(where: { $0.title.lowercased() == title }) ?? same.first(where: { $0.title.lowercased().contains(title) || title.contains($0.title.lowercased()) }) else { throw APIError(message: tr("Альбом этого трека в каталоге не нашёлся")) }
             open(.album(hit.albumId, hit.albumTitle, hit.cover))
         }
+    }
+    static func names(_ artists: String) -> [String] {
+        artists.replacingOccurrences(of: " & ", with: ", ").replacingOccurrences(of: "; ", with: ", ").components(separatedBy: ", ").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
     private static func first(_ artists: String) -> String {
         artists.components(separatedBy: CharacterSet(charactersIn: ",;&")).first?.components(separatedBy: " feat").first?.trimmingCharacters(in: .whitespaces) ?? artists
@@ -101,7 +107,12 @@ enum Page: Hashable {
             #if targetEnvironment(simulator)
             .task { await Tour.run() }
             #endif
-            .onOpenURL { url in if url.isFileURL { Task { await store.importFiles([url]) } } }
+            .environment(\.locale, Lang.shared.locale)
+            .onOpenURL { url in
+                if url.isFileURL { Task { await store.importFiles([url]) } }
+                // mef://playlist/<id>, from the page of a shared playlist
+                else if url.scheme == "mef", url.host() == "playlist", UUID(uuidString: url.lastPathComponent) != nil { Router.shared.open(.playlist(url.lastPathComponent.lowercased(), "", "")) }
+            }
         }
     }
 }
@@ -113,10 +124,10 @@ private struct Pages: View {
     var body: some View {
         let flat = store.glass == 0
         TabView(selection: $router.tab) {
-            Tab("Главная", systemImage: "house.fill", value: Router.Tab.home) { Stack(path: $router.home) { HomeView() } }
-            Tab("Друзья", systemImage: "person.2.fill", value: Router.Tab.friends) { Stack(path: $router.friends) { FriendsHome() } }.badge(store.unread)
-            Tab("Медиатека", systemImage: "square.stack.fill", value: Router.Tab.library) { Stack(path: $router.library) { LibraryView() } }
-            Tab("Поиск", systemImage: "magnifyingglass", value: Router.Tab.search, role: .search) { Stack(path: $router.search) { SearchView() } }
+            Tab(tr("Главная"), systemImage: "house.fill", value: Router.Tab.home) { Stack(path: $router.home) { HomeView() } }
+            Tab(tr("Друзья"), systemImage: "person.2.fill", value: Router.Tab.friends) { Stack(path: $router.friends) { FriendsHome() } }.badge(store.unread)
+            Tab(tr("Медиатека"), systemImage: "square.stack.fill", value: Router.Tab.library) { Stack(path: $router.library) { LibraryView() } }
+            Tab(tr("Поиск"), systemImage: "magnifyingglass", value: Router.Tab.search, role: .search) { Stack(path: $router.search) { SearchView() } }
         }
         // a bar that folds up changes the height of every page by 49 points, and an opened page jumps by them
         .tabBarMinimizeBehavior(.never)
@@ -139,7 +150,7 @@ private struct FlatBar: View {
         VStack(spacing: 6) {
             MiniPlayer().frame(height: 54).background(Look.raised, in: .rect(cornerRadius: 14, style: .continuous)).padding(.horizontal, 8)
             HStack(spacing: 0) {
-                tab(.home, "Главная", "house.fill"); tab(.friends, "Друзья", "person.2.fill", store.unread); tab(.library, "Медиатека", "square.stack.fill"); tab(.search, "Поиск", "magnifyingglass")
+                tab(.home, tr("Главная"), "house.fill"); tab(.friends, tr("Друзья"), "person.2.fill", store.unread); tab(.library, tr("Медиатека"), "square.stack.fill"); tab(.search, tr("Поиск"), "magnifyingglass")
             }.frame(height: 50)
         }.padding(.top, 6).frame(height: FlatBar.height, alignment: .top)
             .background { Color(hex: 0x0E0E0F).overlay(alignment: .top) { Rectangle().fill(Look.line).frame(height: 0.5) }.ignoresSafeArea(edges: .bottom) }
@@ -179,7 +190,11 @@ struct Root: View {
         .sheet(isPresented: $store.showAuth) { AuthView().presentationDetents([.tall]).sheetBack() }
         .trackSheet()
         .toasts()
-        .onChange(of: phase) { old, new in back(old, new); Pulse.watched = phase != .background; if phase == .active { Task { await store.resync(); await YouTube.shared.sync() } } }
+        .alert(tr("Добавить в «Любимые» все песни: \(store.many?.tracks.count ?? 0)?"), isPresented: Binding(get: { store.many != nil }, set: { if !$0 { store.many = nil } }), presenting: store.many) { m in
+            Button(tr("Добавить")) { store.likeMany(m.tracks) }
+            Button(tr("Отмена"), role: .cancel) {}
+        }
+        .onChange(of: phase) { old, new in back(old, new); Pulse.watched = phase != .background; if phase == .active { Task { await store.resync(); await YouTube.shared.sync(); await Edits.shared.look() } } }
         .task(id: store.user?.id) { await YouTube.shared.sync() }
     }
 }
@@ -207,11 +222,11 @@ struct Stack<Content: View>: View {
                     case .artist(let id, let name, let cover): ArtistView(id: id, name: name, cover: cover)
                     case .playlist(let id, let title, let cover): PlaylistView(id: id, title: title, cover: cover)
                     case .mix(let id, let title, let cover): MixView(id: id, title: title, cover: cover)
-                    case .picks: TrackPage(title: "Для тебя", icon: "sparkles", tracks: Store.shared.forYou)
+                    case .picks: TrackPage(title: tr("Для тебя"), icon: "sparkles", tracks: Store.shared.forYou)
                     case .chart: ChartView()
-                    case .likes: TrackPage(title: "Любимые", icon: "heart.fill", tracks: Store.shared.likes)
-                    case .history: TrackPage(title: "История", icon: "clock.fill", tracks: Store.shared.history)
-                    case .downloads: TrackPage(title: "Загрузки", icon: "arrow.down.circle.fill", tracks: Store.shared.downloads)
+                    case .likes: TrackPage(title: tr("Любимые"), icon: "heart.fill", tracks: Store.shared.likes)
+                    case .history: TrackPage(title: tr("История"), icon: "clock.fill", tracks: Store.shared.history)
+                    case .downloads: TrackPage(title: tr("Загрузки"), icon: "arrow.down.circle.fill", tracks: Store.shared.downloads)
                     case .locals: TrackPage(title: LocalFiles.title, icon: "folder.fill", tracks: Store.shared.locals)
                     case .looks: LooksView()
                     case .visual, .economy: LooksView()
@@ -219,6 +234,10 @@ struct Stack<Content: View>: View {
                     case .storage: StorageView()
                     case .owner: OwnerView()
                     case .youtube: YouTubeView()
+                    case .language: LanguageView()
+                    case .requests: RequestsView()
+                    case .access: AccessView()
+                    case .studio(let id, let name): StudioView(id: id, name: name)
                     case .settings: SettingsView()
                     case .friends: FriendsView()
                     case .profile(let ref): ProfileView(ref: ref)

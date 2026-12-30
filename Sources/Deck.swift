@@ -140,7 +140,7 @@ final class DeckView: UIView, UIGestureRecognizerDelegate {
         sway.show = { [weak self] dt, t in self?.float(dt, t) }
         sway.busy = { [weak self] in guard let self else { return false }; return cards.contains { $0.value.lift != ($0.key == self.index ? 1 : 0) } }
         isAccessibilityElement = true
-        accessibilityLabel = "Обложка"
+        accessibilityLabel = tr("Обложка")
     }
     required init?(coder: NSCoder) { nil }
     var awake = false { didSet { if awake != oldValue { move() } } }

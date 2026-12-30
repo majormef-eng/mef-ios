@@ -59,7 +59,7 @@ enum EngineUpdate {
         var r = URLRequest(url: URL(string: source + name)!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
         r.setValue("MEF", forHTTPHeaderField: "User-Agent")
         let (d, response) = try await URLSession.shared.data(for: r)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw APIError(message: "Нет файла") }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw APIError(message: tr("Нет файла")) }
         return d
     }
 }

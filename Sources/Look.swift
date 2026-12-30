@@ -11,9 +11,9 @@ enum Look {
     static let soft = Color.white.opacity(0.72)
     static let dim = Color.white.opacity(0.6)
     static let line = Color.white.opacity(0.12)
-    static let accents: [(String, Int)] = [("Белый", 0xFFFFFF), ("Розовый", 0xFF9ECF), ("Красный", 0xFF7B7B), ("Оранжевый", 0xFFB36B), ("Жёлтый", 0xFFE07A), ("Фисташковый", 0xDCF4CA),
-        ("Зелёный", 0x8BEFA6), ("Бирюзовый", 0x7FE3DD), ("Голубой", 0x8CCBFF), ("Синий", 0x8E9BFF), ("Фиолетовый", 0xC6A2FF)]
-    static let visuals = ["Глаз", "Планета", "Океан", "Галактика", "Сердце", "Новогодняя ель"]
+    static var accents: [(String, Int)] { [(tr("Белый"), 0xFFFFFF), (tr("Розовый"), 0xFF9ECF), (tr("Красный"), 0xFF7B7B), (tr("Оранжевый"), 0xFFB36B), (tr("Жёлтый"), 0xFFE07A), (tr("Фисташковый"), 0xDCF4CA),
+        (tr("Зелёный"), 0x8BEFA6), (tr("Бирюзовый"), 0x7FE3DD), (tr("Голубой"), 0x8CCBFF), (tr("Синий"), 0x8E9BFF), (tr("Фиолетовый"), 0xC6A2FF)] }
+    static var visuals: [String] { [tr("Глаз"), tr("Планета"), tr("Океан"), tr("Галактика"), tr("Сердце"), tr("Новогодняя ель")] }
     /// on the white button and on the accent
     static let onAccent = Color.black
     /// the icons of the Home Screen keep their old night
@@ -290,18 +290,18 @@ struct TrackRow: View {
             }.buttonStyle(RowPress())
             Button { store.asked = Asked(track: track, remove: remove) } label: {
                 Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white.opacity(0.62)).frame(width: 50, height: 52).contentShape(.rect)
-            }.buttonStyle(Press(0.86)).accessibilityLabel("Действия с треком")
+            }.buttonStyle(Press(0.86)).accessibilityLabel(tr("Действия с треком"))
         }
         .animation(.smooth(duration: 0.3), value: on)
         .contextMenu {
-            if !track.isLocal { let liked = store.likedIds.contains(track.id); Button(liked ? "Убрать из любимых" : "Мне нравится", systemImage: liked ? "heart.slash" : "heart") { store.toggleLike(track) } }
-            Button("Играть следующим", systemImage: "text.line.first.and.arrowtriangle.forward") { player.playNext(track) }
-            Button("Добавить в очередь", systemImage: "text.badge.plus") { player.enqueue(track) }
+            if !track.isLocal { let liked = store.likedIds.contains(track.id); Button(liked ? tr("Убрать из любимых") : tr("Мне нравится"), systemImage: liked ? "heart.slash" : "heart") { store.toggleLike(track) } }
+            Button(tr("Играть следующим"), systemImage: "text.line.first.and.arrowtriangle.forward") { player.playNext(track) }
+            Button(tr("Добавить в очередь"), systemImage: "text.badge.plus") { player.enqueue(track) }
             if !track.isLocal {
-                Button("Открыть альбом", systemImage: "square.stack") { Router.shared.album(of: track) }
-                Button("К исполнителю", systemImage: "person") { Router.shared.artist(of: track) }
+                Button(tr("Открыть альбом"), systemImage: "square.stack") { Router.shared.album(of: track) }
+                Button(Router.names(track.artist).count > 1 ? tr("Исполнители") : tr("К исполнителю"), systemImage: "person") { Router.shared.artist(of: track) }
             }
-            Button("Ещё…", systemImage: "ellipsis") { store.asked = Asked(track: track, remove: remove) }
+            Button(tr("Ещё…"), systemImage: "ellipsis") { store.asked = Asked(track: track, remove: remove) }
         }
     }
 }
@@ -328,6 +328,12 @@ private struct TrackSheet: ViewModifier {
         content.sheet(item: Binding(get: { Router.shared.player == inPlayer ? store.asked : nil }, set: { if $0 == nil { store.asked = nil } })) { a in
             Actions(asked: a, extra: extra).presentationDetents([.fraction(0.66), .tall]).presentationDragIndicator(.visible).sheetBack()
         }
+        .sheet(item: Binding(get: { Router.shared.player == inPlayer ? store.people : nil }, set: { if $0 == nil { store.people = nil } })) { t in
+            PeopleSheet(track: t).presentationDetents([.medium, .tall]).presentationDragIndicator(.visible).sheetBack()
+        }
+        .sheet(item: Binding(get: { Router.shared.player == inPlayer ? store.cleaning : nil }, set: { if $0 == nil { store.cleaning = nil } })) { t in
+            CleanSheet(track: t).presentationDetents([.height(400)]).presentationDragIndicator(.visible).sheetBack()
+        }
         .sheet(item: Binding(get: { Router.shared.player == inPlayer ? Silence.shared.asks : nil }, set: { if $0 == nil { Silence.shared.asks = nil } })) { t in
             NeedsYouTube(track: t) { Silence.shared.asks = nil }.presentationDetents([.height(440)]).presentationDragIndicator(.visible).sheetBack()
         }
@@ -349,32 +355,33 @@ private struct Actions: View {
                     Spacer(minLength: 0)
                 }.padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 14)
                 if adding {
-                    row("Назад", "chevron.left") { withAnimation(.smooth(duration: 0.3)) { adding = false } }
-                    ForEach(store.playlists) { p in
+                    row(tr("Назад"), "chevron.left") { withAnimation(.smooth(duration: 0.3)) { adding = false } }
+                    ForEach(store.playlists.filter { $0.owner.isEmpty }) { p in
                         Button { close(); add(t, p) } label: {
                             HStack(spacing: 14) { Cover(url: p.cover, corner: 7).frame(width: 40); Text(p.title).font(.body(17)); Spacer() }.padding(.horizontal, 20).frame(height: 54).contentShape(.rect)
                         }.buttonStyle(RowPress())
                     }
                 } else if saving {
                     // only the owner comes here: which of the two is meant
-                    row("Назад", "chevron.left") { withAnimation(.smooth(duration: 0.3)) { saving = false } }
-                    row("Слушать без интернета", "arrow.down.circle") { close(); store.download(t) }
-                    row("Сохранить файлом", "square.and.arrow.up") { close(); store.handOut(t) }
+                    row(tr("Назад"), "chevron.left") { withAnimation(.smooth(duration: 0.3)) { saving = false } }
+                    row(tr("Слушать без интернета"), "arrow.down.circle") { close(); store.download(t) }
+                    row(tr("Сохранить файлом"), "square.and.arrow.up") { close(); store.handOut(t) }
                 } else {
-                    if !t.isLocal { row(liked ? "Убрать из любимых" : "Мне нравится", liked ? "heart.fill" : "heart", lit: liked) { close(); store.toggleLike(t) } }
-                    row("Играть следующим", "text.line.first.and.arrowtriangle.forward") { close(); player.playNext(t) }
-                    row("Добавить в очередь", "text.badge.plus") { close(); player.enqueue(t) }
-                    if !t.isLocal, !store.playlists.isEmpty { row("Добавить в плейлист", "music.note.list") { withAnimation(.smooth(duration: 0.3)) { adding = true } } }
-                    if store.isSaved(t) { row(t.isLocal ? "Удалить файл" : "Удалить загрузку", "trash") { close(); store.removeDownload(t) } }
-                    else { row("Скачать", "arrow.down.circle") { if store.isOwner { withAnimation(.smooth(duration: 0.3)) { saving = true } } else { close(); store.download(t) } } }
-                    if store.isOwner, store.isSaved(t) { row("Сохранить файлом", "square.and.arrow.up") { close(); store.handOut(t) } }
+                    if !t.isLocal { row(liked ? tr("Убрать из любимых") : tr("Мне нравится"), liked ? "heart.fill" : "heart", lit: liked) { close(); store.toggleLike(t) } }
+                    row(tr("Играть следующим"), "text.line.first.and.arrowtriangle.forward") { close(); player.playNext(t) }
+                    row(tr("Добавить в очередь"), "text.badge.plus") { close(); player.enqueue(t) }
+                    if !t.isLocal, !store.playlists.isEmpty { row(tr("Добавить в плейлист"), "music.note.list") { withAnimation(.smooth(duration: 0.3)) { adding = true } } }
+                    if store.isSaved(t) { row(t.isLocal ? tr("Удалить файл") : tr("Удалить загрузку"), "trash") { close(); store.removeDownload(t) } }
+                    else { row(tr("Скачать"), "arrow.down.circle") { if store.isOwner { withAnimation(.smooth(duration: 0.3)) { saving = true } } else { close(); store.download(t) } } }
+                    if store.isOwner, store.isSaved(t) { row(tr("Сохранить файлом"), "square.and.arrow.up") { close(); store.handOut(t) } }
                     if !t.isLocal {
-                        row("Радио по треку", "dot.radiowaves.left.and.right") { close(); player.playRadio(t) }
-                        row("Открыть альбом", "square.stack") { close(); Router.shared.after { $0.album(of: t) } }
+                        row(tr("Радио по треку"), "dot.radiowaves.left.and.right") { close(); player.playRadio(t) }
+                        row(tr("Открыть альбом"), "square.stack") { close(); Router.shared.after { $0.album(of: t) } }
                     }
-                    row("К исполнителю", "person") { close(); Router.shared.after { $0.artist(of: t) } }
+                    row(Router.names(t.artist).count > 1 && !t.isLocal ? tr("Исполнители") : tr("К исполнителю"), "person") { close(); later { Router.shared.artist(of: t) } }
+                    if !t.isLocal { row(tr("Трек с цензурой"), "speaker.slash") { close(); if store.user == nil { store.showAuth = true } else { later { store.cleaning = t } } } }
                     ForEach(extra) { a in row(a.name, a.icon) { close(); Task { try? await Task.sleep(for: .milliseconds(420)); a.run() } } }
-                    if let remove = asked.remove { row("Убрать отсюда", "minus.circle") { close(); remove(t) } }
+                    if let remove = asked.remove { row(tr("Убрать отсюда"), "minus.circle") { close(); remove(t) } }
                 }
             }.foregroundStyle(Look.text).padding(.bottom, 20)
         }.scrollBounceBehavior(.basedOnSize)
@@ -383,10 +390,12 @@ private struct Actions: View {
         #endif
     }
     private func close() { store.asked = nil }
+    /// one window goes before the next one comes
+    private func later(_ run: @escaping @MainActor () -> Void) { Task { try? await Task.sleep(for: .milliseconds(420)); run() } }
     private func add(_ t: Track, _ p: Playlist) {
         store.attempt {
             try await API.shared.call("PUT", "playlists/\(p.id)/tracks", body: ["track": t.body])
-            store.say("Добавлено в «\(p.title)»")
+            store.say(tr("Добавлено в «\(p.title)»"))
         }
     }
     private func row(_ name: String, _ icon: String, lit: Bool = false, _ run: @escaping () -> Void) -> some View {
@@ -476,7 +485,7 @@ struct Waiting: View {
                     Spacer()
                 }.frame(height: 60).padding(.horizontal, Look.side)
             }
-        }.foregroundStyle(.white.opacity(0.09)).phaseAnimator([1.0, 0.45]) { v, k in v.opacity(k) } animation: { _ in .easeInOut(duration: 0.9) }.accessibilityLabel("Загружается")
+        }.foregroundStyle(.white.opacity(0.09)).phaseAnimator([1.0, 0.45]) { v, k in v.opacity(k) } animation: { _ in .easeInOut(duration: 0.9) }.accessibilityLabel(tr("Загружается"))
     }
 }
 
@@ -488,7 +497,7 @@ struct Notice: View {
             Image(systemName: icon).font(.system(size: 34, weight: .regular)).foregroundStyle(Look.dim).padding(.bottom, 6)
             Text(title).font(.bold(20)).foregroundStyle(Look.text)
             Text(text).font(.body(15)).foregroundStyle(Look.dim)
-            if let retry { Button(action: retry) { Text("Повторить").font(.semi(15)).foregroundStyle(Look.onAccent).padding(.horizontal, 6) }.main().padding(.top, 10) }
+            if let retry { Button(action: retry) { Text(tr("Повторить")).font(.semi(15)).foregroundStyle(Look.onAccent).padding(.horizontal, 6) }.main().padding(.top, 10) }
         }.multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.horizontal, 40).padding(.vertical, 44)
     }
 }
@@ -497,7 +506,11 @@ struct Notice: View {
 @MainActor @Observable final class Reader<Value> {
     private(set) var value: Value?
     private(set) var error: String?
+    /// something was changed: what is on the page stays until the fresh one comes
+    func again() { stale = true }
+    @ObservationIgnored private var stale = false
     func read(_ key: String, _ make: (JSON) throws -> Value, _ load: () async throws -> JSON) async {
+        if stale { stale = false; if let o = try? await load(), let v = try? make(o) { withAnimation(.easeOut(duration: 0.25)) { value = v }; if !key.isEmpty { Recall.keep(key, o) } }; return }
         guard value == nil else { return }
         error = nil
         let born = Date.now

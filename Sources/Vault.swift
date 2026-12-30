@@ -36,7 +36,7 @@ enum Vault {
         }
         try out.close()
         // it is believed only after it has been opened once
-        guard try Reader(half).read(0..<min(Int(total), 4096)) == Data(contentsOf: plain, options: .mappedIfSafe).prefix(4096) else { throw APIError(message: "Не получилось сохранить") }
+        guard try Reader(half).read(0..<min(Int(total), 4096)) == Data(contentsOf: plain, options: .mappedIfSafe).prefix(4096) else { throw APIError(message: tr("Не получилось сохранить")) }
         try? files.removeItem(at: to)
         try files.moveItem(at: half, to: to)
         try files.removeItem(at: plain)
@@ -49,7 +49,7 @@ enum Vault {
         private var last: (i: Int, data: Data)?
         init(_ u: URL) throws {
             file = try FileHandle(forReadingFrom: u)
-            guard let h = try file.read(upToCount: Vault.head), h.count == Vault.head, h.prefix(4) == Vault.magic else { throw APIError(message: "Файл повреждён") }
+            guard let h = try file.read(upToCount: Vault.head), h.count == Vault.head, h.prefix(4) == Vault.magic else { throw APIError(message: tr("Файл повреждён")) }
             top = h; salt = h.subdata(in: 4..<12)
             total = Int(h.subdata(in: 12..<20).reduce(UInt64(0)) { $0 << 8 | UInt64($1) })
         }
@@ -57,7 +57,7 @@ enum Vault {
         private func part(_ i: Int) throws -> Data {
             if let last, last.i == i { return last.data }
             try file.seek(toOffset: UInt64(Vault.head + i * (Vault.piece + Vault.tag)))
-            guard let raw = try file.read(upToCount: Vault.piece + Vault.tag), raw.count > Vault.tag else { throw APIError(message: "Файл повреждён") }
+            guard let raw = try file.read(upToCount: Vault.piece + Vault.tag), raw.count > Vault.tag else { throw APIError(message: tr("Файл повреждён")) }
             let d = try AES.GCM.open(.init(nonce: Vault.nonce(salt, i), ciphertext: raw.prefix(raw.count - Vault.tag), tag: raw.suffix(Vault.tag)), using: Vault.key, authenticating: top)
             last = (i, d)
             return d

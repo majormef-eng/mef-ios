@@ -66,7 +66,7 @@ struct Seeker: View {
             Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white.opacity(0.8)).accessibilityHidden(true)
             TextField(hint, text: $text, prompt: Text(hint).foregroundStyle(.white.opacity(0.6))).font(.body(17)).foregroundStyle(.white).focused($typing).submitLabel(.search).autocorrectionDisabled()
             // its place is always there: the words in the field do not move when it comes
-            Button { text = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(.white.opacity(0.6)).frame(width: 30, height: 44).contentShape(.rect) }.buttonStyle(Press()).accessibilityLabel("Стереть").opacity(text.isEmpty ? 0 : 1).disabled(text.isEmpty).animation(.easeOut(duration: 0.15), value: text.isEmpty)
+            Button { text = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(.white.opacity(0.6)).frame(width: 30, height: 44).contentShape(.rect) }.buttonStyle(Press()).accessibilityLabel(tr("Стереть")).opacity(text.isEmpty ? 0 : 1).disabled(text.isEmpty).animation(.easeOut(duration: 0.15), value: text.isEmpty)
         }.padding(.leading, 16).padding(.trailing, 9).frame(height: 48).contentShape(.capsule).onTapGesture { typing = true }
         field.floating(.capsule, flat: Look.raised)
             .padding(.horizontal, Look.side).padding(.top, 4).padding(.bottom, 8)
@@ -89,7 +89,7 @@ struct Round: View {
 
 /// The white button that starts the music.
 struct PlayButton: View {
-    var title = "Слушать", icon = "play.fill"
+    var title = tr("Слушать"), icon = "play.fill"
     var wide = false
     let run: () -> Void
     var body: some View {
@@ -109,7 +109,7 @@ struct PlayRound: View {
         Button(action: run) {
             Image(systemName: on ? "pause.fill" : "play.fill").font(.system(size: side * 0.4)).foregroundStyle(.black).contentTransition(.symbolEffect(.replace.downUp)).offset(x: on ? 0 : side * 0.03)
                 .frame(width: side, height: side).background(.white, in: .circle).contentShape(.circle)
-        }.buttonStyle(Press(0.9)).sensoryFeedback(.impact(weight: .medium), trigger: on).accessibilityLabel(on ? "Пауза" : "Слушать")
+        }.buttonStyle(Press(0.9)).sensoryFeedback(.impact(weight: .medium), trigger: on).accessibilityLabel(on ? tr("Пауза") : tr("Слушать"))
     }
 }
 /// A quiet sign beside it.
@@ -175,7 +175,10 @@ private struct Toasts: ViewModifier {
             let text = Store.shared.toast
             ZStack {
                 if let text {
-                    let label = Text(text).font(.semi(14)).foregroundStyle(Look.text).multilineTextAlignment(.center).padding(.horizontal, 18).padding(.vertical, 11)
+                    let label = HStack(spacing: 14) {
+                        Text(text).font(.semi(14)).foregroundStyle(Look.text).multilineTextAlignment(.center)
+                        if let act = Store.shared.toastAct { Button { Store.shared.toast = nil; act.run() } label: { Text(act.name).font(.bold(14)).foregroundStyle(Store.shared.accent).padding(.vertical, 6).contentShape(.rect) }.buttonStyle(Press()) }
+                    }.padding(.horizontal, 18).padding(.vertical, Store.shared.toastAct == nil ? 11 : 5)
                     label.floating(.capsule, flat: Look.raised, touch: false)
                         .padding(.horizontal, 24).padding(.top, 6).transition(.move(edge: .top).combined(with: .opacity))
                 }

@@ -11,6 +11,14 @@ import SwiftUI
     var user: User?
     var likes: [Track] = [] { didSet { likedIds = Set(likes.map(\.id)) } }
     private(set) var likedIds: Set<String> = []
+    /// artists with a heart
+    var stars: [Star] = []
+    /// a question before many songs are liked, the people of a song, the song that has bleeps: each opens its window
+    var many: Many?
+    var people: Track?
+    var cleaning: Track?
+    /// songs with bleeps that wait for the owner
+    var requests = 0
     var playlists: [Playlist] = []
     var history: [Track] = []
     var forYou: [Track] = []
@@ -18,6 +26,8 @@ import SwiftUI
     var albums: [Album] = []
     var homeFailed = false
     var toast: String?
+    /// what the message offers to do
+    var toastAct: (name: String, run: () -> Void)?
     /// the song whose actions are on the screen
     var asked: Asked?
     /// mixes around the artists you listen to most
@@ -57,9 +67,12 @@ import SwiftUI
     var isOwner: Bool { user?.id == Person.projectOwner }
     func setAccent(_ hex: Int) { accent = Color(hex: hex); defaults.set(hex, forKey: "accent") }
 
-    func say(_ text: String) {
+    /// `keep`: it stays until something else is said
+    func say(_ text: String, keep: Bool = false, act: (name: String, run: () -> Void)? = nil) {
+        toastAct = act
         toast = text
-        Task { try? await Task.sleep(for: .seconds(2.6)); if toast == text { toast = nil } }
+        if keep { return }
+        Task { try? await Task.sleep(for: .seconds(act == nil ? 2.6 : 6)); if toast == text { toast = nil } }
     }
     /// runs a request and shows its error
     func attempt(_ work: @escaping () async throws -> Void) {
@@ -72,6 +85,7 @@ import SwiftUI
         chart = recall("home")["chart"].list.compactMap { Track($0["track"]) }
         if api.token != nil {
             user = User(recall("me")); likes = Track.list(recall("likes")); history = Track.list(recall("history"))
+            stars = recall("stars").list.compactMap { Star($0) }
             playlists = recall("playlists").list.compactMap { Playlist($0) }
             forYou = Track.list(recall("home")["forYou"])
             mixes = defaults.data(forKey: "mixes").flatMap { try? JSONDecoder().decode([Mix].self, from: $0) } ?? []
@@ -80,6 +94,7 @@ import SwiftUI
             catch {}
         }
         Task { release = await EngineUpdate.release() }
+        Task { await Edits.shared.look() }
         async let home: () = loadHome()
         async let library: () = loadLibrary()
         _ = await (home, library)
@@ -108,17 +123,18 @@ import SwiftUI
         if !new.isEmpty, new != mixes { mixes = new; defaults.set(try? JSONEncoder().encode(new), forKey: "mixes") }
     }
     func loadLibrary() async {
-        guard api.token != nil else { likes = []; playlists = []; history = []; return }
+        guard api.token != nil else { likes = []; playlists = []; history = []; stars = []; return }
         synced = .now
         if let o = try? await api.get("me/likes") {
             let new = await Task.detached(priority: .userInitiated) { Track.list(o) }.value
             // the same list again would redraw every row for nothing
             if new != likes { likes = new; keep("likes", o) }
         }
+        if let o = try? await api.get("me/artist-likes") { let new = o.list.compactMap { Star($0) }; if new != stars { stars = new }; keep("stars", o) }
         if let o = try? await api.get("me/playlists") { let new = o.list.compactMap { Playlist($0) }; if new != playlists { playlists = new; keep("playlists", o) } }
         if let o = try? await api.get("me/history") { let new = Track.list(o); if new != history { history = new; keep("history", o) } }
         remix()
-        if let o = try? await api.get("notifications") { unread = o["unread"].int }
+        if let o = try? await api.get("notifications") { unread = o["unread"].int; requests = o["requests"].int; tell(o["news"].list) }
         syncLiked()
     }
     @ObservationIgnored private var synced = Date.distantPast
@@ -128,6 +144,7 @@ import SwiftUI
     var release: EngineUpdate.Release?
     func refreshUser() async { if let me = try? await api.get("me") { user = User(me); keep("me", me) } }
 
+    func keepStars() { keep("stars", JSON(stars.map(\.body))) }
     private func page(_ name: String) -> URL { URL.applicationSupportDirectory.appending(path: "page-\(name).json") }
     private func keep(_ name: String, _ o: JSON) {
         let file = page(name)
@@ -138,13 +155,13 @@ import SwiftUI
     }
     private func recall(_ name: String) -> JSON { (try? Data(contentsOf: page(name))).map(JSON.parse) ?? JSON(nil) }
     private func forget() {
-        api.token = nil; user = nil; likes = []; playlists = []; history = []; mixes = []; artists = []; unread = 0
+        api.token = nil; user = nil; likes = []; playlists = []; history = []; mixes = []; artists = []; unread = 0; stars = []; requests = 0
         defaults.removeObject(forKey: "mixes")
-        for name in ["me", "likes", "playlists", "history"] { try? FileManager.default.removeItem(at: page(name)) }
+        for name in ["me", "likes", "playlists", "history", "stars"] { try? FileManager.default.removeItem(at: page(name)) }
     }
 
     func toggleLike(_ t: Track) {
-        if t.isLocal { return say("Файлы с телефона в «Любимые» не добавить") }
+        if t.isLocal { return say(tr("Файлы с телефона в «Любимые» не добавить")) }
         guard user != nil else { showAuth = true; return }
         let add = !likedIds.contains(t.id), before = likes
         likes = add ? [t] + likes : likes.filter { $0.id != t.id }
@@ -175,7 +192,7 @@ import SwiftUI
     func google(_ session: WebAuthenticationSession) async throws {
         let back = try await session.authenticate(using: URL(string: API.base + "/v1/auth/google/start?app=mef")!, callbackURLScheme: "mef")
         guard let code = URLComponents(url: back, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "code" })?.value
-        else { throw APIError(message: "Google не подтвердил вход") }
+        else { throw APIError(message: tr("Google не подтвердил вход")) }
         await signedIn(try await api.post("auth/exchange", ["code": code]))
     }
     func logout() {
@@ -207,7 +224,7 @@ import SwiftUI
         }
         var seen = known
         out = out.filter { seen.insert($0.id).inserted }
-        if out.isEmpty { throw APIError(message: "Волна пока пуста") }
+        if out.isEmpty { throw APIError(message: tr("Волна пока пуста")) }
         return Array(out.prefix(25))
     }
 
@@ -261,12 +278,12 @@ import SwiftUI
             var done = 0
             while let next = waiting.first {
                 pass.renew()
-                do { try await fetch(next); done += 1; if done == 1 && waiting.count == 1 { say("Скачано: \(next.title)") } }
-                catch { Log.add("download \(next.id): \(error.localizedDescription)"); Silence.shared.add(next, error, quiet: done > 0); if Silence.shared.asks == nil { say(error.localizedDescription.hasPrefix("Память") ? error.localizedDescription : "«\(next.title)» сейчас не скачать") } }
+                do { try await fetch(next); done += 1; if done == 1 && waiting.count == 1 { say(tr("Скачано: \(next.title)")) } }
+                catch { Log.add("download \(next.id): \(error.localizedDescription)"); Silence.shared.add(next, error, quiet: done > 0); if Silence.shared.asks == nil { say((error as? APIError)?.code == "full" ? error.localizedDescription : tr("«\(next.title)» сейчас не скачать")) } }
                 loading[next.id] = nil
                 waiting.removeAll { $0.id == next.id }
             }
-            if done > 1 { say("Скачано: \(plural(done, "трек", "трека", "треков"))") }
+            if done > 1 { say(tr("Скачано: \(plural(done, "трек", "трека", "треков"))")) }
             working = false
             pass.end()
         }
@@ -275,7 +292,7 @@ import SwiftUI
     @ObservationIgnored private var working = false
     private func fetch(_ t: Track) async throws {
         let free = (try? Store.music.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? .max
-        guard free > 300 << 20 else { throw APIError(message: "Память телефона почти заполнена") }
+        guard free > 300 << 20 else { throw APIError(code: "full", message: tr("Память телефона почти заполнена")) }
         if let ready = Store.file(t.id, in: Player.cache) { try FileManager.default.copyItem(at: ready, to: Store.music.appending(path: ready.lastPathComponent)) }
         else if let s = Player.shared.arriving(t), let f = await rest(s, t) { try FileManager.default.copyItem(at: f, to: Store.music.appending(path: f.lastPathComponent)) }
         else { _ = try await Engine.shared.download(t, to: Store.music, name: Store.fileName(t.id)) { [weak self] p in self?.loading[t.id] = p } }
@@ -297,6 +314,7 @@ import SwiftUI
     @ObservationIgnored private var texts: [String: Lyrics] = [:]
     /// the words of a song that are here already
     func text(_ t: Track) -> Lyrics? { texts[t.id] }
+    func dropText(_ id: String) { texts[id] = nil }
     func keep(_ l: Lyrics, for t: Track) { if texts.count > 40 { texts = [:] }; texts[t.id] = l }
     /// asked for when a song begins: the page opens with them
     func prepareText(_ t: Track) {
@@ -330,8 +348,8 @@ import SwiftUI
                 try FileManager.default.copyItem(at: url, to: to)
                 let asset = AVURLAsset(url: to)
                 let seconds = try await asset.load(.duration).seconds
-                guard Store.file(id, in: Store.music) != nil, try await !asset.loadTracks(withMediaType: .audio).isEmpty else { throw APIError(message: "Не аудио") }
-                var title = url.deletingPathExtension().lastPathComponent, artist = "Неизвестный исполнитель", cover = ""
+                guard Store.file(id, in: Store.music) != nil, try await !asset.loadTracks(withMediaType: .audio).isEmpty else { throw APIError(message: tr("Не аудио")) }
+                var title = url.deletingPathExtension().lastPathComponent, artist = tr("Неизвестный исполнитель"), cover = ""
                 for item in try await asset.load(.commonMetadata) {
                     if item.commonKey == .commonKeyTitle, let v = try? await item.load(.stringValue), !v.isEmpty { title = v }
                     if item.commonKey == .commonKeyArtist, let v = try? await item.load(.stringValue), !v.isEmpty { artist = v }
@@ -342,7 +360,7 @@ import SwiftUI
             } catch { try? FileManager.default.removeItem(at: to) }
         }
         try? JSONEncoder().encode(locals).write(to: localIndex, options: .atomic)
-        say(added == urls.count ? "Добавлено: \(plural(added, "файл", "файла", "файлов"))" : "Не получилось добавить \(urls.count - added) из \(urls.count)")
+        say(added == urls.count ? tr("Добавлено: \(plural(added, "файл", "файла", "файлов"))") : tr("Не получилось добавить \(urls.count - added) из \(urls.count)"))
     }
     nonisolated static func size(_ folder: URL) -> Int {
         ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []).reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
@@ -352,7 +370,7 @@ import SwiftUI
         for f in (try? FileManager.default.contentsOfDirectory(at: Player.cache, includingPropertiesForKeys: nil)) ?? [] where f.deletingPathExtension().lastPathComponent != playing { try? FileManager.default.removeItem(at: f) }
         Images.shared.clear()
         Recall.clear()
-        say("Кэш очищен")
+        say(tr("Кэш очищен"))
     }
     func removeDownload(_ t: Track) {
         if let f = Store.file(t.id, in: Store.music) { try? FileManager.default.removeItem(at: f) }

@@ -3,6 +3,8 @@
 # with [look] in the text it also waits for the pictures from the simulator and puts them in build/look-<commit>,
 # with [move] for a film of how the pages move, with [all] for both
 cd "$(dirname "$0")"
+# the dictionaries are one for all three apps: here they only travel along
+mkdir -p Resources/lang; cp ../shared/mef/lang/??.json Resources/lang/ 2>/dev/null || echo "{}" > Resources/lang/en.json
 if [ -n "$1" ]; then git add -A; git commit -q -m "$1
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"; git push -q; fi
@@ -21,6 +23,6 @@ fi
 fetch() {
   wait_for "$1"; out="build/look-${head:0:7}"; mkdir -p "$out/$2"; git archive "origin/$1" | tar -x -C "$out/$2"; echo "$out/$2"
 }
-if echo "$said" | grep -qE '\[(look|stream|note|site|all)\]'; then fetch ci-look; fi
+if echo "$said" | grep -qE '\[(look|new|stream|note|site|all)\]'; then fetch ci-look; fi
 # the film lies in a folder of its own
 if echo "$said" | grep -qE '\[(move|all)\]'; then fetch ci-move move; fetch ci-trace trace; fi

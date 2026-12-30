@@ -171,7 +171,7 @@ final class Stream: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable
         loop = nil
         guard !closed else { return }
         guard let data, !data.isEmpty else {
-            let error = failure ?? APIError(message: "Загрузка оборвалась")
+            let error = failure ?? APIError(message: tr("Загрузка оборвалась"))
             Log.add("stream at \(range.lowerBound): \(error.localizedDescription)")
             requests.forEach { $0.finishLoading(with: error) }
             requests = []
