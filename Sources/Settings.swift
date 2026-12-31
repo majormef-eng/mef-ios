@@ -37,8 +37,10 @@ struct SettingsView: View {
                     if store.user != nil { link(.importing, tr("Перенести музыку"), "square.and.arrow.down", tr("Spotify, Яндекс…")) }
                     link(.youtube, "YouTube", "play.rectangle", YouTube.shared.on ? (YouTube.shared.name.isEmpty ? tr("Подключён") : YouTube.shared.name) : tr("Для треков 18+"))
                     link(.language, tr("Язык"), "globe", Lang.shared.name)
-                    if store.isOwner {
+                    if store.isOwner || store.canSwap {
                         link(.requests, tr("Заявки"), "speaker.slash", store.requests > 0 ? "\(store.requests)" : "")
+                    }
+                    if store.isOwner {
                         link(.access, tr("Артисты и доступ"), "person.badge.key")
                         link(.owner, tr("Разметка по словам"), "text.word.spacing")
                     }

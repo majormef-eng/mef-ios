@@ -19,6 +19,8 @@ ctx.Native = {
   cancel() {}, reply: (id, json) => replies.get(id)(JSON.parse(json)),
   async request(id, url, method, headers, body) {
     calls++;
+    // NO=soundcloud: a place that does not answer at all
+    if (process.env.NO && url.includes(process.env.NO)) return setTimeout(() => ctx.networkResult(id, "closed", 0, url, null, null), 20);
     // BLOCK=20: YouTube Music refuses every search after the 20th, as it does after a thousand
     if (process.env.BLOCK && /youtubei\/v1\/search/.test(url) && ++searches > Number(process.env.BLOCK)) { refused++; return setTimeout(() => ctx.networkResult(id, null, 403, url, vm.runInContext('({})', ctx), inner(Buffer.from('{}'))), 50); }
     try {

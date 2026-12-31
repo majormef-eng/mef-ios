@@ -5,8 +5,8 @@ options:
   deploymentTarget: { iOS: "26.0" }
 settings:
   SWIFT_VERSION: "5.0"
-  MARKETING_VERSION: "2.5.3"
-  CURRENT_PROJECT_VERSION: "20"
+  MARKETING_VERSION: "2.5.4"
+  CURRENT_PROJECT_VERSION: "21"
 targets:
   MEF:
     type: application

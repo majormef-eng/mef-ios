@@ -290,7 +290,7 @@ struct SongSheet: View {
                     row(tr("Сменить обложку"), "photo") { choosing = true }
                     if now["coverChanged"].bool { row(tr("Вернуть обложку"), "arrow.uturn.backward") { act { cover = try await API.shared.call("DELETE", "songs/cover", query: ["id": track.id])["cover"].str } } }
                     row(tr("Пересоздать текст"), "text.badge.star", note: ["none": tr("Текста нет"), "ready": tr("Текст есть"), "heard": tr("Записан на слух"), "waiting": tr("Запишется заново, когда песню включат")][text] ?? "") {
-                        act { try await API.shared.post("songs/text", ["id": track.id]); store.dropText(track.id); store.say(tr("Текст запишется заново, когда песню включат")) }
+                        act { try await API.shared.post("songs/text", ["id": track.id]); store.dropText(track.id); store.say(tr("Текст есть")) }
                     }.disabled(text == "waiting").opacity(text == "waiting" ? 0.5 : 1)
                     if hidden { row(tr("Вернуть трек"), "eye") { act { try await API.shared.call("DELETE", "songs/hide", query: ["id": track.id]) } } }
                     else { row(tr("Удалить у всех"), "trash", red: true) { asking = true } }

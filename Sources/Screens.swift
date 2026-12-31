@@ -581,6 +581,8 @@ struct TrackPage: View {
     var changed: () -> Void = {}
     /// all its songs may get a heart at once
     var loving = false
+    @State private var editingTitle = false
+    @State private var newTitle = ""
     @State private var sharing = false
     @State private var filter = ""
     @State private var finding = false
@@ -621,6 +623,20 @@ struct TrackPage: View {
         .toolbar {
             // always in its place: a button that comes later moves the bar
             ToolbarItem(placement: .topBarTrailing) { Button(tr("Найти в списке"), systemImage: "magnifyingglass") { withAnimation(.easeOut(duration: 0.22)) { finding.toggle(); filter = "" }; typing = finding }.disabled(list.isEmpty) }
+        }
+        .alert(tr("Название плейлиста"), isPresented: $editingTitle) {
+            TextField(tr("Название"), text: $newTitle)
+            Button(tr("Сохранить")) {
+                if let p = playlist {
+                    let title = newTitle
+                    Store.shared.attempt {
+                        try await API.shared.call("PATCH", "playlists/\(p.id)", body: ["title": title])
+                        changed()
+                        await Store.shared.loadLibrary()
+                    }
+                }
+            }
+            Button(tr("Отмена"), role: .cancel) {}
         }
         .sheet(isPresented: $sharing) { if let p = playlist { ShareSheet(id: p.id, title: p.title, cover: face, visibility: p.visibility, mine: p.mine, changed: changed).presentationDetents([.medium, .tall]).presentationDragIndicator(.visible).sheetBack() } }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.audio], allowsMultipleSelection: true) { r in if let urls = try? r.get() { Task { await Store.shared.importFiles(urls) } } }
@@ -691,6 +707,9 @@ struct TrackPage: View {
                         Button(tr("Лайкнуть все треки"), systemImage: "heart") { Store.shared.likeAll(list) }
                         if let p = playlist {
                             Button(tr("Поделиться"), systemImage: "square.and.arrow.up") { sharing = true }
+                            if p.mine || p.canRename {
+                                Button(tr("Переименовать"), systemImage: "pencil") { newTitle = p.title; editingTitle = true }
+                            }
                             if p.mine {
                                 Picker(tr("Кто видит"), selection: Binding(get: { p.visibility }, set: { v in Store.shared.attempt { try await API.shared.call("PATCH", "playlists/\(p.id)", body: ["visibility": v]); changed(); await Store.shared.loadLibrary() } })) {
                                     ForEach(Access.all, id: \.id) { a in Label(said(a.name), systemImage: a.icon).tag(a.id) }

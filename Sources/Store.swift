@@ -22,6 +22,7 @@ import SwiftUI
     /// a link that is given away in the window of iOS
     var shared: URL?
     /// songs with bleeps that wait for the owner
+    var canSwap = false
     var requests = 0
     var playlists: [Playlist] = []
     var history: [Track] = []
@@ -138,7 +139,7 @@ import SwiftUI
         if let o = try? await api.get("me/playlists") { let new = o.list.compactMap { Playlist($0) }; if new != playlists { playlists = new; keep("playlists", o) } }
         if let o = try? await api.get("me/history") { let new = Track.list(o); if new != history { history = new; keep("history", o) } }
         remix()
-        if let o = try? await api.get("notifications") { unread = o["unread"].int; requests = o["requests"].int; tell(o["news"].list) }
+        if let o = try? await api.get("notifications") { unread = o["unread"].int; canSwap = o["canSwap"].bool; requests = o["requests"].int; tell(o["news"].list) }
         syncLiked()
     }
     @ObservationIgnored private var synced = Date.distantPast
@@ -159,7 +160,7 @@ import SwiftUI
     }
     private func recall(_ name: String) -> JSON { (try? Data(contentsOf: page(name))).map(JSON.parse) ?? JSON(nil) }
     private func forget() {
-        api.token = nil; user = nil; likes = []; playlists = []; history = []; mixes = []; artists = []; unread = 0; stars = []; requests = 0
+        api.token = nil; user = nil; likes = []; playlists = []; history = []; mixes = []; artists = []; unread = 0; stars = []; canSwap = false; requests = 0
         defaults.removeObject(forKey: "mixes")
         for name in ["me", "likes", "playlists", "history", "stars"] { try? FileManager.default.removeItem(at: page(name)) }
     }
