@@ -209,13 +209,16 @@ struct Lyrics {
                           words: l["words"].list.map { w in LyricWord(start: w["t"].int, end: w["e"].int, text: w["text"].str, letters: w["c"].list.map(\.int)) })
             }
             let sung = lines.filter { $0.text.contains { $0.isLetter || $0.isNumber } }
-            wordSync = !heard && !sung.isEmpty && sung.allSatisfy { line in
+            var previous = -1, previousEnd = -1
+            wordSync = !heard && o["sync"].str != "line" && !sung.isEmpty && sung.allSatisfy { line in
                 let parts = line.text.split(whereSeparator: { $0.isWhitespace }).map(String.init)
                 guard line.words.map({ $0.text }) == parts else { return false }
-                var previous = -1
                 for word in line.words {
-                    guard word.start >= 0, word.start > previous, word.end > word.start else { return false }
+                    // The aligner gives even a short syllable a minimum duration of 60 ms.
+                    guard word.start > previous, word.end > word.start,
+                          word.end > previousEnd, word.start >= previousEnd - 60 else { return false }
                     previous = word.start
+                    previousEnd = word.end
                 }
                 return true
             }
