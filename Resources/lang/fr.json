@@ -1202,5 +1202,7 @@
 "YouTube просит подождать. Продолжу сам с того же места.": "YouTube demande de patienter. Je reprendrai tout seul au même endroit.",
 "Ищу песни в каталоге. Длинный список займёт несколько минут.": "Recherche des titres. Une longue liste prend quelques minutes.",
 "Войти заново": "Se reconnecter",
-"Вход устарел, войди ещё раз": "Session expirée, reconnecte-toi"
+"Вход устарел, войди ещё раз": "Session expirée, reconnecte-toi",
+"Сначала прими плейлист: добавлять треки могут друзья автора": "Accepte d'abord la playlist : les amis de l'auteur peuvent ajouter des titres",
+"Этот трек добавил не ты": "Ce n'est pas toi qui as ajouté ce titre"
 }

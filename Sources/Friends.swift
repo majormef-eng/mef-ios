@@ -69,7 +69,11 @@ struct FriendsHome: View {
     }
     private func load() async {
         #if targetEnvironment(simulator)
-        if !Tour.words.friends.isEmpty { friends = Tour.words.friends; loaded = true; return }
+        if !Tour.words.friends.isEmpty {
+            friends = Tour.words.friends; loaded = true
+            if let p = friends.last { gifts = [Gift(JSON(["id": "g", "title": "Старое радио", "cover": p.avatar, "count": 12, "from": ["id": "x", "username": p.username, "displayName": p.name] as [String: Any]] as [String: Any]))].compactMap { $0 } }
+            return
+        }
         #endif
         guard store.user != nil else { friends = []; incoming = []; outgoing = []; gifts = []; return }
         guard let o = try? await API.shared.get("friends") else { loaded = true; return }

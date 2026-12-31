@@ -1202,5 +1202,7 @@
 "YouTube просит подождать. Продолжу сам с того же места.": "YouTube asks to wait. I'll continue from the same place.",
 "Ищу песни в каталоге. Длинный список займёт несколько минут.": "Looking for the songs. A long list takes a few minutes.",
 "Войти заново": "Sign in again",
-"Вход устарел, войди ещё раз": "Sign-in expired, please sign in again"
+"Вход устарел, войди ещё раз": "Sign-in expired, please sign in again",
+"Сначала прими плейлист: добавлять треки могут друзья автора": "Accept the playlist first: the author's friends can add songs",
+"Этот трек добавил не ты": "You didn't add this song"
 }
