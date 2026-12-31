@@ -1,4 +1,9 @@
 {
+"Вставить текст": "Coller les paroles",
+"Заменить текст?": "Remplacer les paroles ?",
+"Сначала скопируй текст песни": "Copie d’abord les paroles",
+"Текст сохранён. Синхронизация начнётся при воспроизведении.": "Paroles enregistrées. Synchronisation à la lecture.",
+
 "Не получилось загрузить. Попробуй ещё раз": "Chargement impossible. Réessaie",
 "Файл не отправился. Проверь интернет": "Fichier non envoyé. Vérifie ta connexion",
 "Ошибка сервера": "Erreur du serveur",

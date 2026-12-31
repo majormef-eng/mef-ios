@@ -1,4 +1,9 @@
 {
+"Вставить текст": "Paste lyrics",
+"Заменить текст?": "Replace lyrics?",
+"Сначала скопируй текст песни": "Copy the lyrics first",
+"Текст сохранён. Синхронизация начнётся при воспроизведении.": "Lyrics saved. Timing starts on playback.",
+
 "Не получилось загрузить. Попробуй ещё раз": "Couldn’t load. Try again",
 "Файл не отправился. Проверь интернет": "The file wasn’t sent. Check your internet",
 "Ошибка сервера": "Server error",

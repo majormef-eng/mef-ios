@@ -1,4 +1,9 @@
 {
+"Вставить текст": "Songtext einfügen",
+"Заменить текст?": "Songtext ersetzen?",
+"Сначала скопируй текст песни": "Kopiere zuerst den Songtext",
+"Текст сохранён. Синхронизация начнётся при воспроизведении.": "Songtext gespeichert. Synchronisierung startet bei der Wiedergabe.",
+
 "Не получилось загрузить. Попробуй ещё раз": "Laden hat nicht geklappt. Versuch’s nochmal",
 "Файл не отправился. Проверь интернет": "Die Datei wurde nicht gesendet. Prüf dein Internet",
 "Ошибка сервера": "Serverfehler",

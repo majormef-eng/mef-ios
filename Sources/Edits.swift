@@ -267,6 +267,8 @@ extension Store {
 }
 struct SongSheet: View {
     let track: Track
+    @State private var draft = ""
+    @State private var confirmingText = false
     @State private var now: JSON?
     @State private var failed: String?
     @State private var busy = false
@@ -293,8 +295,13 @@ struct SongSheet: View {
                 else if let now {
                     row(tr("Сменить обложку"), "photo") { choosing = true }
                     if now["coverChanged"].bool { row(tr("Вернуть обложку"), "arrow.uturn.backward") { act { cover = try await API.shared.call("DELETE", "songs/cover", query: ["id": track.id])["cover"].str } } }
+                    row(tr("Вставить текст"), "doc.on.clipboard") {
+                        draft = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                        if draft.isEmpty { store.say(tr("Сначала скопируй текст песни")) }
+                        else { confirmingText = true }
+                    }
                     row(tr("Пересоздать текст"), "text.badge.star", note: ["none": tr("Текста нет"), "ready": tr("Текст есть"), "heard": tr("Записан на слух"), "waiting": tr("Запишется заново, когда песню включат")][text] ?? "") {
-                        act { try await API.shared.post("songs/text", ["id": track.id]); store.dropText(track.id); store.say(tr("Текст есть")) }
+                        act { try await API.shared.post("songs/text", ["id": track.id]); store.dropText(track.id); store.say(tr("Текст сохранён. Синхронизация начнётся при воспроизведении.")) }
                     }.disabled(text == "waiting").opacity(text == "waiting" ? 0.5 : 1)
                     if hidden { row(tr("Вернуть трек"), "eye") { act { try await API.shared.call("DELETE", "songs/hide", query: ["id": track.id]) } } }
                     else { row(tr("Удалить у всех"), "trash", red: true) { asking = true } }
@@ -311,6 +318,17 @@ struct SongSheet: View {
                 cover = try await API.shared.call("PUT", "songs/cover", query: ["id": track.id], raw: full.jpeg(1000, square: true))["url"].str
             }
         }
+        .alert(tr("Заменить текст?"), isPresented: $confirmingText) {
+            Button(tr("Сохранить")) {
+                let body = draft
+                act {
+                    try await API.shared.post("songs/text", ["id": track.id, "plain": body])
+                    store.dropText(track.id)
+                    store.say(tr("Текст сохранён. Синхронизация начнётся при воспроизведении."))
+                }
+            }
+            Button(tr("Отмена"), role: .cancel) {}
+        } message: { Text(track.title + "\n\n" + String(draft.prefix(180))) }
         .alert(tr("Удалить у всех?"), isPresented: $asking) {
             Button(tr("Удалить у всех"), role: .destructive) { act { try await API.shared.post("songs/hide", ["id": track.id]) } }
             Button(tr("Отмена"), role: .cancel) {}
