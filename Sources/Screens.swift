@@ -29,6 +29,17 @@ struct HomeView: View {
                 #endif
                 if store.winter { NewYear().padding(.horizontal, Look.side).padding(.top, 14) }
                 if let new = store.release { NewVersion(release: new).padding(.horizontal, Look.side).padding(.top, 14) }
+                if store.user != nil && store.homeLikes {
+                    LikesCard().padding(.horizontal,Look.side).padding(.top,20)
+                }
+                if store.user != nil && store.homeLists && !store.playlists.isEmpty {
+                    Heading(tr("Плейлисты"))
+                    Shelf(items:store.playlists) { p in
+                        NavigationLink(value:Page.playlist(p.id,p.title,p.cover)) {
+                            Card(title:p.title,note:plural(p.count,"трек","трека","треков"),cover:p.cover,side:148)
+                        }.buttonStyle(Press())
+                    }
+                }
                 if store.homeFailed && store.forYou.isEmpty && store.chart.isEmpty {
                     Notice(icon: "wifi.slash", title: tr("Нет связи с сервером"), text: tr("Скачанная музыка есть в медиатеке.")) { Task { await store.loadHome() } }
                 } else {
@@ -51,7 +62,8 @@ struct HomeView: View {
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 150 } action: { _, v in withAnimation(.easeInOut(duration: 0.5)) { place.over = v } }
         .background { if store.scene { Stage(place: place).ignoresSafeArea() } }
         .navigationTitle(tr("Главная")).toolbarTitleDisplayMode(.inlineLarge).toolbar { Corner() }
-        .refreshable { await store.loadHome() }
+        .refreshable { charts = [:]; await store.loadHome(); await store.loadLibrary() }
+        .onChange(of:store.blockRevision) { charts = [:]; period = "week" }
     }
     @ViewBuilder private var picks: some View {
         if store.user != nil, !store.mixes.isEmpty {
@@ -71,16 +83,16 @@ struct HomeView: View {
     }
     private static var periods: [(String, String)] { [("today", tr("Сегодня")), ("week", tr("Неделя")), ("month", tr("Месяц")), ("all", tr("Всё время"))] }
     @ViewBuilder private var chart: some View {
-        let list = charts[period] ?? (period == "week" ? store.chart : [])
+        let list = period == "week" ? store.chart : charts[period] ?? []
         Heading(tr("Чарт"), page: .chart)
             .overlay(alignment: .bottomTrailing) {
                 Menu { Picker(tr("Период"), selection: $period) { ForEach(HomeView.periods, id: \.0) { Text($0.1).tag($0.0) } } } label: {
                     HStack(spacing: 4) { Text(HomeView.periods.first { $0.0 == period }!.1).font(.body(15)); Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)) }.foregroundStyle(Look.dim).padding(.vertical, 12).contentShape(.rect)
                 }.padding(.trailing, Look.side)
             }
-        ZStack(alignment: .top) { if list.isEmpty { Waiting(rows: 4, ranked: true).transition(.opacity) } else { Columns(tracks: list, ranked: true).id(period).transition(.opacity) } }.animation(.easeOut(duration: 0.25), value: period)
+        ZStack(alignment: .top) { if list.isEmpty { Text(tr("Для чарта пока мало прослушиваний")).foregroundStyle(Look.dim).padding() } else { Columns(tracks: list, ranked: true).id(period).transition(.opacity) } }.animation(.easeOut(duration: 0.25), value: period)
             .task(id: period) {
-                guard charts[period] == nil else { return }
+                guard period != "week", charts[period] == nil else { return }
                 do { let new = try await ChartView.read(period); withAnimation(.easeOut(duration: 0.25)) { charts[period] = new } }
                 catch is CancellationError {} catch { store.say(error.localizedDescription) }
             }
@@ -106,7 +118,7 @@ private struct Hero: View {
     private let store = Store.shared
     private let player = Player.shared
     @State private var tuning = false
-    @State private var height = PresentationDetent.medium
+    @State private var height = PresentationDetent.tall
     @State private var seen = true
     private var on: Bool { player.isWave && player.playing }
     var body: some View {
@@ -171,31 +183,6 @@ struct ChartView: View {
         TrackPage(title: tr("Чарт"), icon: "chart.bar.fill", note: tr("Что слушают в MEF"), tracks: tracks ?? Store.shared.chart, ranked: true)
             .task { if tracks == nil, let t = try? await ChartView.read("week") { tracks = t } }
     }
-}
-
-struct WaveSettings: View {
-    @Bindable private var store = Store.shared
-    @State private var style = Store.shared.style
-    @State private var styles: [String] = []
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section(tr("Какую музыку включать")) {
-                    Picker(tr("Подбор"), selection: $store.discovery) { Text(tr("Баланс")).tag("balanced"); Text(tr("Больше открытий")).tag("fresh"); Text(tr("Знакомые треки")).tag("familiar") }.pickerStyle(.inline).labelsHidden()
-                }.rowBack()
-                Section(tr("В стиле")) {
-                    if !styles.isEmpty { Picker(tr("Твои исполнители"), selection: $style) { Text(tr("Любой")).tag(""); ForEach(styles, id: \.self) { Text($0).tag($0) }; if !style.isEmpty, !styles.contains(style) { Text(style).tag(style) } } }
-                    TextField(tr("Исполнитель или жанр"), text: $style)
-                }.rowBack()
-                Section { Button(tr("Собрать новую волну"), systemImage: "arrow.clockwise") { keep(); Player.shared.playWave() } }.rowBack()
-            }.containerBackground(.clear, for: .navigation)
-            .task { if let o = try? await API.shared.get("wave/styles") { styles = o.list.map { $0["id"].str } } }
-            .navigationTitle(tr("Моя волна")).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Готово"), action: keep) } }
-        }
-    }
-    private func keep() { store.style = style.trimmingCharacters(in: .whitespaces); dismiss() }
 }
 
 // ---------- search
@@ -462,19 +449,19 @@ struct LibraryView: View {
                     Heading(tr("Любимые исполнители"))
                     Shelf(items: store.stars) { a in NavigationLink(value: Page.artist(a.id, a.name, a.cover)) { Card(title: a.name, note: "", cover: a.cover, side: 104, round: true) }.buttonStyle(Press(0.94)) }
                 }
-                if people.count > 2 {
-                    Heading(tr("Твои исполнители"))
+                if !people.isEmpty {
+                    Heading(tr("Часто слушаешь"))
                     Shelf(items: people) { a in NavigationLink(value: a.page) { Card(title: a.title, note: a.note, cover: a.cover, side: 104, round: true) }.buttonStyle(Press(0.94)) }
                 }
-                if records.count > 1 {
-                    Heading(tr("Альбомы, которые ты любишь"))
+                if !records.isEmpty {
+                    Heading(tr("Альбомы из истории"))
                     Shelf(items: records) { a in NavigationLink(value: a.page) { Card(title: a.title, note: a.note, cover: a.cover, side: 148) }.buttonStyle(Press(0.95)) }
                 }
             }.padding(.bottom, 28)
         }
         .navigationTitle(tr("Медиатека")).toolbarTitleDisplayMode(.inlineLarge).toolbar { Corner() }
-        .refreshable { await store.loadLibrary() }
-        .task(id: store.likes.count) { gather() }
+        .refreshable { await store.loadLibrary(); await gather() }
+        .task(id: (store.user?.id ?? "") + store.stars.map(\.id).joined(separator:",") + (store.history.first?.id ?? "")) { await gather() }
         .onChange(of: Edits.shared.edition) { gather() }
         .alert(tr("Название плейлиста"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { p in
             TextField(tr("Название"), text: $name)
@@ -484,29 +471,21 @@ struct LibraryView: View {
         .sheet(isPresented: $naming) { NewPlaylist().presentationDetents([.height(470)]).presentationDragIndicator(.visible).sheetBack() }
         .sheet(item: $sharing) { p in ShareSheet(id: p.id, title: p.title, cover: p.cover, visibility: p.visibility, mine: p.owner.isEmpty).presentationDetents([.medium, .tall]).presentationDragIndicator(.visible).sheetBack() }
     }
-    /// the name of an artist out of songs with and without guests: the shortest one stands in all of them
-    private static func name(_ l: [Track]) -> String {
-        let short = l.map(\.artist).min { $0.count < $1.count } ?? ""
-        return l.allSatisfy { $0.artist.hasPrefix(short) } && Set(l.map(\.artist)).count > 1 ? short : Router.names(short).first ?? short
-    }
-    /// who and what the likes are made of, the most loved first
-    private func gather() {
-        var by: [String: [Track]] = [:], of: [String: [Track]] = [:]
-        for t in store.likes {
-            if !t.artistId.isEmpty { by[t.artistId, default: []].append(t) }
-            if !t.albumId.isEmpty, !t.albumTitle.isEmpty { of[t.albumId, default: []].append(t) }
+    private func gather() async {
+        guard let id = store.user?.id else { people = []; records = []; return }
+        guard let o = try? await API.shared.get("me/listened"), !Task.isCancelled, store.user?.id == id else { return }
+        let named = o["artists"].list.map { j in
+            Loved(id:j["id"].str,title:j["name"].str,note:plural(j["plays"].int,"прослушивание","прослушивания","прослушиваний"),
+                  cover:j["cover"].str,page:.artist(j["id"].str,j["name"].str,""))
         }
-        let a = by.values.sorted { ($0.count, $1[0].artist) > ($1.count, $0[0].artist) }.prefix(12).map { l in Loved(id: l[0].artistId, title: LibraryView.name(l), note: plural(l.count, "трек", "трека", "треков"), cover: l[0].cover, page: .artist(l[0].artistId, l[0].artist, "")) }
-        let r = of.values.filter { $0.count > 1 }.sorted { ($0.count, $1[0].albumTitle) > ($1.count, $0[0].albumTitle) }.prefix(12).map { l in Loved(id: l[0].albumId, title: l[0].albumTitle, note: l[0].artist, cover: l[0].cover, page: .album(l[0].albumId, l[0].albumTitle, l[0].cover)) }
-        let named = Array(a), had = Dictionary(people.map { ($0.id, $0.cover) }) { x, _ in x }
-        // the picture everybody sees; the cover of a song only until it is here
-        withAnimation(.easeOut(duration: 0.25)) { people = named.map { Loved(id: $0.id, title: $0.title, note: $0.note, cover: had[$0.id] ?? $0.cover, page: $0.page) }; records = Array(r) }
-        Task {
-            guard !named.isEmpty, let o = try? await API.shared.post("artists/faces", ["artists": named.map { ["id": $0.id, "name": $0.title] }]) else { return }
-            let faces = o["faces"].list.map(\.str)
-            guard faces.count == named.count else { return }
-            withAnimation(.easeOut(duration: 0.25)) { people = zip(named, faces).map { l, f in Loved(id: l.id, title: l.title, note: l.note, cover: f.isEmpty ? l.cover : f, page: l.page) } }
+        people = named
+        records = o["albums"].list.map { j in
+            Loved(id:j["id"].str,title:j["title"].str,note:j["artist"].str,cover:j["cover"].str,
+                  page:.album(j["id"].str,j["title"].str,j["cover"].str))
         }
+        guard !named.isEmpty, let faces = try? await API.shared.post("artists/faces", ["artists":named.map { ["id":$0.id,"name":$0.title] }])["faces"].list.map(\.str),
+              !Task.isCancelled, store.user?.id == id, faces.count == named.count else { return }
+        people = zip(named,faces).map { a,f in Loved(id:a.id,title:a.title,note:a.note,cover:f.isEmpty ? a.cover : f,page:a.page) }
     }
     private func tile(_ title: String, _ icon: String, _ note: String, _ page: Page, needsUser: Bool = false) -> some View {
         Button { needsUser && store.user == nil ? (store.showAuth = true) : Router.shared.open(page) } label: {
@@ -581,6 +560,9 @@ struct TrackPage: View {
     var changed: () -> Void = {}
     /// all its songs may get a heart at once
     var loving = false
+    var categories = false
+    @State private var groups: [String:Set<String>] = [:]
+    @State private var category = ""
     @State private var editingTitle = false
     @State private var newTitle = ""
     @State private var sharing = false
@@ -593,8 +575,11 @@ struct TrackPage: View {
     private let player = Player.shared
     private var local: Bool { title == LocalFiles.title }
     var body: some View {
-        let list = tracks ?? [], shown = sorted(filter.isEmpty ? list : list.filter { ($0.title + " " + $0.artist).localizedCaseInsensitiveContains(filter) })
-        let face = cover.isEmpty ? list.first { !$0.cover.isEmpty }?.cover ?? "" : cover
+        let allTracks = tracks ?? []
+        let choices = SelectionOptions.categories.filter { groups[$0.0]?.isEmpty == false }
+        let list = groups[category].map { ids in allTracks.filter { ids.contains($0.id) } } ?? allTracks
+        let shown = sorted(filter.isEmpty ? list : list.filter { ($0.title + " " + $0.artist).localizedCaseInsensitiveContains(filter) })
+        let face = cover.isEmpty ? allTracks.first { !$0.cover.isEmpty }?.cover ?? "" : cover
         ScrollView {
             VStack(spacing: 0) {
                 ZStack(alignment: .top) {
@@ -603,6 +588,9 @@ struct TrackPage: View {
                         Color.clear.aspectRatio(1 / (Melted.tall - 0.2), contentMode: .fit).allowsHitTesting(false)
                         words(list, shown).padding(.horizontal, Look.side)
                     }
+                }
+                if categories && !choices.isEmpty {
+                    ChoiceStrip(items:[("","Всё")] + choices, value:$category).padding(.top,12)
                 }
                 if finding {
                     HStack(spacing: 8) { Image(systemName: "magnifyingglass").foregroundStyle(Look.soft); TextField(tr("Поиск по трекам"), text: $filter).focused($typing).autocorrectionDisabled(); if !filter.isEmpty { Button { filter = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Look.soft) } } }
@@ -620,6 +608,16 @@ struct TrackPage: View {
         .ignoresSafeArea(edges: .top).shade(.black, after: 330, cover: face)
         .background { Glow(url: face).ignoresSafeArea() }
         .named(title)
+        .task(id:categories ? tracks?.count : nil) {
+            guard categories, let o = try? await API.shared.get("me/categories"), !Task.isCancelled else { return }
+            var new: [String:Set<String>] = [:]
+            for (key,_) in SelectionOptions.categories {
+                let items = Set(o["groups"][key].list.map(\.str))
+                if !items.isEmpty { new[key] = items }
+            }
+            groups = new
+            if groups[category] == nil { category = "" }
+        }
         .toolbar {
             // always in its place: a button that comes later moves the bar
             ToolbarItem(placement: .topBarTrailing) { Button(tr("Найти в списке"), systemImage: "magnifyingglass") { withAnimation(.easeOut(duration: 0.22)) { finding.toggle(); filter = "" }; typing = finding }.disabled(list.isEmpty) }
@@ -707,6 +705,7 @@ struct TrackPage: View {
                         Button(tr("Лайкнуть все треки"), systemImage: "heart") { Store.shared.likeAll(list) }
                         if let p = playlist {
                             Button(tr("Поделиться"), systemImage: "square.and.arrow.up") { sharing = true }
+                            Button(tr("Заблокировать плейлист"), systemImage:"nosign") { Store.shared.hideList(p.id) }
                             if p.mine || p.canRename {
                                 Button(tr("Переименовать"), systemImage: "pencil") { newTitle = p.title; editingTitle = true }
                             }
@@ -855,6 +854,7 @@ struct ArtistView: View {
                 Sign(icon: "dot.radiowaves.left.and.right", name: tr("Радио по исполнителю")) { if let t = a?.tracks.first { Player.shared.playRadio(t) } }
                 Menu {
                     if let a {
+                        Button(tr("Заблокировать исполнителя"),systemImage:"person.slash") { store.hideArtist(a.id,a.name) }
                         Button(tr("Лайкнуть все треки артиста"), systemImage: "heart.text.square") { store.likeAll(of: a.id) }
                         if mine { Button(tr("Управлять"), systemImage: "slider.horizontal.3") { Router.shared.open(.studio(a.id, a.name, a.cover)) } }
                         if store.isOwner { Button(tr("Выдать доступ"), systemImage: "person.badge.key") { nick = ""; granting = true } }

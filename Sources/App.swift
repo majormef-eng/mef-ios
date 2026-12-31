@@ -103,6 +103,7 @@ enum Page: Hashable {
             .animation(.easeInOut(duration: 0.45), value: store.onboarded).animation(.easeInOut(duration: 0.45), value: store.powerAsked || !opened)
             .tint(store.accent)
             .preferredColorScheme(.dark)
+            .overlay { LiveAccent(); if opened && store.powerAsked && store.onboarded { BuddyOverlay() } }
             .overlay { SwitcherMark().ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true) }
             .task { Images.shared.limit(store.cacheLimit); Player.shared.prepare(); await store.start() }
             #if targetEnvironment(simulator)
@@ -271,8 +272,8 @@ struct Stack<Content: View>: View {
                     case .mix(let id, let title, let cover): MixView(id: id, title: title, cover: cover)
                     case .picks: TrackPage(title: tr("Для тебя"), icon: "sparkles", tracks: Store.shared.forYou)
                     case .chart: ChartView()
-                    case .likes: TrackPage(title: tr("Любимые"), icon: "heart.fill", tracks: Store.shared.likes)
-                    case .history: TrackPage(title: tr("История"), icon: "clock.fill", tracks: Store.shared.history)
+                    case .likes: TrackPage(title: tr("Любимые"), icon: "heart.fill", tracks: Store.shared.likes, categories: true)
+                    case .history: ListeningHistory()
                     case .downloads: TrackPage(title: tr("Загрузки"), icon: "arrow.down.circle.fill", tracks: Store.shared.downloads)
                     case .locals: TrackPage(title: LocalFiles.title, icon: "folder.fill", tracks: Store.shared.locals)
                     case .looks: LooksView()

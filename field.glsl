@@ -102,9 +102,46 @@ P sea(int i ARG){
   float h=.5*sin(x*1.7+uTime*.9+z*.6)+.3*sin(z*2.3-x*.8+uTime*1.35);
   o.at=vec3(x*1.5/z,(h*.15-1.)*1.5/z+.25,0.); o.a=.55*exp(-z*.10)*(.3+.7*clamp(h*.62+.5,0.,1.)); o.size=.9/z+.35; o.col=white(.2 PASS); return o;
 }
-P make(int m,int i ARG){ if(m==1)return planet(i PASS); if(m==2)return sea(i PASS); if(m==3)return galaxy(i PASS); if(m==4)return heart(i PASS); if(m==5)return tree(i PASS); return eye(i PASS); }
+// A trefoil, an undulating flower and a double spiral. Cross sections turn
+// with the tangent to the spine. Derivatives and normals stay in object space.
+P sculpture(int m,int i ARG){
+  P o;
+  float row=floor(float(i)/40.), col=mod(float(i),40.);
+  float a=(row+.15*mod(col,2.))*2.*PI/400., b=col*2.*PI/40.;
+  float r=.426+.183*cos(3.*a), dr=-.549*sin(3.*a), t=2.*a, dt=2.;
+  float z=.242*sin(3.*a), dz=.726*cos(3.*a), width=.114+.009*sin(6.*a-uTime*1.5);
+  if(m==7){
+    float sweep=5.*a+uTime*.31;
+    t=a; dt=1.; r=.482+.168*cos(sweep); dr=-.84*sin(sweep);
+    z=.154*sin(sweep); dz=.77*cos(sweep); width=.141+.046*cos(sweep);
+  }
+  if(m==8){
+    float helix=3.*a+uTime*.52;
+    r=.526+.141*cos(helix); dr=-.423*sin(helix); t=2.*a; dt=2.;
+    z=.203*sin(helix); dz=.609*cos(helix); width=.067;
+  }
+  vec3 ray=vec3(cos(t),sin(t),0.), axis=vec3(-sin(t),cos(t),0.);
+  vec3 centre=ray*r+vec3(0.,0.,z);
+  vec3 tangent=normalize(dr*ray+r*dt*axis+vec3(0.,0.,dz));
+  vec3 up=normalize(cross(tangent,ray)), sideAxis=cross(up,tangent);
+  vec3 n=sideAxis*cos(b)+up*sin(b);
+  vec3 q=centre+n*width*(1.+.18*uKick+.27*uBass);
+  float turn=.215*uTime, pitch=.32+.23*sin(.47*uTime);
+  q.yz=rot(pitch)*q.yz; n.yz=rot(pitch)*n.yz;
+  q.xy=rot(turn)*q.xy; n.xy=rot(turn)*n.xy;
+  vec3 lamp=normalize(vec3(-.55,.67,.79));
+  float lit=max(0.,dot(n,lamp)), facing=smoothstep(-.12,.45,n.z);
+  float gleam=pow(max(0.,dot(n,normalize(lamp+vec3(0.,0.,1.)))),18.);
+  float stripe=pow(.5+.5*cos(5.*a-2.3*uTime),12.);
+  o.at=q*(1.05+.07*uBass);
+  o.size=1.17+.55*lit+.28*stripe;
+  o.a=(.05+.95*facing)*(.32+.41*lit+.61*gleam+.23*stripe)*(.85+.42*q.z);
+  o.col=white(.04+.18*lit+.68*gleam PASS);
+  return o;
+}
+P make(int m,int i ARG){ if(m>=6)return sculpture(m,i PASS); if(m==1)return planet(i PASS); if(m==2)return sea(i PASS); if(m==3)return galaxy(i PASS); if(m==4)return heart(i PASS); if(m==5)return tree(i PASS); return eye(i PASS); }
 // where a figure stands above the title of the home page: below the signs at the top, never under them
-vec3 place(int m){ if(m==1)return vec3(.32,.05,1.04); if(m==3)return vec3(.14,.03,1.08); if(m==4)return vec3(0.,0.,.78); if(m==5)return vec3(.46,-.08,.80); if(m==0)return vec3(0.,0.,.90); return vec3(0.,0.,1.); }
+vec3 place(int m){ if(m>=6)return vec3(0.,.01,.96); if(m==1)return vec3(.32,.05,1.04); if(m==3)return vec3(.14,.03,1.08); if(m==4)return vec3(0.,0.,.78); if(m==5)return vec3(.46,-.08,.80); if(m==0)return vec3(0.,0.,.90); return vec3(0.,0.,1.); }
 // one light: its place on the screen, its size in pixels, its colour. After the figure come the flakes.
 void light(int i ARG,OUT vec2 at,OUT float px,OUT vec4 ink){
   float unit=uSize.y/440.*2.;
@@ -127,6 +164,11 @@ void light(int i ARG,OUT vec2 at,OUT float px,OUT vec4 ink){
     if(uFrom==2) b.a*=smoothstep(0.,.25,uBlend);
     float d=h1(float(i)+.7)*.35, k=smoothstep(d,d+.65,uBlend); vec3 way=(vec3(h1(float(i)),h1(float(i)+90001.),h1(float(i)+170003.))-.5)*1.1*sin(k*PI);
     a.at=mix(b.at,a.at,k)+way; a.col=mix(b.col,a.col,k); a.size=mix(b.size,a.size,k); a.a=mix(b.a,a.a,k); w=mix(v,w,k);
+  }
+  if(uBrand.x<0.){
+    float phase=uBrand.x< -1.5?uTime*.82:3.25*a.at.x+1.83*a.at.y+.66*a.at.z;
+    vec3 hue=.64+.36*cos(vec3(phase,phase-2.094,phase+2.094));
+    a.col=mix(hue,vec3(1.),.145*smoothstep(.38,1.,a.col.y));
   }
   float z=3.4-a.at.z; vec2 p=a.at.xy*3.4/z;
   float side=min(uSize.x,uSize.y)/uSize.y; vec2 q=vec2(p.x*uSize.y/uSize.x,p.y);

@@ -102,7 +102,8 @@ import SwiftUI
 
     // ---------- control
 
-    func play(_ tracks: [Track], at i: Int = 0, wave: Bool = false) {
+    private var autoRadio = false
+    func play(_ tracks: [Track], at i: Int = 0, wave: Bool = false, radio: Bool = false) {
         guard tracks.indices.contains(i) else { return }
         if rooms.guest { return Store.shared.say(tr("Музыкой управляет ведущий комнаты")) }
         if rooms.room != nil, tracks[i].isLocal { return Store.shared.say(tr("Для комнаты выбери трек из каталога")) }
@@ -111,7 +112,7 @@ import SwiftUI
             queue = [tracks[i]] + tracks.enumerated().filter { $0.offset != i }.map(\.element).shuffled()
             index = 0
         } else { queue = tracks; index = i }
-        isWave = wave
+        isWave = wave; autoRadio = radio
         failures = 0
         load()
     }
@@ -124,7 +125,26 @@ import SwiftUI
         Store.shared.attempt {
             let r = Track.list(try await Engine.shared.call("radio", [t.id]))
             Store.shared.shareVibe(t, r)
-            self.play([t] + r.filter { $0.id != t.id })
+            let clean = try await Store.shared.allowed([t] + r.filter { $0.id != t.id })
+            if clean.isEmpty { return Store.shared.say(tr("Волна пока пуста")) }
+            self.play(clean, radio:true)
+        }
+    }
+    func refineQueue() async {
+        guard (isWave || autoRadio), rooms.room == nil, let current = track else { return }
+        let snapshot = queue
+        guard let fresh = try? await Store.shared.allowed(snapshot), track?.id == current.id,
+              queue == snapshot, isWave || autoRadio, rooms.room == nil else { return }
+        let ids = Set(fresh.map(\.id))
+        if !ids.contains(current.id) {
+            if fresh.isEmpty { pause(); queue = []; index = 0; isWave = false; autoRadio = false; UserDefaults.standard.removeObject(forKey:"queue") }
+            else {
+                let go = snapshot.dropFirst(index+1).first { ids.contains($0.id) } ?? fresh[0]
+                play(fresh, at: fresh.firstIndex(of:go) ?? 0, wave:isWave, radio:autoRadio)
+            }
+        } else {
+            index = fresh.firstIndex(of:current) ?? 0
+            queue = fresh; ahead(); save()
         }
     }
     func playNext(_ t: Track) { if track == nil { play([t]) } else { queue.insert(t, at: index + 1); Store.shared.say(tr("Сыграет следующим")); ahead(); save() } }

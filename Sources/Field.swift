@@ -18,11 +18,20 @@ struct FieldView: View {
     var snow = false
     /// not scrolled away
     var seen = true
-    var body: some View { Field(mode: mode, playing: playing, hero: hero, snow: snow && !Economy.shared.noSnow && Store.shared.power != .low, tint: Store.shared.accent, covered: Router.shared.covered || !seen).accessibilityHidden(true) }
+    var badge = false
+    var freeze = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    var body: some View {
+        let store = Store.shared, style = store.figureTint
+        let pigment = style == 1 ? Color(hex:store.figureHex) : store.accent
+        let multicolor = style == 3 && !reduce && store.power != .low ? -2 : style >= 2 ? -1 : 0
+        Field(mode:mode,playing:playing && !freeze,hero:hero,snow:snow && !Economy.shared.noSnow && store.power != .low,tint:pigment,
+              covered:(!badge && Router.shared.covered) || !seen, shade:Float(multicolor), freeze:freeze).accessibilityHidden(true)
+    }
 }
 
 private struct Field: UIViewRepresentable {
-    var mode: Int, playing: Bool, hero: Bool, snow: Bool, tint: Color, covered: Bool
+    var mode: Int, playing: Bool, hero: Bool, snow: Bool, tint: Color, covered: Bool, shade: Float, freeze: Bool
     func makeUIView(context: Context) -> UIView {
         guard let device = MTLCreateSystemDefaultDevice(), let r = FieldRenderer(device) else { let v = UIView(); v.backgroundColor = .black; return v }
         return LivingView(device, r, part: 0.8, clear: false)
@@ -30,7 +39,7 @@ private struct Field: UIViewRepresentable {
     func updateUIView(_ v: UIView, context: Context) {
         guard let v = v as? LivingView, let r = v.painter as? FieldRenderer else { return }
         let c = tint.resolve(in: EnvironmentValues())
-        r.wish.withLock { $0 = .init(brand: [c.red, c.green, c.blue, 1], playing: playing, hero: hero, snow: snow, mode: mode) }
+        r.wish.withLock { $0 = .init(brand: [shade < 0 ? shade : c.red, c.green, c.blue, freeze ? 0 : 1], playing: playing, hero: hero, snow: snow, mode: mode) }
         v.rate = Economy.shared.frames || Store.shared.power != .high || UIAccessibility.isReduceMotionEnabled ? 30 : 60
         v.asleep = covered
     }
@@ -84,7 +93,7 @@ private final class FieldRenderer: Painter {
         last = now
         // the music speeds the clock up and slows it down, it never jumps
         pace += ((playing ? 1 : 0.42) - pace) * (1 - exp(-dt / 0.8))
-        clock += dt * pace
+        if brand.w > 0 { clock += dt * pace }
         bass += (Double(l.bass) - bass) * (1 - exp(-dt / 0.09))
         kick += (Double(l.kick) - kick) * (1 - exp(-dt / (Double(l.kick) > kick ? 0.03 : 0.16)))
         let blend = Float(min(1, (now - changed) / 1.5))

@@ -31,6 +31,7 @@ struct SettingsView: View {
                         tile(.storage, tr("Память"), store.downloads.isEmpty ? tr("Загрузок нет") : plural(store.downloads.count, "трек", "трека", "треков")) { Image(systemName: "arrow.down.circle").font(.system(size: 27, weight: .regular)).foregroundStyle(.white) }
                     }
                 }.cascade(1)
+                ExtraSettings()
                 Pane(tr("Музыка"), inset: 58) {
                     Toggle(isOn: $store.autoLiked) { row(tr("Скачивать любимые"), "heart") }
                     Toggle(isOn: $store.silk) { row(tr("Живой фон в плеере"), "water.waves") }
@@ -56,8 +57,9 @@ struct SettingsView: View {
                 VStack(spacing: 4) {
                     if store.user != nil { Button { store.logout() } label: { Text(tr("Выйти из аккаунта")).font(.medium(16)).foregroundStyle(Color(hex: 0xFF6961)).padding(10).contentShape(.rect) } }
                     ShareLink(item: tr("MEF \(API.version), поиск \(Engine.shared.build), iOS \(UIDevice.current.systemVersion)\n") + Log.text) { Text(tr("Сообщить об ошибке")).font(.body(15)).foregroundStyle(Look.soft).padding(10).contentShape(.rect) }
-                    Text("MEF Music \(API.version)").font(.body(13)).foregroundStyle(Look.dim)
+                    BuildAndLab()
                 }
+                SupportPane()
             }.padding(.horizontal, Look.side).padding(.top, 8).padding(.bottom, 32)
         }
         .under().switches().font(.body(16)).foregroundStyle(Look.text).buttonStyle(RowTouch()).navigationTitle(tr("Настройки")).navigationBarTitleDisplayMode(.inline)
@@ -220,7 +222,7 @@ struct LooksView: View {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(spacing: 14) {
                     FieldView(mode: store.shownVisual, playing: true, snow: store.winter).frame(height: 330).padding(.horizontal, -Look.side)
-                    along([2, 1, 3, 4, 0, 5], at: store.shownVisual) { i in
+                    along([2, 6, 7, 8, 1, 3, 4, 0, 5], at: store.shownVisual) { i in
                         Button { store.visual = i } label: { Text(i == 5 ? tr("Ель") : Look.visuals[i]).font(.medium(15)).padding(.horizontal, 17).frame(height: 38).chip(store.shownVisual == i) }
                             .buttonStyle(Press()).accessibilityAddTraits(store.shownVisual == i ? .isSelected : [])
                     }
@@ -229,6 +231,7 @@ struct LooksView: View {
                         Toggle(tr("Снег и новогодние шапки"), isOn: $store.winterOn)
                     }.animation(.smooth(duration: 0.3), value: store.shownVisual)
                 }
+                ModelColor()
                 part(tr("Режим")) { PowerChoice() }
                 part(tr("Стекло")) { GlassChoice() }
                 part(tr("Цвет")) {

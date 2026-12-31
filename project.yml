@@ -20,6 +20,8 @@ targets:
         buildPhase: resources
       - path: Resources/engine/build.txt
         buildPhase: resources
+      - path: Resources/gallery
+        buildPhase: resources
       - path: Resources/lang
         buildPhase: resources
     settings:

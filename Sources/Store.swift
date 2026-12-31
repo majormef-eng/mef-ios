@@ -8,6 +8,13 @@ import SwiftUI
     private let api = API.shared
     private let defaults = UserDefaults.standard
 
+    var blockRevision = 0
+    var silenced: [QuietItem] = []
+    var homeLikes = UserDefaults.standard.bool(forKey: "homeLikes") { didSet { defaults.set(homeLikes, forKey:"homeLikes") } }
+    var homeLists = UserDefaults.standard.bool(forKey: "homeLists") { didSet { defaults.set(homeLists, forKey:"homeLists") } }
+    var activity = UserDefaults.standard.string(forKey: "waveActivity") ?? "" { didSet { defaults.set(activity, forKey:"waveActivity") } }
+    var mood = UserDefaults.standard.string(forKey: "waveMood") ?? "" { didSet { defaults.set(mood, forKey:"waveMood") } }
+    var waveLanguage = UserDefaults.standard.string(forKey: "waveLanguage") ?? "" { didSet { defaults.set(waveLanguage, forKey:"waveLanguage") } }
     var user: User?
     var likes: [Track] = [] { didSet { likedIds = Set(likes.map(\.id)) } }
     private(set) var likedIds: Set<String> = []
@@ -70,7 +77,11 @@ import SwiftUI
     var shownVisual: Int { let v = visual; return defaults.object(forKey: "visual") == nil && winter ? 5 : v }
     var unread = 0
     var isOwner: Bool { user?.id == Person.projectOwner }
-    func setAccent(_ hex: Int) { accent = Color(hex: hex); defaults.set(hex, forKey: "accent") }
+    var figureTint = UserDefaults.standard.integer(forKey:"figureTint") { didSet { defaults.set(figureTint,forKey:"figureTint") } }
+    var figureHex = UserDefaults.standard.object(forKey:"figureHex") as? Int ?? 0xFF9ADE { didSet { defaults.set(figureHex,forKey:"figureHex") } }
+    var rgb = UserDefaults.standard.bool(forKey:"rgb") { didSet { defaults.set(rgb,forKey:"rgb"); if !rgb { resetHue() } } }
+    func resetHue() { accent = Color(hex:defaults.object(forKey:"accent") as? Int ?? 0xFFFFFF) }
+    func setAccent(_ hex: Int) { rgb = false; accent = Color(hex: hex); defaults.set(hex, forKey: "accent") }
 
     /// `keep`: it stays until something else is said
     func say(_ text: String, keep: Bool = false, act: (name: String, run: () -> Void)? = nil) {
@@ -87,12 +98,13 @@ import SwiftUI
     func start() async {
         loadDownloads()
         // what was here last time shows at once, also without internet
-        chart = recall("home")["chart"].list.compactMap { Track($0["track"]) }
+        let homePage = recall("home")
+        if homePage["source"].str == "mef" { chart = homePage["chart"].list.compactMap { Track($0["track"]) } }
         if api.token != nil {
             user = User(recall("me")); likes = Track.list(recall("likes")); history = Track.list(recall("history"))
             stars = recall("stars").list.compactMap { Star($0) }
             playlists = recall("playlists").list.compactMap { Playlist($0) }
-            forYou = Track.list(recall("home")["forYou"])
+            if homePage["source"].str == "mef" { forYou = Track.list(homePage["forYou"]) }
             mixes = defaults.data(forKey: "mixes").flatMap { try? JSONDecoder().decode([Mix].self, from: $0) } ?? []
             do { let me = try await api.get("me"); user = User(me); keep("me", me) }
             catch let e as APIError where e.status == 401 { forget() }
@@ -107,7 +119,9 @@ import SwiftUI
 
     func loadHome() async {
         do {
+            let generation = blockRevision, identity = api.token
             let o = try await api.get("home")
+            guard generation == blockRevision, identity == api.token, o["source"].str == "mef" else { return }
             let new = (Track.list(o["forYou"]), o["chart"].list.compactMap { Track($0["track"]) })
             if new.0 != forYou { forYou = new.0 }
             if new.1 != chart { chart = new.1 }
@@ -115,17 +129,11 @@ import SwiftUI
             homeFailed = false
             keep("home", o)
             if api.token != nil, let m = try? await api.get("wave/styles") {
+                guard generation == blockRevision, identity == api.token else { return }
                 let ready = m.list.compactMap { Mix($0) }
-                artists = ready.count > 1 ? [] : m.list.map { $0["id"].str }.filter { !$0.isEmpty }
-                if ready.count > 1 { if ready != mixes { mixes = ready; defaults.set(try? JSONEncoder().encode(ready), forKey: "mixes") } } else { remix() }
+                if ready != mixes { mixes = ready; defaults.set(try? JSONEncoder().encode(ready), forKey: "mixes") }
             }
         } catch is CancellationError {} catch { homeFailed = true }
-    }
-    @ObservationIgnored private var artists: [String] = []
-    private func remix() {
-        guard !artists.isEmpty else { return }
-        let new = Mix.make(artists, from: history + forYou + likes)
-        if !new.isEmpty, new != mixes { mixes = new; defaults.set(try? JSONEncoder().encode(new), forKey: "mixes") }
     }
     func loadLibrary() async {
         guard api.token != nil else { likes = []; playlists = []; history = []; stars = []; return }
@@ -138,7 +146,6 @@ import SwiftUI
         if let o = try? await api.get("me/artist-likes") { let new = o.list.compactMap { Star($0) }; if new != stars { stars = new }; keep("stars", o) }
         if let o = try? await api.get("me/playlists") { let new = o.list.compactMap { Playlist($0) }; if new != playlists { playlists = new; keep("playlists", o) } }
         if let o = try? await api.get("me/history") { let new = Track.list(o); if new != history { history = new; keep("history", o) } }
-        remix()
         if let o = try? await api.get("notifications") { unread = o["unread"].int; canSwap = o["canSwap"].bool; requests = o["requests"].int; tell(o["news"].list) }
         syncLiked()
     }
@@ -160,9 +167,9 @@ import SwiftUI
     }
     private func recall(_ name: String) -> JSON { (try? Data(contentsOf: page(name))).map(JSON.parse) ?? JSON(nil) }
     private func forget() {
-        api.token = nil; user = nil; likes = []; playlists = []; history = []; mixes = []; artists = []; unread = 0; stars = []; canSwap = false; requests = 0
+        api.token = nil; user = nil; likes = []; playlists = []; history = []; mixes = []; silenced = []; chart = []; albums = []; forYou = []; blockRevision += 1; unread = 0; stars = []; canSwap = false; requests = 0
         defaults.removeObject(forKey: "mixes")
-        for name in ["me", "likes", "playlists", "history", "stars"] { try? FileManager.default.removeItem(at: page(name)) }
+        for name in ["home", "me", "likes", "playlists", "history", "stars"] { try? FileManager.default.removeItem(at: page(name)) }
     }
 
     func toggleLike(_ t: Track) {
@@ -212,10 +219,11 @@ import SwiftUI
 
     func wave(excluding: [String], style own: String? = nil) async throws -> [Track] {
         let style = own ?? self.style
-        let o = (try? await api.get("wave", ["exclude": excluding.suffix(150).joined(separator: ","), "style": style, "discovery": discovery])) ?? JSON(nil)
+        let revision = blockRevision
+        let o = try await api.get("wave", ["exclude": excluding.suffix(150).joined(separator: ","), "style": style, "discovery": discovery, "mood": mood, "activity": activity, "language": waveLanguage])
         let known = Set(excluding)
         var out = Track.list(o["tracks"]).filter { !known.contains($0.id) }
-        if out.count < 12 {
+        if out.count < 12 && !o["strict"].bool {
             var seeds = Track.list(o["seeds"])
             if seeds.isEmpty, !style.isEmpty, let found = try? await Engine.shared.call("search", [style]) { seeds = Array(Track.list(found["tracks"]).prefix(2)) }
             if seeds.isEmpty { seeds = Array(chart.shuffled().prefix(2)) }
@@ -224,9 +232,11 @@ import SwiftUI
                 if let r = try? await Engine.shared.call("radio", [seed.id]) { let list = Track.list(r); shareVibe(seed, list); radio += [seed] + list }
             }
             // one from the server, one from the radio, and so on
+            radio = (try? await allowed(radio)) ?? []
             let picks = out
             out = (0..<max(picks.count, radio.count)).flatMap { i in [i < picks.count ? picks[i] : nil, i < radio.count ? radio[i] : nil].compactMap { $0 } }
         }
+        guard revision == blockRevision else { throw CancellationError() }
         var seen = known
         out = out.filter { seen.insert($0.id).inserted }
         if out.isEmpty { throw APIError(message: tr("Волна пока пуста")) }

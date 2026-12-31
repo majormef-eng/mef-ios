@@ -13,7 +13,7 @@ enum Look {
     static let line = Color.white.opacity(0.12)
     static var accents: [(String, Int)] { [(tr("Белый"), 0xFFFFFF), (tr("Розовый"), 0xFF9ECF), (tr("Красный"), 0xFF7B7B), (tr("Оранжевый"), 0xFFB36B), (tr("Жёлтый"), 0xFFE07A), (tr("Фисташковый"), 0xDCF4CA),
         (tr("Зелёный"), 0x8BEFA6), (tr("Бирюзовый"), 0x7FE3DD), (tr("Голубой"), 0x8CCBFF), (tr("Синий"), 0x8E9BFF), (tr("Фиолетовый"), 0xC6A2FF)] }
-    static var visuals: [String] { [tr("Глаз"), tr("Планета"), tr("Океан"), tr("Галактика"), tr("Сердце"), tr("Новогодняя ель")] }
+    static var visuals: [String] { [tr("Глаз"), tr("Планета"), tr("Океан"), tr("Галактика"), tr("Сердце"), tr("Новогодняя ель"), tr("Узел"), tr("Ирис"), tr("Спираль")] }
     /// on the white button and on the accent
     static let onAccent = Color.black
     /// the icons of the Home Screen keep their old night
@@ -298,6 +298,7 @@ struct TrackRow: View {
             Button(tr("Играть следующим"), systemImage: "text.line.first.and.arrowtriangle.forward") { player.playNext(track) }
             Button(tr("Добавить в очередь"), systemImage: "text.badge.plus") { player.enqueue(track) }
             if !track.isLocal {
+                Button(tr("Не понравился"),systemImage:"hand.thumbsdown") { store.dislike(track) }
                 Button(tr("Открыть альбом"), systemImage: "square.stack") { Router.shared.album(of: track) }
                 Button(Router.names(track.artist).count > 1 ? tr("Исполнители") : tr("К исполнителю"), systemImage: "person") { Router.shared.artist(of: track) }
             }
@@ -380,6 +381,10 @@ private struct Actions: View {
                     else { row(tr("Скачать"), "arrow.down.circle") { if store.isOwner { withAnimation(.smooth(duration: 0.3)) { saving = true } } else { close(); store.download(t) } } }
                     if store.isOwner, store.isSaved(t) { row(tr("Сохранить файлом"), "square.and.arrow.up") { close(); store.handOut(t) } }
                     if !t.isLocal {
+                        row(tr("Не понравился"),"hand.thumbsdown") { close(); store.dislike(t) }
+                        if let name = Router.names(t.artist).first {
+                            row(tr("Заблокировать исполнителя"),"person.slash") { close(); store.hideArtist(t.artistId,name) }
+                        }
                         row(tr("Радио по треку"), "dot.radiowaves.left.and.right") { close(); player.playRadio(t) }
                         row(tr("Открыть альбом"), "square.stack") { close(); Router.shared.after { $0.album(of: t) } }
                     }
