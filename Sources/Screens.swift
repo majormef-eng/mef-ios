@@ -424,7 +424,7 @@ struct LibraryView: View {
         .navigationTitle(tr("Медиатека")).toolbarTitleDisplayMode(.inlineLarge).toolbar { Corner() }
         .refreshable { await store.loadLibrary(); await gather() }
         .task(id: accountKey) { await gather() }
-        .onChange(of: Edits.shared.edition) { gather() }
+        .onChange(of: Edits.shared.edition) { Task { await gather() } }
         .alert(tr("Название плейлиста"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { p in
             TextField(tr("Название"), text: $name)
             Button(tr("Сохранить")) { let t = name; name = ""; store.attempt { try await API.shared.call("PATCH", "playlists/\(p.id)", body: ["title": t]); await store.loadLibrary() } }
