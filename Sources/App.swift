@@ -85,10 +85,24 @@ enum Page: Hashable {
     private let store = Store.shared
     @State private var opened = false
     init() {
+        #if targetEnvironment(simulator)
+        if Tour.studio { return }
+        #endif
         Engine.shared.start()
     }
     var body: some Scene {
         WindowGroup {
+            #if targetEnvironment(simulator)
+            if Tour.studio {
+                Tour.StudioScreens().preferredColorScheme(.dark).tint(store.accent)
+                    .environment(\.locale, Lang.shared.locale).task { await Tour.run() }
+            } else { liveApp }
+            #else
+            liveApp
+            #endif
+        }
+    }
+    private var liveApp: some View {
             ZStack {
                 Root()
                 #if targetEnvironment(simulator)
@@ -116,7 +130,6 @@ enum Page: Hashable {
                 else if url.scheme == "mef", url.host() == "track" { store.open(link: url.lastPathComponent) }
                 else if url.scheme == "mef", url.host() == "playlist", UUID(uuidString: url.lastPathComponent) != nil { Router.shared.open(.playlist(url.lastPathComponent.lowercased(), "", "")) }
             }
-        }
     }
 }
 

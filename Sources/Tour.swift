@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Walks through the app in the cloud's simulator, which takes a picture at every "SHOT". Not in the phone's build.
 @MainActor enum Tour {
-    @Observable final class Words { var track: Track?; var splash = false; var lyrics = false; var queue = false; var low = false; /* 1 half, 2 whole */ var tuning = 0; var choice = false; var query = ""; var quick: [LyricLine] = []; var friends: [Person] = [] }
+    @Observable final class Words { var stage = 0; var track: Track?; var splash = false; var lyrics = false; var queue = false; var low = false; /* 1 half, 2 whole */ var tuning = 0; var choice = false; var query = ""; var quick: [LyricLine] = []; var friends: [Person] = [] }
     static let words = Words()
     /// what the server would say, for pages it does not know yet
     static var answers: [String: JSON] = [:]
@@ -67,10 +67,53 @@ import SwiftUI
         }
         Lang.shared.use("ru")
     }
+    // [new] [studio] in a CI commit exercises the new views offline with synthetic metadata.
+    static let studio = ProcessInfo.processInfo.environment["MEF_TOUR"] == "studio"
+    struct StudioScreens: View {
+        var body: some View {
+            ZStack {
+                Look.canvas.ignoresSafeArea()
+                switch Tour.words.stage {
+                case 1: WaveSettings()
+                case 2, 3: NavigationStack { ExperimentalView() }
+                case 4: NavigationStack { ListeningHistory() }
+                case 5: ScrollView { VStack(spacing:20) { ExtraSettings(); ModelColor(); SupportPane() }.padding(Look.side) }
+                default: EmptyView()
+                }
+            }
+        }
+    }
+    private static func checkStudio() async {
+        Lang.shared.use("ru")
+        let flags = ProcessInfo.processInfo.environment["MEF_FLAGS"] ?? ""
+        func show(_ stage: Int, _ name: String) async {
+            words.stage = stage
+            try? await Task.sleep(for:.seconds(2))
+            print("SHOT \(name)"); fflush(stdout)
+            for _ in 0..<150 where !FileManager.default.fileExists(atPath: flags + "/SHOT-" + name) {
+                try? await Task.sleep(for:.milliseconds(100))
+            }
+        }
+        let a: [String:Any] = ["t":0,"e":500,"text":"альфа"], b: [String:Any] = ["t":600,"e":900,"text":"бета"]
+        let good = Lyrics(JSON(["sync":"word","words":[a.merging(["words":[a]]) { x, _ in x },b.merging(["words":[b]]) { x, _ in x }]] as [String:Any]))
+        let mixed = Lyrics(JSON(["sync":"word","words":[a.merging(["words":[a]]) { x, _ in x },b]] as [String:Any]))
+        precondition(good.wordSync && !mixed.wordSync && mixed.lines.count == 2 && mixed.lines.allSatisfy { $0.words.isEmpty })
+        let rows: [[String:Any]] = (1...6).map { i in
+            ["id":"test\(i)", "title":"Проверка \(i)", "artist":"MEF", "day":i<4 ? "2026-12-30" : "2026-12-29", "plays": i]
+        }
+        answers = ["GET wave/styles":JSON([Any]()),"GET me/history/days":JSON(["tracks":rows]),
+                   "GET support":JSON(["items":[["id":"boosty","url":"https://boosty.to/"],["id":"donationalerts","url":"https://www.donationalerts.com/"]]])]
+        await show(1,"studio-wave")
+        await show(2,"studio-fox")
+        UserDefaults.standard.set("cat", forKey:"buddy")
+        await show(3,"studio-cat")
+        await show(4,"studio-history")
+        await show(5,"studio-settings")
+    }
     static func run() async {
         guard let kind = ProcessInfo.processInfo.environment["MEF_TOUR"] else { return }
         let path = ProcessInfo.processInfo.environment["MEF_STREAM"] ?? ""
-        if kind == "stream" { await stream(path) } else if kind == "note" { await sung(path) } else if kind == "move" { await move(path) } else if kind == "site" { await site(path) } else if kind == "new" { await fresh(path) } else { await look(path) }
+        if studio { await checkStudio() } else if kind == "stream" { await stream(path) } else if kind == "note" { await sung(path) } else if kind == "move" { await move(path) } else if kind == "site" { await site(path) } else if kind == "new" { await fresh(path) } else { await look(path) }
         print("TOUR DONE"); fflush(stdout)
     }
     /// what moves, one thing after another, while the screen is filmed; every motion says how even its frames came
