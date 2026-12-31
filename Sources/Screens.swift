@@ -417,6 +417,28 @@ struct LibraryView: View {
                     tile(tr("С телефона"), "folder", store.locals.isEmpty ? tr("Свои файлы") : plural(store.locals.count, "файл", "файла", "файлов"), .locals)
                 }.padding(.horizontal, Look.side).padding(.top, 10).cascade(1)
                 Heading(tr("Плейлисты")).cascade(2)
+                playlistGrid
+                listeningShelves
+            }.padding(.bottom, 28)
+        }
+        .navigationTitle(tr("Медиатека")).toolbarTitleDisplayMode(.inlineLarge).toolbar { Corner() }
+        .refreshable { await store.loadLibrary(); await gather() }
+        .task(id: accountKey) { await gather() }
+        .onChange(of: Edits.shared.edition) { gather() }
+        .alert(tr("Название плейлиста"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { p in
+            TextField(tr("Название"), text: $name)
+            Button(tr("Сохранить")) { let t = name; name = ""; store.attempt { try await API.shared.call("PATCH", "playlists/\(p.id)", body: ["title": t]); await store.loadLibrary() } }
+            Button(tr("Отмена"), role: .cancel) { name = "" }
+        }
+        .sheet(isPresented: $naming) { NewPlaylist().presentationDetents([.height(470)]).presentationDragIndicator(.visible).sheetBack() }
+        .sheet(item: $sharing) { p in ShareSheet(id: p.id, title: p.title, cover: p.cover, visibility: p.visibility, mine: p.owner.isEmpty).presentationDetents([.medium, .tall]).presentationDragIndicator(.visible).sheetBack() }
+    }
+    private var accountKey: String {
+        let user = store.user?.id ?? ""
+        let followed = store.stars.map(\.id).joined(separator:",")
+        return [user,followed,store.history.first?.id ?? ""].joined(separator:"|")
+    }
+    private var playlistGrid: some View {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 14, alignment: .top), GridItem(.flexible(), alignment: .top)], spacing: 20) {
                     Button { store.user == nil ? (store.showAuth = true) : (naming = true) } label: {
                         VStack(alignment: .leading, spacing: 2) {
@@ -438,6 +460,7 @@ struct LibraryView: View {
                         }.buttonStyle(Press(0.95))
                         .contextMenu {
                             Button(tr("Поделиться"), systemImage: "square.and.arrow.up") { sharing = p }
+                            Button(tr("Заблокировать плейлист"),systemImage:"nosign") { store.hideList(p.id) }
                             if p.owner.isEmpty {
                                 Button(tr("Переименовать"), systemImage: "pencil") { name = p.title; renaming = p }
                                 Button(tr("Удалить"), systemImage: "trash", role: .destructive) { store.attempt { try await API.shared.call("DELETE", "playlists/\(p.id)"); await store.loadLibrary() } }
@@ -445,6 +468,8 @@ struct LibraryView: View {
                         }
                     }
                 }.padding(.horizontal, Look.side).cascade(3)
+    }
+    @ViewBuilder private var listeningShelves: some View {
                 if !store.stars.isEmpty {
                     Heading(tr("Любимые исполнители"))
                     Shelf(items: store.stars) { a in NavigationLink(value: Page.artist(a.id, a.name, a.cover)) { Card(title: a.name, note: "", cover: a.cover, side: 104, round: true) }.buttonStyle(Press(0.94)) }
@@ -457,19 +482,6 @@ struct LibraryView: View {
                     Heading(tr("Альбомы из истории"))
                     Shelf(items: records) { a in NavigationLink(value: a.page) { Card(title: a.title, note: a.note, cover: a.cover, side: 148) }.buttonStyle(Press(0.95)) }
                 }
-            }.padding(.bottom, 28)
-        }
-        .navigationTitle(tr("Медиатека")).toolbarTitleDisplayMode(.inlineLarge).toolbar { Corner() }
-        .refreshable { await store.loadLibrary(); await gather() }
-        .task(id: (store.user?.id ?? "") + store.stars.map(\.id).joined(separator:",") + (store.history.first?.id ?? "")) { await gather() }
-        .onChange(of: Edits.shared.edition) { gather() }
-        .alert(tr("Название плейлиста"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { p in
-            TextField(tr("Название"), text: $name)
-            Button(tr("Сохранить")) { let t = name; name = ""; store.attempt { try await API.shared.call("PATCH", "playlists/\(p.id)", body: ["title": t]); await store.loadLibrary() } }
-            Button(tr("Отмена"), role: .cancel) { name = "" }
-        }
-        .sheet(isPresented: $naming) { NewPlaylist().presentationDetents([.height(470)]).presentationDragIndicator(.visible).sheetBack() }
-        .sheet(item: $sharing) { p in ShareSheet(id: p.id, title: p.title, cover: p.cover, visibility: p.visibility, mine: p.owner.isEmpty).presentationDetents([.medium, .tall]).presentationDragIndicator(.visible).sheetBack() }
     }
     private func gather() async {
         guard let id = store.user?.id else { people = []; records = []; return }
