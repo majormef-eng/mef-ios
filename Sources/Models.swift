@@ -191,6 +191,7 @@ struct Lyrics {
     var instrumental = false
     /// the same lines without the words, and what the server is doing about the words
     var byLine: [LyricLine] = []
+    var wordSync = false
     var align = ""
     /// nobody has written these words down: the server has listened to the song
     var heard = false
@@ -207,6 +208,25 @@ struct Lyrics {
                 LyricLine(id: i, start: l["t"].int, end: l["e"].int, text: l["text"].str,
                           words: l["words"].list.map { w in LyricWord(start: w["t"].int, end: w["e"].int, text: w["text"].str, letters: w["c"].list.map(\.int)) })
             }
+            let sung = lines.filter { $0.text.contains { $0.isLetter || $0.isNumber } }
+            wordSync = !heard && !sung.isEmpty && sung.allSatisfy { line in
+                let parts = line.text.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+                guard line.words.map({ $0.text }) == parts else { return false }
+                var previous = -1
+                for word in line.words {
+                    guard word.start >= 0, word.start > previous, word.end > word.start else { return false }
+                    previous = word.start
+                }
+                return true
+            }
+            if byLine.isEmpty {
+                byLine = lines.map { line in
+                    var row = line
+                    row.words = []
+                    return row
+                }
+            }
+            if !wordSync { lines = byLine }
         } else { lines = byLine }
     }
     /// [mm:ss.xx] lines, possibly several stamps in front of one text

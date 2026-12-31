@@ -19,9 +19,9 @@ struct LyricsView: View {
     var body: some View {
         Group {
             if let l = lyrics {
-                let words = l.lines.contains { !$0.words.isEmpty }
+                let words = l.wordSync
                 if !l.lines.isEmpty {
-                    let lines = LyricLine.staged(byLine && !l.byLine.isEmpty ? l.byLine : l.lines)
+                    let lines = LyricLine.staged(byLine || !words ? l.byLine : l.lines)
                     LyricStage(lines: lines, shift: shift, touch: touch).id(lines)
                         .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.05), .init(color: .black, location: 0.78), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
                         .overlay(alignment: .bottomLeading) { if l.heard { Text(tr("Текст записан на слух, возможны ошибки")).font(.body(12.5)).foregroundStyle(.white.opacity(0.5)).padding(.leading, 28).padding(.trailing, 90).padding(.bottom, 18).opacity(bare ? 0 : 1) } }
