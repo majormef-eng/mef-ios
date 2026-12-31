@@ -104,23 +104,27 @@ extension Store {
     }
     func likeAll(_ list: [Track]) {
         guard user != nil else { showAuth = true; return }
-        let new = list.filter { !$0.isLocal && !likedIds.contains($0.id) }
+        var seen = likedIds
+        let new = list.filter { !$0.isLocal && seen.insert($0.id).inserted }
         if new.isEmpty { return say(list.isEmpty ? tr("Песни не нашлись") : tr("Все эти треки уже в любимых")) }
         many = Many(tracks: Array(new.prefix(1000)))
     }
     func likeMany(_ list: [Track]) {
-        let before = likes
-        likes = list + likes
+        let account = user?.id
         Task {
             do {
                 let r = try await API.shared.call("PUT", "me/likes/many", body: ["tracks": list.map(\.body)])
+                guard account == user?.id else { return }
                 let ids = r["ids"].list.map(\.str)
+                var accepted = Set(ids).subtracting(likedIds)
+                likes = list.filter { accepted.remove($0.id) != nil } + likes
+                if ids.isEmpty { return say(tr("Все эти треки уже в любимых")) }
                 say(tr("Добавлено: \(r["added"].int)"), act: (tr("Отменить"), { [self] in
                     let gone = Set(ids)
                     withAnimation(.smooth(duration: 0.3)) { likes.removeAll { gone.contains($0.id) } }
                     attempt { try await API.shared.call("DELETE", "me/likes/many", body: ["ids": ids]) }
                 }))
-            } catch { likes = before; say(error.localizedDescription) }
+            } catch { say(error.localizedDescription) }
         }
     }
     /// a song that came as a link: it plays, and the player is open
