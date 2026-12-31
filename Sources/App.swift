@@ -103,6 +103,7 @@ enum Page: Hashable {
             .animation(.easeInOut(duration: 0.45), value: store.onboarded).animation(.easeInOut(duration: 0.45), value: store.powerAsked || !opened)
             .tint(store.accent)
             .preferredColorScheme(.dark)
+            .overlay { SwitcherMark().ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true) }
             .task { Images.shared.limit(store.cacheLimit); Player.shared.prepare(); await store.start() }
             #if targetEnvironment(simulator)
             .task { await Tour.run() }
@@ -115,6 +116,50 @@ enum Page: Hashable {
                 else if url.scheme == "mef", url.host() == "playlist", UUID(uuidString: url.lastPathComponent) != nil { Router.shared.open(.playlist(url.lastPathComponent.lowercased(), "", "")) }
             }
         }
+    }
+}
+
+/// The mark travels with the window. In portrait it sits underneath the camera
+/// housing until the system moves the app away from the top of the screen.
+private struct SwitcherMark: UIViewRepresentable {
+    @Environment(\.scenePhase) private var phase
+
+    final class Host: UIView {
+        private let mark = UILabel()
+        var inactive = false
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            mark.text = "MEF"
+            mark.textAlignment = .center
+            mark.textColor = .white
+            mark.layer.shadowColor = UIColor.black.cgColor
+            mark.layer.shadowOpacity = 0.55
+            mark.layer.shadowOffset = CGSize(width: 0, height: 1)
+            mark.layer.shadowRadius = 2
+            addSubview(mark)
+        }
+        required init?(coder: NSCoder) { return nil }
+        override func safeAreaInsetsDidChange() { super.safeAreaInsetsDidChange(); setNeedsLayout() }
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard let window else { return }
+            let top = window.safeAreaInsets.top
+            let portrait = window.bounds.height > window.bounds.width
+            let cutout = traitCollection.userInterfaceIdiom == .phone && window.safeAreaInsets.bottom > 0 && (44...66).contains(top)
+            mark.isHidden = !portrait || (!cutout && !inactive)
+            guard !mark.isHidden else { return }
+            let island = cutout && top >= 51
+            mark.font = .systemFont(ofSize: island ? 18 : 15, weight: .black)
+            mark.sizeToFit()
+            let y = island ? top * 0.5 : (cutout ? 15 : max(12, top * 0.5))
+            mark.center = convert(CGPoint(x: window.bounds.midX, y: y), from: window)
+        }
+    }
+    func makeUIView(context: Context) -> Host { Host(frame: .zero) }
+    func updateUIView(_ view: Host, context: Context) {
+        view.inactive = phase != .active
+        view.setNeedsLayout()
     }
 }
 
