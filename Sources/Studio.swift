@@ -166,13 +166,20 @@ struct StudioView: View {
 }
 
 /// The wide picture at the top, whatever its shape.
-private struct Banner: View {
+struct Banner: View {
     let url: String
+    var height: CGFloat = 210
     @State private var image: UIImage?
     var body: some View {
-        Look.surface.frame(height: 210).overlay { if let image { Image(uiImage: image).resizable().scaledToFill().transition(.opacity) } }.clipped()
+        Look.surface.frame(height: height).overlay { if let image { Image(uiImage: image).resizable().scaledToFill().transition(.opacity) } }.clipped()
             .overlay { LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom) }
-            .task(id: url) { let i = await Images.shared.load(url, 900); withAnimation(.easeOut(duration: 0.25)) { image = i } }
+            .task(id: url) {
+                image = Images.shared.best(url)
+                let i = await Images.shared.load(url, 900)
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.25)) { image = i }
+            }
+            .accessibilityHidden(true)
     }
 }
 

@@ -32,10 +32,13 @@ struct ProfileView: View {
     }
     private func page(_ p: JSON) -> some View {
         let u = p["user"], name = u["displayName"].str.isEmpty ? u["username"].str : u["displayName"].str, base = tint ?? Images.shared.known(u["avatar"].str) ?? Look.canvas
+        let banner = u["banner"].str
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Avatar(url: u["avatar"].str, name: name, side: 116, hat: true).shadow(color: .black.opacity(0.35), radius: 18, y: 8).padding(.bottom, 14)
+                    Avatar(url: u["avatar"].str, name: name, side: 116, hat: true)
+                        .background { if !banner.isEmpty { Circle().fill(.white.opacity(0.9)).padding(-2) } }
+                        .shadow(color: .black.opacity(0.35), radius: 18, y: 8).padding(.bottom, 14)
                     Text(name).font(NameFont.of(u["nameFont"].str, 32)).tracking(u["nameFont"].str.isEmpty ? -0.8 : 0).lineLimit(2).minimumScaleFactor(0.6)
                     HStack(spacing: 7) {
                         Text("@" + u["username"].str).foregroundStyle(Look.soft)
@@ -48,8 +51,15 @@ struct ProfileView: View {
                             Button { editing = true } label: { Text(tr("Изменить")).font(.semi(15)).foregroundStyle(.white).padding(.horizontal, 4) }.soft()
                         } else { friend(p, u["id"].str) }
                     }.padding(.top, 16)
-                }.padding(.horizontal, Look.side).padding(.top, store.winter ? 162 : 128).padding(.bottom, 22)
+                }.padding(.horizontal, Look.side).padding(.top, banner.isEmpty ? (store.winter ? 162 : 128) : 172).padding(.bottom, 22)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(alignment: .top) {
+                        if !banner.isEmpty {
+                            Banner(url: banner, height: 230)
+                                .overlay { LinearGradient(colors: [.black.opacity(0.28), .clear], startPoint: .top, endPoint: .center) }
+                                .allowsHitTesting(false)
+                        }
+                    }
                     .background { LinearGradient(colors: [base, base.opacity(0.55), .black], startPoint: .top, endPoint: .bottom).padding(.top, -400) }
                 if p["stats"].exists {
                     HStack(alignment: .top, spacing: 0) {
@@ -115,6 +125,8 @@ struct ProfileEditor: View {
     @State private var history = true
     @State private var avatar = ""
     @State private var photo: PhotosPickerItem?
+    @State private var banner = ""
+    @State private var bannerPhoto: PhotosPickerItem?
     @State private var busy = false
     @State private var error = ""
     @Environment(\.dismiss) private var dismiss
@@ -123,14 +135,30 @@ struct ProfileEditor: View {
             Form {
                 Section {
                     VStack(spacing: 10) {
+                        if !banner.isEmpty {
+                            Banner(url: banner, height: 140).clipShape(.rect(cornerRadius: 14))
+                                .padding(.bottom, -48)
+                        }
                         Avatar(url: avatar, name: name.isEmpty ? nick : name, side: 96)
+                            .background { if !banner.isEmpty { Circle().fill(.white).padding(-2) } }
                         Text(name.isEmpty ? nick : name).font(NameFont.of(font, 26)).lineLimit(1)
                         HStack(spacing: 10) {
                             PhotosPicker(selection: $photo, matching: .images) { Text(tr("Выбрать фото")).font(.semi(14)) }.soft()
                             if !avatar.isEmpty { Button(tr("Убрать"), role: .destructive) { work { try await API.shared.call("DELETE", "me/avatar"); avatar = ""; await store.refreshUser() } }.font(.semi(14)).soft() }
                         }
+                        HStack(spacing: 10) {
+                            PhotosPicker(selection: $bannerPhoto, matching: .images) {
+                                Label(banner.isEmpty ? tr("Добавить баннер") : tr("Сменить баннер"), systemImage: "photo").font(.semi(14))
+                            }.soft()
+                            if !banner.isEmpty {
+                                Button(role: .destructive) {
+                                    work { try await API.shared.call("DELETE", "me/banner"); banner = ""; await store.refreshUser() }
+                                } label: { Image(systemName: "trash").font(.semi(14)) }.soft().accessibilityLabel(tr("Убрать баннер"))
+                            }
+                        }
                     }.frame(maxWidth: .infinity)
                 }.rowBack()
+                if !error.isEmpty { Text(error).foregroundStyle(Color(hex: 0xFF8A8A)).rowBack() }
                 Section(tr("Имя и ник")) {
                     TextField(tr("Как тебя показывать"), text: $name)
                     TextField(tr("Ник"), text: $nick).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -150,34 +178,34 @@ struct ProfileEditor: View {
                 }.rowBack()
                 Section("Telegram") { TextField(tr("Ник в Telegram"), text: $telegram).textInputAutocapitalization(.never).autocorrectionDisabled() }.rowBack()
                 Section { Toggle(tr("Помнить, что я слушаю"), isOn: $history) } footer: { Text(tr("Нужно для топов в профиле и подбора волны.")) }.rowBack()
-                if !error.isEmpty { Text(error).foregroundStyle(Color(hex: 0xFF8A8A)).rowBack() }
             }
+            .disabled(busy)
             .font(.body(16)).scrollContentBackground(.hidden).containerBackground(.clear, for: .navigation).foregroundStyle(Look.text)
             .navigationTitle(tr("Профиль")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("Отмена")) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(tr("Отмена")) { dismiss() }.disabled(busy) }
                 ToolbarItem(placement: .confirmationAction) { if busy { ProgressView() } else { Button(tr("Сохранить"), action: save) } }
             }
         }
-        .onAppear { name = user["displayName"].str; nick = user["username"].str; bio = user["bio"].str; font = user["nameFont"].str; telegram = user["telegram"].str; avatar = user["avatar"].str }
+        .interactiveDismissDisabled(busy)
+        .onAppear { name = user["displayName"].str; nick = user["username"].str; bio = user["bio"].str; font = user["nameFont"].str; telegram = user["telegram"].str; avatar = user["avatar"].str; banner = user["banner"].str }
         .task { if let s = try? await API.shared.get("me/settings") { history = s["listeningHistory"].bool } }
-        .onChange(of: photo) {
-            guard let photo else { return }
-            work {
-                guard let d = try await photo.loadTransferable(type: Data.self), let full = UIImage(data: d) else { throw APIError(message: tr("Не получилось открыть фото")) }
-                // a square from the middle, small enough to send quickly
-                let side = min(full.size.width, full.size.height), format = UIGraphicsImageRendererFormat()
-                format.scale = 1
-                let image = UIGraphicsImageRenderer(size: CGSize(width: 640, height: 640), format: format).jpegData(withCompressionQuality: 0.88) { _ in
-                    let k = 640 / side
-                    full.draw(in: CGRect(x: (640 - full.size.width * k) / 2, y: (640 - full.size.height * k) / 2, width: full.size.width * k, height: full.size.height * k))
-                }
-                avatar = try await API.shared.call("PUT", "me/avatar", raw: image)["url"].str
-                await store.refreshUser()
-            }
+        .onChange(of: photo) { send(photo, wide: false); photo = nil }
+        .onChange(of: bannerPhoto) { send(bannerPhoto, wide: true); bannerPhoto = nil }
+    }
+    private func send(_ item: PhotosPickerItem?, wide: Bool) {
+        guard let item else { return }
+        work {
+            guard let d = try await item.loadTransferable(type: Data.self), let full = UIImage(data: d),
+                  min(full.size.width, full.size.height) > 0 else { throw APIError(message: tr("Не получилось открыть фото")) }
+            let data = full.jpeg(wide ? 1600 : 640, square: !wide)
+            let url = try await API.shared.call("PUT", wide ? "me/banner" : "me/avatar", raw: data)["url"].str
+            if wide { banner = url } else { avatar = url }
+            await store.refreshUser()
         }
     }
     private func work(_ run: @escaping () async throws -> Void) {
+        guard !busy else { return }
         busy = true; error = ""
         Task { defer { busy = false }; do { try await run() } catch { self.error = error.localizedDescription } }
     }
