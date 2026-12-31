@@ -574,6 +574,7 @@ struct TrackPage: View {
     var retry: () -> Void = {}
     /// takes a track out of a playlist of yours
     var remove: ((Track) -> Void)?
+    var removable: Set<String>?
     /// a playlist can be shared, kept, opened for others
     var playlist: Playlist?
     var changed: () -> Void = {}
@@ -609,7 +610,7 @@ struct TrackPage: View {
                     if let failed, tracks == nil { Notice(icon: "wifi.slash", title: tr("Не загрузилось"), text: failed, retry: retry).transition(.opacity) }
                     else if tracks == nil { Waiting(rows: 8, bare: bare, ranked: ranked).transition(.opacity) }
                     else if list.isEmpty { Notice(icon: "plus.circle", title: tr("Здесь пока пусто"), text: local ? tr("Добавь музыку из приложения «Файлы»: MP3, M4A, FLAC или WAV.") : tr("Треки появятся, когда ты их добавишь.")).transition(.opacity) }
-                    else { TrackList(tracks: shown, ranked: ranked, bare: bare, album: bare ? artist ?? "" : "", remove: remove).id(order).transition(.opacity) }
+                    else { TrackList(tracks: shown, ranked: ranked, bare: bare, album: bare ? artist ?? "" : "", remove: remove, removable: removable).id(order).transition(.opacity) }
                 }.padding(.top, 10)
             }.padding(.bottom, 32)
         }
@@ -638,6 +639,11 @@ struct TrackPage: View {
         if minutes == 0 { return count }
         return count + (minutes > 90 ? tr(", \(minutes / 60) ч \(minutes % 60) мин") : tr(", \(minutes) мин"))
     }
+    /// somebody else's playlist among mine, or out of there
+    private func keep(_ p: Playlist) {
+        guard Store.shared.user != nil else { Store.shared.showAuth = true; return }
+        Store.shared.attempt { try await API.shared.call(p.saved ? "DELETE" : "PUT", "playlists/\(p.id)/save"); Store.shared.say(p.saved ? tr("Убрано из медиатеки") : tr("Плейлист в медиатеке")); changed(); await Store.shared.loadLibrary() }
+    }
     private func words(_ list: [Track], _ shown: [Track]) -> some View {
         let about = [note, total(list)].filter { !$0.isEmpty }.joined(separator: ", ")
         return VStack(alignment: .leading, spacing: 0) {
@@ -652,6 +658,10 @@ struct TrackPage: View {
                 if let p = playlist, p.mine, let sign = Access.of(p.visibility) { Image(systemName: sign.icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.78)).accessibilityLabel(said(sign.name)) }
                 Text(about.isEmpty ? " " : about).font(.body(14)).foregroundStyle(.white.opacity(0.78)).contentTransition(.opacity)
             }.padding(.top, 3)
+            // somebody else's playlist: what can be done with it is written out, not hidden in a sign
+            if let p = playlist, !p.mine, !p.saved {
+                Button { keep(p) } label: { Label(tr("Сохранить в медиатеку"), systemImage: "plus").font(.semi(15)).foregroundStyle(.black).padding(.horizontal, 18).frame(height: 40).background(.white, in: .capsule).contentShape(.capsule) }.buttonStyle(Press()).padding(.top, 12).padding(.bottom, 4)
+            }
             HStack(spacing: 2) {
                 if local { Sign(icon: "plus.circle", name: tr("Добавить файлы")) { picking = true } }
                 else {
@@ -668,12 +678,7 @@ struct TrackPage: View {
                 Sign(icon: "text.badge.plus", name: tr("Добавить в очередь")) { player.enqueue(shown) }
                 if let p = playlist {
                     if p.mine { Sign(icon: "square.and.arrow.up", name: tr("Поделиться")) { sharing = true } }
-                    else {
-                        Sign(icon: p.saved ? "checkmark.circle.fill" : "plus.circle", name: p.saved ? tr("Сохранено") : tr("Сохранить"), on: p.saved) {
-                            guard Store.shared.user != nil else { Store.shared.showAuth = true; return }
-                            Store.shared.attempt { try await API.shared.call(p.saved ? "DELETE" : "PUT", "playlists/\(p.id)/save"); Store.shared.say(p.saved ? tr("Убрано из медиатеки") : tr("Плейлист в медиатеке")); changed(); await Store.shared.loadLibrary() }
-                        }
-                    }
+                    else if p.saved { Sign(icon: "checkmark.circle.fill", name: tr("Сохранено"), on: true) { keep(p) } }
                 }
                 if !ranked, tracks == nil || list.count > 3 {
                     Menu { Picker(tr("Порядок"), selection: $order.animation(.smooth(duration: 0.35))) { ForEach(Order.allCases, id: \.self) { Text(said($0.rawValue)).tag($0) } } } label: {
@@ -743,10 +748,17 @@ struct PlaylistView: View {
     @State private var run = 0
     var body: some View {
         let p = reader.value
-        TrackPage(title: p?.title ?? title, icon: "music.note.list", cover: cover.isEmpty ? p?.cover ?? "" : cover, tracks: p?.tracks.filter { !gone.contains($0.id) }, failed: reader.error, retry: { run += 1 }, remove: p?.mine == true ? { t in
+        TrackPage(title: p?.title ?? title, icon: "music.note.list", cover: cover.isEmpty ? p?.cover ?? "" : cover, tracks: p?.tracks.filter { !gone.contains($0.id) }, failed: reader.error, retry: { run += 1 }, remove: p?.mine == true || p?.canAdd == true ? { t in
             Store.shared.attempt { try await API.shared.call("DELETE", "playlists/\(id)/tracks", query: ["id": t.id]); withAnimation(.smooth(duration: 0.3)) { _ = gone.insert(t.id) }; await Store.shared.loadLibrary() }
-        } : nil, playlist: p, changed: { reader.again(); run += 1 }, loving: true)
-        .task(id: run) { await reader.read("playlist " + id, { guard let p = Playlist($0) else { throw APIError(message: tr("Плейлист не найден")) }; return p }) { try await API.shared.get("playlists/\(id)") } }
+        } : nil, removable: p?.mine == false ? p?.yours : nil, playlist: p, changed: { reader.again(); run += 1 }, loving: true)
+        .task(id: run) { await reader.read("playlist " + id, { guard let p = Playlist($0) else { throw APIError(message: tr("Плейлист не найден")) }; return p }) { try await API.shared.get("playlists/\(id)") }; gone.formIntersection(reader.value?.tracks.map(\.id) ?? []) }
+        // a friend puts a song into it while it is open: it is there in a few seconds
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(6))
+                if reader.value?.canAdd == true, UIApplication.shared.applicationState == .active { reader.again(); run += 1 }
+            }
+        }
         .onChange(of: Edits.shared.edition) { reader.again(); run += 1 }
     }
 }

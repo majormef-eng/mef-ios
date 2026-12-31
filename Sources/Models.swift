@@ -64,6 +64,8 @@ struct Playlist: Identifiable, Hashable {
     var tracks: [Track] = []
     /// private, link or public; empty while an old answer is shown
     var visibility = "", saved = false, link = ""
+    /// one's own, or a friend's that was taken: it is filled together. `yours`: the songs this person has put into it.
+    var canAdd = false, yours: Set<String> = []
     /// who made it, when it was somebody else
     var owner = "", ownerId = "", ownerAvatar = ""
     init?(_ o: JSON) {
@@ -72,6 +74,7 @@ struct Playlist: Identifiable, Hashable {
         title = o["title"].str; cover = o["cover"].str; count = o["count"].int; mine = o["mine"].bool
         tracks = Track.list(o["tracks"])
         visibility = o["visibility"].str; saved = o["saved"].bool; link = o["link"].str
+        canAdd = o["canAdd"].bool; yours = Set(o["yours"].list.map(\.str))
         owner = o["owner"].str; ownerId = o["ownerId"].str; ownerAvatar = o["ownerAvatar"].str
     }
 }

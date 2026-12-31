@@ -360,9 +360,9 @@ private struct Actions: View {
                 }.padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 14)
                 if adding {
                     row(tr("Назад"), "chevron.left") { withAnimation(.smooth(duration: 0.3)) { adding = false } }
-                    ForEach(store.playlists.filter { $0.owner.isEmpty }) { p in
+                    ForEach(store.playlists.filter { $0.owner.isEmpty || $0.canAdd }) { p in
                         Button { close(); add(t, p) } label: {
-                            HStack(spacing: 14) { Cover(url: p.cover, corner: 7).frame(width: 40); Text(p.title).font(.body(17)); Spacer() }.padding(.horizontal, 20).frame(height: 54).contentShape(.rect)
+                            HStack(spacing: 14) { Cover(url: p.cover, corner: 7).frame(width: 40); VStack(alignment: .leading, spacing: 1) { Text(p.title).font(.body(17)); if !p.owner.isEmpty { Text(p.owner).font(.body(13)).foregroundStyle(Look.dim) } }.lineLimit(1); Spacer() }.padding(.horizontal, 20).frame(height: 54).contentShape(.rect)
                         }.buttonStyle(RowPress())
                     }
                 } else if saving {
@@ -418,12 +418,14 @@ struct TrackList: View {
     var bare = false
     var album = ""
     var remove: ((Track) -> Void)?
+    /// only these may be taken out
+    var removable: Set<String>?
     /// something else than playing this list
     var tap: ((Int) -> Void)?
     var body: some View {
         LazyVStack(spacing: 0) {
             ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
-                TrackRow(track: t, rank: ranked || bare ? i + 1 : nil, bare: bare, album: album, remove: remove) { if let tap { tap(i) } else { Player.shared.play(tracks, at: i) } }
+                TrackRow(track: t, rank: ranked || bare ? i + 1 : nil, bare: bare, album: album, remove: removable?.contains(t.id) == false ? nil : remove) { if let tap { tap(i) } else { Player.shared.play(tracks, at: i) } }
             }
         }
     }
@@ -515,8 +517,11 @@ struct Notice: View {
     /// something was changed: what is on the page stays until the fresh one comes
     func again() { stale = true }
     @ObservationIgnored private var stale = false
+    @ObservationIgnored private var last: JSON?
+    /// the same answer as the one on the page: nothing is made anew
+    private func same(_ o: JSON) -> Bool { if value != nil, let a = last?.raw as? NSObject, let b = o.raw as? NSObject { a == b } else { false } }
     func read(_ key: String, _ make: (JSON) throws -> Value, _ load: () async throws -> JSON) async {
-        if stale { stale = false; if let o = try? await load(), let v = try? make(o) { withAnimation(.easeOut(duration: 0.25)) { value = v }; if !key.isEmpty { Recall.keep(key, o) } }; return }
+        if stale { stale = false; if let o = try? await load(), !same(o), let v = try? make(o) { last = o; withAnimation(.easeOut(duration: 0.25)) { value = v }; if !key.isEmpty { Recall.keep(key, o) } }; return }
         guard value == nil else { return }
         error = nil
         let born = Date.now
@@ -524,6 +529,7 @@ struct Notice: View {
         if !key.isEmpty, let old = await Recall.read(key), let v = try? make(old) { before = old; set(v, born) }
         do {
             let fresh = try await load(), v = try make(fresh)
+            last = fresh
             // the same answer as last time: the page is not touched
             if value != nil, let a = before?.raw as? NSObject, let b = fresh.raw as? NSObject, a == b { return }
             // the page is still sliding in: its rows wait until it stands

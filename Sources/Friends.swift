@@ -19,6 +19,7 @@ struct FriendsHome: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
+                if !gifts.isEmpty { Heading(tr("Тебе прислали")); ForEach(gifts) { gift($0) } }
                 if !listening.isEmpty {
                     Heading(tr("Слушают сейчас"))
                     Shelf(items: listening) { p in
@@ -30,13 +31,6 @@ struct FriendsHome: View {
                                 }
                             }
                         }.buttonStyle(Press()).accessibilityLabel(tr("Включить то, что слушает \(p.name)"))
-                    }
-                }
-                if !gifts.isEmpty {
-                    Heading(tr("Тебе прислали"))
-                    Shelf(items: gifts) { g in
-                        NavigationLink(value: Page.playlist(g.id, g.title, g.cover)) { Card(title: g.title, note: tr("от \(g.from.name)"), cover: g.cover, side: 148) }.buttonStyle(Press())
-                            .contextMenu { Button(tr("Убрать"), systemImage: "xmark", role: .destructive) { withAnimation(.smooth(duration: 0.3)) { gifts.removeAll { $0.id == g.id } }; store.attempt { try await API.shared.call("DELETE", "playlists/\(g.id)/send") } } }
                     }
                 }
                 together.padding(.horizontal, Look.side).padding(.top, listening.isEmpty && gifts.isEmpty ? 12 : 28)
@@ -83,6 +77,26 @@ struct FriendsHome: View {
         withAnimation(.smooth(duration: 0.3)) {
             friends = new; incoming = o["incoming"].list.map { Person($0) }; outgoing = o["outgoing"].list.map { Person($0) }; gifts = o["shared"].list.compactMap { Gift($0) }; loaded = true
         }
+    }
+    /// a playlist from a friend, with the answer to it in plain sight
+    private func gift(_ g: Gift) -> some View {
+        HStack(spacing: 12) {
+            NavigationLink(value: Page.playlist(g.id, g.title, g.cover)) {
+                HStack(spacing: 12) {
+                    Cover(url: g.cover, size: 200, corner: 9).frame(width: 56)
+                    VStack(alignment: .leading, spacing: 2) { Text(g.title).font(.medium(16)).tracking(-0.15); Text(tr("от \(g.from.name)")).font(.body(13.5)).foregroundStyle(Look.dim) }.lineLimit(1)
+                    Spacer(minLength: 0)
+                }.contentShape(.rect)
+            }.buttonStyle(Press())
+            Button {
+                store.attempt {
+                    try await API.shared.call("PUT", "playlists/\(g.id)/save")
+                    withAnimation(.smooth(duration: 0.3)) { gifts.removeAll { $0.id == g.id } }
+                    store.say(tr("Плейлист в медиатеке")); await store.loadLibrary()
+                }
+            } label: { Text(tr("Принять")).font(.semi(14)).foregroundStyle(.black).padding(.horizontal, 14).frame(height: 34).background(.white, in: .capsule).contentShape(.capsule) }.buttonStyle(Press())
+            Button { withAnimation(.smooth(duration: 0.3)) { gifts.removeAll { $0.id == g.id } }; store.attempt { try await API.shared.call("DELETE", "playlists/\(g.id)/send") } } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(Look.dim).frame(width: 36, height: 36).contentShape(.rect) }.buttonStyle(Press()).accessibilityLabel(tr("Убрать"))
+        }.foregroundStyle(.white).padding(.horizontal, Look.side).frame(height: 72)
     }
     private func row(_ p: Person) -> some View {
         HStack(spacing: 12) {
