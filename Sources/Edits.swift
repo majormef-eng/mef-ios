@@ -22,9 +22,18 @@ import SwiftUI
                     await Store.shared.loadLibrary()
                     await Store.shared.loadHome()
                 }
+                await faces()
             }
             try? await Task.sleep(for: .seconds(5))
         }
+    }
+    /// what was opened from the search shows the artists as they look now
+    private func faces() async {
+        let artists = Store.shared.found.filter { $0.kind == .artist }
+        guard !artists.isEmpty, let o = try? await API.shared.post("artists/faces", ["artists": artists.map { ["id": $0.id, "name": $0.title] }]) else { return }
+        let new = Dictionary(zip(artists.map(\.id), o["faces"].list.map(\.str)).filter { !$0.1.isEmpty }) { a, _ in a }
+        let list = Store.shared.found.map { f in var f = f; if f.kind == .artist, let c = new[f.id] { f.cover = c }; return f }
+        if list != Store.shared.found { Store.shared.found = list }
     }
     private var known: [String: Double] {
         get { UserDefaults.standard.dictionary(forKey: "swaps") as? [String: Double] ?? [:] }

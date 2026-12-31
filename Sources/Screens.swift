@@ -250,6 +250,7 @@ struct SearchView: View {
         #if targetEnvironment(simulator)
         .onChange(of: Tour.words.query) { query = Tour.words.query }
         #endif
+        .onChange(of: Edits.shared.edition) { if !asked.isEmpty { run += 1 } }
         .task(id: "\(run) \(query)") {
             let q = asked
             error = nil

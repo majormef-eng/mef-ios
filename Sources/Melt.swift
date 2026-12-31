@@ -289,7 +289,11 @@ struct Pick<Words: View>: View {
             words.foregroundStyle(.white).padding(14)
         }
         .frame(width: width, height: width * 1.33).clipShape(.rect(cornerRadius: 18)).overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.12), lineWidth: 0.6) }.contentShape(.rect)
-        .task(id: cover) { if melted == nil, let m = await Images.shared.melt(cover, .card) { withAnimation(.easeOut(duration: 0.25)) { melted = m } } }
+        .task(id: cover) {
+            // the friend hears another song now: the card is the same, the cover is not
+            let m = await Images.shared.melt(cover, .card)
+            if !Task.isCancelled, m?.picture !== melted?.picture { withAnimation(.easeOut(duration: 0.25)) { melted = m } }
+        }
         .onChange(of: held) { if held { Images.shared.foresee(cover) } }
     }
 }
