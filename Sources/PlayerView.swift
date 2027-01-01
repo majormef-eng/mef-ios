@@ -26,6 +26,7 @@ struct MiniPlayer: View {
 /// The cover fills the top of the screen from edge to edge and goes on below in its own colours. While you read the words or
 /// look at the queue it flies into the corner and back.
 struct PlayerView: View {
+    @AppStorage("squareArt") private var squareArt = false
     /// the clock above and the line below: the player fills the screen and keeps its words out of them
     let top: CGFloat, bottom: CGFloat
     enum Pane { case cover, lyrics, queue }
@@ -50,7 +51,13 @@ struct PlayerView: View {
                 ZStack(alignment: .top) {
                     // both are the same cover: the large one leaves for the corner while the small one arrives there
                     let k = PlayerView.mini / w, x = 24 + PlayerView.mini / 2 - w / 2, y = clock + 20 + PlayerView.mini / 2 - tall / 2
-                    Deck(queue: player.queue, index: player.index, deep: store.depth && !Economy.shared.calm, awake: router.player)
+                    Group {
+                        if squareArt {
+                            Cover(url: t.cover, size: 800, corner: 20).frame(width: w * 0.84, height: w * 0.84)
+                        } else {
+                            Deck(queue: player.queue, index: player.index, deep: store.depth && !Economy.shared.calm, awake: router.player)
+                        }
+                    }
                         .frame(width: w, height: tall)
                         .scaleEffect(small ? k : 1).offset(x: small ? x : 0, y: small ? y : 0)
                         .opacity(small ? 0 : 1).allowsHitTesting(!small)
@@ -162,11 +169,20 @@ struct PlayerView: View {
 private struct TimeLine: View {
     let track: Track, small: Bool
     private let player = Player.shared
+    @AppStorage("classicLine") private var classicLine = false
     @State private var held: Double?
     var body: some View {
         let t = track, long = max(player.duration, 1), at = held ?? player.position
         return VStack(spacing: 5) {
-            WaveLine(track: t, duration: player.duration, awake: Router.shared.player) { held = $0 }.frame(height: small ? 40 : 58)
+            Group {
+                if classicLine {
+                    Slider(value: Binding(get: { min(long,max(0,at)) }, set: { held = $0 }), in: 0...long) { editing in
+                        if !editing, let to = held { player.seek(to); held = nil }
+                    }.tint(.white).disabled(Rooms.shared.guest)
+                } else {
+                    WaveLine(track: t, duration: player.duration, awake: Router.shared.player) { held = $0 }
+                }
+            }.frame(height: small ? 40 : 58)
             HStack { Text(clock(at)); Spacer(); Text("-" + clock(max(0, player.duration - at))) }.font(.medium(12)).monospacedDigit().foregroundStyle(.white.opacity(held == nil ? 0.74 : 1))
         }
         .accessibilityElement(children: .ignore).accessibilityLabel(tr("Перемотка")).accessibilityValue(tr("\(clock(player.position)) из \(clock(player.duration))"))

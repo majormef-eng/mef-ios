@@ -43,6 +43,11 @@ struct WaveSettings: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
+                    if let active = choices.first(where: { $0.0 == store.discovery }) {
+                        Text(said(active.1)).font(.hero(32)).lineLimit(1).minimumScaleFactor(0.7)
+                            .frame(maxWidth:.infinity,alignment:.leading).padding(20)
+                            .background(LinearGradient(colors:[Color(hex:active.3).opacity(0.32),.white.opacity(0.04)],startPoint:.leading,endPoint:.trailing),in:.rect(cornerRadius:24)).padding(.horizontal,Look.side)
+                    }
                     title(tr("По занятию"))
                     ChoiceStrip(items: SelectionOptions.activity, value: $store.activity, deselect: true)
                     title(tr("По характеру"))

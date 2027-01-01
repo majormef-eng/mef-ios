@@ -276,6 +276,7 @@ struct Top: View {
 struct Pick<Words: View>: View {
     let cover: String
     var width: CGFloat = 206
+    var mix = false
     @ViewBuilder let words: Words
     @State private var melted: Melted?
     @Environment(\.held) private var held
@@ -285,6 +286,23 @@ struct Pick<Words: View>: View {
             if let m = melted ?? Images.shared.ready(cover, melted: .card) {
                 Image(uiImage: m.glow).resizable().interpolation(.high)
                 VStack(spacing: 0) { Image(uiImage: m.picture).resizable().aspectRatio(1, contentMode: .fit); Spacer(minLength: 0) }
+            }
+            if mix {
+                VStack(spacing:0) {
+                    Canvas { context,size in
+                        var path = Path()
+                        let step = size.width/30
+                        for n in 1..<30 {
+                            let d = CGFloat(n)*step
+                            path.move(to:CGPoint(x:d,y:0)); path.addLine(to:CGPoint(x:d,y:size.height))
+                            path.move(to:CGPoint(x:0,y:d)); path.addLine(to:CGPoint(x:size.width,y:d))
+                        }
+                        context.stroke(path,with:.color(.black.opacity(0.56)),lineWidth:step*0.28)
+                    }.frame(width:width,height:width).overlay(alignment:.topLeading) {
+                        if let icon = AppIcon.all(solid:false).first { BrandMark(icon:icon).frame(width:28,height:28).clipShape(.rect(cornerRadius:7)).padding(14) }
+                    }
+                    Spacer(minLength:0)
+                }
             }
             words.foregroundStyle(.white).padding(14)
         }

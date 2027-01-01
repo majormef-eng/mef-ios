@@ -331,17 +331,22 @@ import SwiftUI
     static func lyricsFile(_ t: Track) -> URL { music.appending(path: fileName(t.id) + ".lyrics") }
     @ObservationIgnored private var texts: [String: Lyrics] = [:]
     /// the words of a song that are here already
-    func text(_ t: Track) -> Lyrics? { texts[t.id] }
-    func dropText(_ id: String) { texts[id] = nil }
-    func keep(_ l: Lyrics, for t: Track) { if texts.count > 40 { texts = [:] }; texts[t.id] = l }
+    private func textKey(_ t: Track) -> String {
+        UserDefaults.standard.bool(forKey:"translateLyrics") ? t.id + ":" + Lang.shared.code : t.id
+    }
+    func text(_ t: Track) -> Lyrics? { texts[textKey(t)] }
+    func dropText(_ id: String) { texts = texts.filter { $0.key != id && !$0.key.hasPrefix(id + ":") } }
+    func keep(_ l: Lyrics, for t: Track) { if texts.count > 40 { texts = [:] }; texts[textKey(t)] = l }
     /// asked for when a song begins: the page opens with them
     func prepareText(_ t: Track) {
-        guard texts[t.id] == nil, !t.isLocal else { return }
+        guard texts[textKey(t)] == nil, !t.isLocal else { return }
         Task { if let o = try? await lyrics(t) { keep(Lyrics(o), for: t) } }
     }
     func lyrics(_ t: Track) async throws -> JSON {
         if t.isLocal { return JSON(nil) }
-        do { return try await api.get("lyrics", Store.lyricsQuery(t)) }
+        var query = Store.lyricsQuery(t)
+        if UserDefaults.standard.bool(forKey:"translateLyrics") { query["translate"] = Lang.shared.code }
+        do { return try await api.get("lyrics",query) }
         catch let e as APIError { if let d = try? Data(contentsOf: Store.lyricsFile(t)) { return JSON.parse(d) }; throw e }
     }
 

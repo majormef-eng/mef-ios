@@ -14,6 +14,7 @@ struct Corner: ToolbarContent {
 }
 
 struct HomeView: View {
+    @AppStorage("scrollHint") private var scrollHint = false
     private let store = Store.shared
     private let player = Player.shared
     @State private var period = "week"
@@ -57,6 +58,7 @@ struct HomeView: View {
                 }
             }.padding(.bottom, 28)
         }
+        .scrollIndicators(scrollHint ? .automatic : .hidden, axes:.vertical)
         .ignoresSafeArea(edges: .top).shade(store.scene ? .black.opacity(0.6) : .black, after: 290)
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 150 } action: { _, v in withAnimation(.easeInOut(duration: 0.5)) { place.over = v } }
         .background { if store.scene { Stage(place: place).ignoresSafeArea() } }
@@ -69,7 +71,7 @@ struct HomeView: View {
             Heading(tr("Для тебя"), page: .picks).cascade(1)
             Shelf(items: store.mixes) { m in
                 NavigationLink(value: Page.mix(m.id, m.title, m.cover)) {
-                    Pick(cover: m.cover) {
+                    Pick(cover: m.cover, mix: true) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(tr("Микс")).font(.body(12.5)).foregroundStyle(.white.opacity(0.72))
                             Text(m.title).font(.bold(18)).tracking(-0.45).lineLimit(1)
@@ -133,7 +135,7 @@ private struct Hero: View {
             }
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(tr("Моя волна")).font(.hero(32)).tracking(-1.1).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.65)
+                    Text(tr("Моя волна")).font(.hero(38)).tracking(-1.1).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.65)
                     Text(like).font(.body(15)).tracking(-0.2).foregroundStyle(.white.opacity(0.64)).lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -241,23 +243,33 @@ struct SearchView: View {
             let q = asked
             error = nil
             guard !q.isEmpty else { answer = Answer(id: answer.id + 1); part = .all; shown = ""; busy = false; return }
-            if q != shown { shown = "" }
+            if q != shown { shown = ""; answer = Answer(id: answer.id + 1) }
             do {
                 // the same words as before: the old answer at once, the new one after it
                 let key = "search " + q.lowercased()
-                if let old = await Recall.read(key) { show(old) }
-                try await Task.sleep(for: .milliseconds(350))
+                if let old = await Recall.read(key) { try Task.checkCancellation(); show(old) }
+                try await Task.sleep(for: .milliseconds(115))
+                let preview = Task { @MainActor in
+                    if q.count >= 2, let hit = try? await API.shared.get("search", ["q": q]),
+                       !Task.isCancelled, asked == q, !hit["tracks"].list.isEmpty { show(hit) }
+                }
+                defer { preview.cancel() }
+                try await Task.sleep(for: .milliseconds(170))
                 busy = true
                 async let others = try? API.shared.get("playlists/search", ["q": q])
                 let o = try await Engine.shared.call("search", [q, true])
                 let lists = await others?.list.compactMap { Playlist($0) } ?? []
                 try Task.checkCancellation()
-                show(o, lists)
+                preview.cancel()
+                if !o["tracks"].list.isEmpty || answer.none { show(o, lists) }
                 Recall.keep(key, o)
+                if !o["tracks"].list.isEmpty && (2...120).contains(q.count) {
+                    Task { _ = try? await API.shared.post("catalog/index", ["query": q]) }
+                }
                 busy = false
                 saved = ([q] + recent.filter { $0.lowercased() != q.lowercased() }).prefix(12).joined(separator: "\n")
                 _ = try? await API.shared.post("events/search", ["query": q])
-            } catch is CancellationError {} catch { busy = false; if answer.none { self.error = error.localizedDescription } }
+            } catch is CancellationError {} catch { guard !Task.isCancelled else { return }; busy = false; if answer.none { self.error = error.localizedDescription } }
         }
     }
     private var start: some View {

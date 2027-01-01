@@ -68,7 +68,7 @@ import SwiftUI
         sender = nil; pending = nil
         busy = false; desired = false; startAt = 0
         pass.end()
-        player.pace(1)
+        player.pace(Float(max(75,min(150,UserDefaults.standard.object(forKey: "tempo") as? Int ?? 100))) / 100)
         guard let was else { return }
         player.volume = 1
         if !was.host { player.roomPause() }

@@ -10,7 +10,25 @@ import SwiftUI
 
     private(set) var queue: [Track] = [] { didSet { Mark.plays(track?.id ?? "") } }
     private(set) var index = 0 { didSet { Mark.plays(track?.id ?? "") } }
-    private(set) var playing = false
+    @ObservationIgnored private var ownership: Task<Void,Never>?
+    private(set) var playing = false {
+        didSet {
+            guard playing != oldValue else { return }
+            ownership?.cancel()
+            guard playing, rooms.room == nil, Keychain.token != nil else { return }
+            ownership = Task { @MainActor [weak self] in
+                var claim = true
+                while !Task.isCancelled, self?.playing == true, self?.rooms.room == nil {
+                    if let r = try? await API.shared.post("me/playback", ["claim":claim]) {
+                        guard !Task.isCancelled, self?.rooms.room == nil else { return }
+                        claim = false
+                        if r["pause"].bool { self?.pause(); return }
+                    }
+                    try? await Task.sleep(for: .milliseconds(4500))
+                }
+            }
+        }
+    }
     private(set) var buffering = false
     private(set) var duration = 0.0
     private(set) var position = 0.0
@@ -57,7 +75,7 @@ import SwiftUI
         speed = v
         if let flow { flow.pace(v) } else if av.rate > 0 { av.rate = v }
     }
-    @ObservationIgnored private var speed: Float = 1
+    @ObservationIgnored private var speed: Float = Float(max(75,min(150,UserDefaults.standard.object(forKey: "tempo") as? Int ?? 100))) / 100
     private func halt() { av.pause(); flow?.pause() }
 
     private init() {
