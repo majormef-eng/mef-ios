@@ -64,17 +64,22 @@ import SwiftUI
         Lang.shared.use("ru")
     }
     // [new] [studio] in a CI commit exercises the new views offline with synthetic metadata.
-    static let studio = ProcessInfo.processInfo.environment["MEF_TOUR"] == "studio"
+    static let holiday = ProcessInfo.processInfo.environment["MEF_TOUR"] == "holiday"
+    static let studio = holiday || ProcessInfo.processInfo.environment["MEF_TOUR"] == "studio"
     struct StudioScreens: View {
         var body: some View {
             ZStack {
                 Look.canvas.ignoresSafeArea()
-                switch Tour.words.stage {
-                case 1: WaveSettings()
-                case 2, 3: NavigationStack { ExperimentalView() }
-                case 4: NavigationStack { ListeningHistory() }
-                case 5: ScrollView { VStack(spacing:20) { ExtraSettings(); ModelColor(); SupportPane() }.padding(Look.side) }
-                default: EmptyView()
+                if Tour.holiday {
+                    BuddyOverlay(festive: true)
+                } else {
+                    switch Tour.words.stage {
+                    case 1: WaveSettings()
+                    case 2, 3: NavigationStack { ExperimentalView() }
+                    case 4: NavigationStack { ListeningHistory() }
+                    case 5: ScrollView { VStack(spacing:20) { ExtraSettings(); ModelColor(); SupportPane() }.padding(Look.side) }
+                    default: EmptyView()
+                    }
                 }
             }
         }
