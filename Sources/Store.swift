@@ -238,7 +238,8 @@ import SwiftUI
             // one from the server, one from the radio, and so on
             radio = (try? await allowed(radio)) ?? []
             let picks = out
-            out = (0..<max(picks.count, radio.count)).flatMap { i in [i < picks.count ? picks[i] : nil, i < radio.count ? radio[i] : nil].compactMap { $0 } }
+            let mixed = (0..<max(picks.count, radio.count)).flatMap { i in [i < picks.count ? picks[i] : nil, i < radio.count ? radio[i] : nil].compactMap { $0 } }
+            out = (try? await allowed(mixed, ranked:true)) ?? picks
         }
         guard revision == blockRevision else { throw CancellationError() }
         var seen = known

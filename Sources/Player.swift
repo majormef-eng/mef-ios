@@ -154,7 +154,7 @@ import SwiftUI
         Store.shared.attempt {
             let r = Track.list(try await Engine.shared.call("radio", [t.id]))
             Store.shared.shareVibe(t, r)
-            let clean = try await Store.shared.allowed([t] + r.filter { $0.id != t.id })
+            let clean = try await Store.shared.allowed([t] + r.filter { $0.id != t.id }, ranked:true)
             if clean.isEmpty { return Store.shared.say(tr("Волна пока пуста")) }
             self.play(clean, radio:true)
         }

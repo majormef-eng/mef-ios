@@ -189,15 +189,25 @@ struct QuietItem: Identifiable {
 }
 
 extension Store {
-    func allowed(_ tracks: [Track]) async throws -> [Track] {
+    func allowed(_ tracks: [Track], ranked: Bool = false) async throws -> [Track] {
         guard !tracks.isEmpty else { return [] }
         var valid = Set<String>()
-        for i in stride(from:0,to:tracks.count,by:150) {
-            let rows = tracks[i..<min(tracks.count,i+150)]
+        var ordered: [String] = []
+        let batchSize = ranked ? 500 : 150
+        for i in stride(from:0,to:tracks.count,by:batchSize) {
+            let rows = tracks[i..<min(tracks.count,i+batchSize)]
             let o = try await API.shared.post("recommendations/filter",["tracks":rows.map(\.body)])
-            valid.formUnion(o["ids"].list.map(\.str))
+            let ids = o["ids"].list.map(\.str)
+            valid.formUnion(ids)
+            if ranked {
+                let order = o["orderedIds"].list.map(\.str)
+                ordered += order.isEmpty ? ids : order
+            }
         }
-        return tracks.filter { valid.contains($0.id) }
+        if !ranked { return tracks.filter { valid.contains($0.id) } }
+        var byId: [String:Track] = [:]
+        for track in tracks { byId[track.id] = track }
+        return ordered.compactMap { byId.removeValue(forKey:$0) }
     }
     func dislike(_ t:Track) { silence(["kind":"track","track":t.body]) }
     func hideArtist(_ id:String, _ label:String) { silence(["kind":"artist","id":id,"name":label]) }
