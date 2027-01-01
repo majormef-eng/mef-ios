@@ -939,17 +939,21 @@ private struct ArtistDiscography: View {
                                     }
                                     Spacer()
                                     Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(Look.dim)
-                                }.padding(8).contentShape(.rect)
+                                }.padding(10).background(.white.opacity(0.07), in: .rect(cornerRadius: 15)).contentShape(.rect)
                             }.buttonStyle(RowPress())
                         }
-                    }.padding(.horizontal, Look.side)
+                    }.frame(maxWidth: 480).padding(.horizontal, Look.side)
                 }
             }
+            .frame(maxWidth: .infinity)
             .navigationTitle(section == "tracks" ? tr("Все треки") : section == "albums" ? tr("Все альбомы") : tr("Все синглы"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Готово")) { dismiss() } } }
         }
+        .presentationDetents([.fraction(0.82)])
+        .presentationCornerRadius(32)
         .presentationDragIndicator(.visible)
+        .sheetBack()
         .task(id: retry) {
             guard section == "tracks" else { return }
             error = false
