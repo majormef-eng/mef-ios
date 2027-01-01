@@ -110,6 +110,7 @@ private struct Verse {
     var line: LyricLine, top: CGFloat, height: CGFloat, strips: [Strip], knots: (time: [Double], place: [Double])
     /// the times of its words are known: the light runs through the letters, otherwise the whole line lights up
     let marked: Bool
+    let subtitle = CATextLayer()
     let layer = CALayer(), mist = CALayer(), dim = CALayer(), bright = CALayer(), glow = CALayer()
     var drawn = false, armed = false
 }
@@ -325,6 +326,20 @@ final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
             for l in [v.mist, v.dim, v.bright, v.glow] { l.frame = v.layer.bounds; v.layer.addSublayer(l) }
             for l in [v.layer, v.mist, v.dim, v.bright, v.glow] { l.actions = LyricPage.quiet }
             v.mist.opacity = 0; v.dim.opacity = 0.4; v.bright.opacity = 0; v.glow.opacity = 0
+            if !line.translation.isEmpty {
+                let subFont = UIFont.systemFont(ofSize: font.pointSize * 0.68, weight: .medium)
+                let string = NSAttributedString(string: line.translation, attributes: [.font:subFont,.foregroundColor:UIColor.white])
+                let size = string.boundingRect(with:CGSize(width:room,height:10000),options:[.usesLineFragmentOrigin,.usesFontLeading],context:nil)
+                let sub = v.subtitle
+                sub.string = string
+                sub.isWrapped = true
+                sub.contentsScale = traitCollection.displayScale
+                sub.actions = LyricPage.quiet
+                sub.opacity = 0.29
+                sub.frame = CGRect(x:0,y:height+font.pointSize*0.18,width:room,height:ceil(size.height)+3)
+                v.layer.addSublayer(sub)
+                height = sub.frame.maxY
+            }
             camera.addSublayer(v.layer)
             verses.append(v)
             top += height + LyricPage.gap
@@ -401,6 +416,11 @@ final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         t += times(max(t.last! + 0.03, out - 0.4), max(t.last! + 0.1, out + 0.9))
         let on = t.map { rise($0 - from + 0.08, 0.13) * (1 - rise($0 - out - 0.18, 0.2)) }
         focus(i, out)
+        if !v.line.translation.isEmpty {
+            let subtitle = CAKeyframeAnimation(keyPath:"opacity")
+            subtitle.values = on.map { NSNumber(value:0.29 + 0.48 * $0) }
+            add(subtitle,v.subtitle,"translation",t)
+        }
         for (l, low, high) in v.marked ? [(v.bright, 0.0, 1.0), (v.glow, 0.0, 1.0)] : [(v.bright, 0.0, 1.0)] {
             let a = CAKeyframeAnimation(keyPath: "opacity")
             a.values = on.map { NSNumber(value: low + (high - low) * $0) }

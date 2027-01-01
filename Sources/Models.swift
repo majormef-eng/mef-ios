@@ -164,6 +164,7 @@ struct LyricLine: Identifiable, Hashable {
     var id: Int, start: Int, end: Int, text: String, words: [LyricWord]
     /// a stretch without words, shown as a note that fills up
     var note = false
+    var translation = ""
     /// The lines with a note wherever nobody sings: before the first words and in long breaks (the rules of Lyrics.kt on Windows).
     static func staged(_ lines: [LyricLine]) -> [LyricLine] {
         var out: [LyricLine] = [], sung = 0
@@ -206,7 +207,7 @@ struct Lyrics {
         if !words.isEmpty {
             lines = words.enumerated().map { i, l in
                 LyricLine(id: i, start: l["t"].int, end: l["e"].int, text: l["text"].str,
-                          words: l["words"].list.map { w in LyricWord(start: w["t"].int, end: w["e"].int, text: w["text"].str, letters: w["c"].list.map(\.int)) })
+                          words: l["words"].list.map { w in LyricWord(start: w["t"].int, end: w["e"].int, text: w["text"].str, letters: w["c"].list.map(\.int)) }, translation:l["translation"].str)
             }
             var previous = -1, previousEnd = -1
             for index in lines.indices {
@@ -226,7 +227,7 @@ struct Lyrics {
                     wordSync = true
                 } else { lines[index].words = [] }
             }
-            if byLine.isEmpty {
+            if byLine.isEmpty || lines.contains(where: { !$0.translation.isEmpty }) {
                 byLine = lines.map { line in
                     var row = line
                     row.words = []

@@ -209,8 +209,12 @@ struct SearchView: View {
     /// one of the four faces of the page: they melt into each other
     private var face: Int { asked.isEmpty ? 0 : error != nil ? 2 : !answer.none ? 3 : busy || shown != asked ? 1 : 4 }
     private var playlists: [Playlist] { answer.playlists }
-    private func show(_ o: JSON, _ lists: [Playlist] = []) {
+    private func show(_ o: JSON, _ lists: [Playlist] = [], keepPrefix: Bool = false) {
         var new = Answer(id: answer.id, tracks: Track.list(o["tracks"]), albums: o["albums"].list.compactMap { Album($0) }, artists: o["artists"].list.compactMap { Album($0) }, playlists: lists)
+        if keepPrefix && asked.count <= 3 && shown == asked {
+            var seen = Set<String>()
+            new.tracks = (Array(answer.tracks.prefix(4)) + new.tracks).filter { seen.insert($0.id).inserted }
+        }
         shown = asked
         // the same answer again: nothing on the page moves
         if new.tracks.map(\.id) == tracks.map(\.id), new.albums.map(\.id) == albums.map(\.id), new.artists.map(\.id) == artists.map(\.id), new.playlists.map(\.id) == playlists.map(\.id) { return }
@@ -261,7 +265,7 @@ struct SearchView: View {
                 let lists = await others?.list.compactMap { Playlist($0) } ?? []
                 try Task.checkCancellation()
                 preview.cancel()
-                if !o["tracks"].list.isEmpty || answer.none { show(o, lists) }
+                if !o["tracks"].list.isEmpty || answer.none { show(o, lists, keepPrefix:true) }
                 Recall.keep(key, o)
                 if !o["tracks"].list.isEmpty && (2...120).contains(q.count) {
                     Task { _ = try? await API.shared.post("catalog/index", ["query": q]) }
