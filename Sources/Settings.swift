@@ -538,10 +538,8 @@ struct OwnerView: View {
 private struct PlaybackOptions: View {
     @AppStorage("translateLyrics") private var translateLyrics = false
     @AppStorage("scrollHint") private var scrollHint = false
-    @AppStorage("tempo") private var tempo = 100
     @AppStorage("classicLine") private var line = false
     @AppStorage("squareArt") private var square = false
-    @State private var speed = false
     @State private var devices: [JSON] = []
     @State private var recap = JSON(nil)
     @State private var revoke = ""
@@ -555,14 +553,6 @@ private struct PlaybackOptions: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            DisclosureGroup(isExpanded: $speed) {
-                VStack(spacing: 14) {
-                    Text(String(format: "%.2f×", Double(tempo)/100)).font(.system(size: 42, weight: .bold)).monospacedDigit()
-                    Slider(value: Binding(get: { Double(tempo) },set: { tempo = Int($0.rounded()) }), in: 75...150, step: 5)
-                    Button(tr("Сбросить")) { tempo = 100 }
-                }.padding(.vertical,12)
-            } label: { Label(tr("Скорость"),systemImage:"speedometer") }
-            Divider()
             Toggle(tr("Квадратная обложка"),isOn:$square)
             Toggle(tr("Полоса прокрутки"),isOn:$scrollHint)
             Toggle(tr("Классическая шкала"),isOn:$line)
@@ -596,7 +586,6 @@ private struct PlaybackOptions: View {
         }
         .padding(20).background(.thinMaterial,in:RoundedRectangle(cornerRadius:22))
         .padding(.horizontal,Look.side).tint(Look.text)
-        .onChange(of:tempo) { if Rooms.shared.room == nil { Player.shared.pace(Float(tempo)/100) } }
         .task { if Store.shared.user != nil, let r = try? await API.shared.get("me/recap") { recap = r } }
         .confirmationDialog(tr("Выйти на этом устройстве?"),isPresented:Binding(get:{ !revoke.isEmpty },set:{ if !$0 { revoke = "" } })) {
             Button(tr("Выйти"),role:.destructive) { let id = revoke; Task { await refresh(id) } }

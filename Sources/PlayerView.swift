@@ -35,6 +35,8 @@ struct PlayerView: View {
     @State private var pane = Pane.cover
     @State private var room = false
     @State private var sound = false
+    @State private var tempoOpen = false
+    @AppStorage("tempo") private var tempo = 100
     /// only the words are on the screen
     @State private var quiet = false
     @State private var touched = 0
@@ -82,8 +84,8 @@ struct PlayerView: View {
             }
             .contentShape(.rect).gesture(PullDown(zone: pane == .cover ? .infinity : top + 20 + PlayerView.headroom))
             // three seconds of reading: everything but the words leaves, a touch brings it back
-            .task(id: Quiet(pane: pane, touched: touched, playing: player.playing, open: room || sound || store.asked != nil || !router.player)) {
-                guard router.player, pane == .lyrics, player.playing, !room, !sound, store.asked == nil, !UIAccessibility.isVoiceOverRunning else { if quiet { wake() }; return }
+            .task(id: Quiet(pane: pane, touched: touched, playing: player.playing, open: room || sound || tempoOpen || store.asked != nil || !router.player)) {
+                guard router.player, pane == .lyrics, player.playing, !room, !sound, !tempoOpen, store.asked == nil, !UIAccessibility.isVoiceOverRunning else { if quiet { wake() }; return }
                 try? await Task.sleep(for: .seconds(3))
                 if !Task.isCancelled { withAnimation(.smooth(duration: 0.6)) { quiet = true } }
             }
@@ -96,6 +98,9 @@ struct PlayerView: View {
             .background { Light(cover: t.cover) }
             .accessibilityAction(.escape) { router.player = false }
             .sheet(isPresented: $room) { RoomView().presentationDetents([.medium, .tall]).sheetBack() }
+            .sheet(isPresented: $tempoOpen) {
+                TempoSheet(tempo:$tempo).presentationDetents([.height(326)]).presentationDragIndicator(.visible).sheetBack()
+            }
             .sheet(isPresented: $sound) { NavigationStack { SoundView().containerBackground(.clear, for: .navigation).toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Готово")) { sound = false } } } }.presentationDetents([.tall]).sheetBack() }
             .trackSheet(inPlayer: true, extra: [
                 TrackAct(name: tr("Звук и эквалайзер"), icon: "slider.vertical.3") { sound = true },
@@ -151,10 +156,16 @@ struct PlayerView: View {
                 } else { Button { store.isSaved(t) ? store.say(tr("Трек уже скачан")) : store.download(t) } label: { sign } }
             }.buttonStyle(Press(0.88)).foregroundStyle(store.isSaved(t) ? store.accent : Look.soft).accessibilityLabel(tr("Скачать"))
             Spacer(minLength: 0)
+            Button { tempoOpen = true } label: {
+                Text(tempoLabel(Rooms.shared.room == nil ? tempo : 100))
+                    .font(.semi(14)).monospacedDigit().foregroundStyle(store.accent)
+                    .frame(width:56,height:32).background(.white.opacity(0.12),in:Capsule()).frame(height:44)
+            }.buttonStyle(Press(0.9)).accessibilityLabel(tr("Скорость")).accessibilityValue(tempoLabel(tempo))
+            Spacer(minLength: 0)
             RoutePicker().frame(width: 46, height: 44).accessibilityLabel(tr("Наушники и колонки"))
             Spacer(minLength: 0)
             paneButton("list.bullet", tr("Очередь"), .queue)
-        }.padding(.horizontal, 14)
+        }
     }
     private func paneButton(_ icon: String, _ title: String, _ target: Pane) -> some View {
         let on = pane == target
@@ -251,5 +262,49 @@ struct QueueView: View {
     }
     private func mode(_ icon: String, _ on: Bool, _ name: String, _ run: @escaping () -> Void) -> some View {
         Button { withAnimation(.smooth(duration: 0.3)) { run() } } label: { Image(systemName: icon).font(.system(size: 15, weight: .semibold)).contentTransition(.symbolEffect(.replace)).frame(maxWidth: .infinity).frame(height: 36).chip(on) }.buttonStyle(Press()).sensoryFeedback(.selection, trigger: on).accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+private func tempoLabel(_ value: Int) -> String {
+    String(format: value % 100 == 0 ? "%.0f×" : value % 10 == 0 ? "%.1f×" : "%.2f×",Double(value)/100)
+}
+private struct TempoSheet: View {
+    @Binding var tempo: Int
+    private var locked: Bool { Rooms.shared.room != nil }
+    private let store = Store.shared
+    private func set(_ value:Int) {
+        guard !locked else { return }
+        tempo = min(150,max(75,value))
+        Player.shared.pace(Float(tempo)/100)
+    }
+    var body: some View {
+        VStack(spacing:16) {
+            HStack {
+                Text(tr("Скорость")).font(.bold(26))
+                Spacer()
+                Button(tr("Сбросить")) { set(100) }.font(.semi(16)).foregroundStyle(store.accent).disabled(locked)
+            }
+            Text(tempoLabel(locked ? 100 : tempo)).font(.hero(52)).monospacedDigit()
+                .contentTransition(.numericText()).animation(.smooth(duration:0.14),value:tempo)
+            if locked {
+                Text(tr("В комнате скорость синхронизируется автоматически")).foregroundStyle(Look.soft)
+            } else {
+                HStack(spacing:4) {
+                    ForEach([80,90,100,115,125,150],id:\.self) { v in
+                        Button { set(v) } label: {
+                            Text(tempoLabel(v)).font(.semi(14)).lineLimit(1).minimumScaleFactor(0.68)
+                                .frame(maxWidth:.infinity,minHeight:44)
+                                .foregroundStyle(v == tempo ? Color.black : Color.white)
+                                .background(v == tempo ? store.accent : Color.white.opacity(0.07),in:Capsule())
+                        }.buttonStyle(Press(0.92))
+                    }
+                }
+                VStack(spacing:6) {
+                    Slider(value:Binding(get:{Double(tempo)},set:{set(Int($0.rounded()))}),in:75...150)
+                        .tint(store.accent).padding(14).background(.white.opacity(0.085),in:RoundedRectangle(cornerRadius:20))
+                    HStack { Text("0.75×"); Spacer(); Text("1.5×") }.font(.body(12)).foregroundStyle(Look.soft)
+                }
+            }
+        }.padding(.horizontal,20).foregroundStyle(.white)
     }
 }
