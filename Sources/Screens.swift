@@ -796,6 +796,7 @@ struct PlaylistView: View {
 struct ArtistView: View {
     let id: String, name: String, cover: String
     @State private var reader = Reader<Artist>()
+    @State private var discography: String?
     @State private var full = false
     @State private var run = 0
     /// the owner gives somebody the right to this page
@@ -816,9 +817,9 @@ struct ArtistView: View {
                     if let a {
                         VStack(spacing: 0) {
                             if !a.own.isEmpty { Heading(tr("От артиста")); if a.own.count > 4 { Columns(tracks: a.own) } else { TrackList(tracks: a.own) } }
-                            if !a.tracks.isEmpty { Heading(tr("Популярное")); Columns(tracks: a.tracks, ranked: true) }
-                            releases(tr("Альбомы"), a.albums)
-                            releases(tr("Синглы"), a.singles)
+                            if !a.tracks.isEmpty { releaseHeading(tr("Популярное"), tr("Все треки"), "tracks"); Columns(tracks: a.tracks, ranked: true) }
+                            releases(tr("Альбомы"), tr("Все альбомы"), "albums", a.albums)
+                            releases(tr("Синглы"), tr("Все синглы"), "singles", a.singles)
                             if !a.bio.isEmpty {
                                 Heading(tr("Об исполнителе"))
                                 Text(a.bio).font(.body(15)).lineSpacing(3).foregroundStyle(Look.soft).lineLimit(full ? nil : 5).padding(.horizontal, Look.side).contentShape(.rect).onTapGesture { withAnimation(.smooth(duration: 0.35)) { full.toggle() } }
@@ -833,6 +834,14 @@ struct ArtistView: View {
         .ignoresSafeArea(edges: .top).shade(.black, after: 330, cover: face)
         .background { Glow(url: face).ignoresSafeArea() }
         .named(a?.name ?? name)
+        .sheet(isPresented: Binding(get: { discography != nil }, set: { if !$0 { discography = nil } })) {
+            if let a, let section = discography {
+                ArtistDiscography(artist: a, section: section) { album in
+                    discography = nil
+                    Router.shared.open(.album(album.id, album.title, album.cover))
+                }
+            }
+        }
         .alert(tr("Выдать доступ"), isPresented: $granting) {
             TextField(tr("Ник"), text: $nick).textInputAutocapitalization(.never).autocorrectionDisabled()
             Button(tr("Выдать")) { if let a { let n = nick; Store.shared.attempt { try await Access.grant(Star(id: a.id, name: a.name, cover: a.cover), to: n) } } }
@@ -884,10 +893,71 @@ struct ArtistView: View {
         let sum = (unit == nil ? n : String(n.dropLast())).replacingOccurrences(of: ".", with: Lang.shared.locale.decimalSeparator ?? ",")
         return tr("\(unit.map { sum + " " + $0 } ?? sum) слушателей в месяц")
     }
-    @ViewBuilder private func releases(_ title: String, _ list: [Album]) -> some View {
+    private func releaseHeading(_ title: String, _ action: String, _ section: String) -> some View {
+        Heading(title).overlay(alignment: .trailing) {
+            Button { discography = section } label: {
+                Text(action).font(.semi(13)).padding(.horizontal, 12).padding(.vertical, 8).chip(false)
+            }.buttonStyle(Press()).padding(.trailing, Look.side).padding(.top, 20)
+        }
+    }
+    @ViewBuilder private func releases(_ title: String, _ action: String, _ section: String, _ list: [Album]) -> some View {
         if !list.isEmpty {
-            Heading(title)
+            releaseHeading(title, action, section)
             Shelf(items: list) { a in NavigationLink(value: Page.album(a.id, a.title, a.cover)) { Card(title: a.title, note: a.year > 0 ? "\(a.year)" : "", cover: a.cover) }.buttonStyle(Press()) }
+        }
+    }
+}
+
+
+private struct ArtistDiscography: View {
+    let artist: Artist
+    let section: String
+    let open: (Album) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var songs: [Track]?
+    @State private var error = false
+    @State private var retry = 0
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if section == "tracks" {
+                    if let songs {
+                        if songs.isEmpty { Text(tr("Треки не найдены")).padding() }
+                        TrackList(tracks: songs, tap: { index in dismiss(); Player.shared.play(songs, at: index) })
+                    } else if error {
+                        Notice(icon: "wifi.slash", title: tr("Не загрузилось"), text: "") { retry += 1 }
+                    } else { ProgressView().padding(30) }
+                } else {
+                    LazyVStack(spacing: 4) {
+                        ForEach(section == "albums" ? artist.albums : artist.singles) { album in
+                            Button { open(album) } label: {
+                                HStack(spacing: 14) {
+                                    Cover(url: album.cover, corner: 8).frame(width: 54)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(album.title).font(.semi(16)).lineLimit(2)
+                                        if album.year > 0 { Text(String(album.year)).font(.body(13)).foregroundStyle(Look.dim) }
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(Look.dim)
+                                }.padding(8).contentShape(.rect)
+                            }.buttonStyle(RowPress())
+                        }
+                    }.padding(.horizontal, Look.side)
+                }
+            }
+            .navigationTitle(section == "tracks" ? tr("Все треки") : section == "albums" ? tr("Все альбомы") : tr("Все синглы"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Готово")) { dismiss() } } }
+        }
+        .presentationDragIndicator(.visible)
+        .task(id: retry) {
+            guard section == "tracks" else { return }
+            error = false
+            do {
+                let result = try await Engine.shared.call("artistSongs", [artist.id], timeout: 120)
+                guard !Task.isCancelled else { return }
+                withAnimation(.smooth(duration: 0.25)) { songs = Track.list(result) }
+            } catch { if !Task.isCancelled { self.error = true } }
         }
     }
 }
