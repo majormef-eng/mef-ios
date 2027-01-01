@@ -44,158 +44,31 @@ struct Hat: View {
     private struct Wide: ViewModifier { func body(content: Content) -> some View { GeometryReader { g in content.frame(width: g.size.width * 1.6, height: g.size.width * 1.6).offset(x: -0.3 * g.size.width, y: -0.45 * g.size.width) } } }
 }
 
-/// The board that counts the year down: from the first of December until midnight, then a week of greetings.
-struct NewYear: View {
-    /// another moment instead of now: for the pictures of the cloud's simulator
-    @MainActor static var shift: TimeInterval = 0
-    @State private var seen = true
-    @State private var salute: Date?
-    @State private var bare = false
-    /// the board sways a little, so that its depth is seen
-    @State private var lean = false
-    @Environment(\.accessibilityReduceMotion) private var still
-    private var calm: Bool { still || Economy.shared.calm || Store.shared.power == .low }
+struct HolidayGreeting: View {
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.scenePhase) private var scene
     var body: some View {
-        let start = Date(timeIntervalSinceReferenceDate: Date.now.timeIntervalSinceReferenceDate.rounded(.down))
-        TimelineView(.periodic(from: start, by: 1)) { c in
-            let now = c.date.addingTimeInterval(NewYear.shift), day = Calendar.current.dateComponents([.year, .month, .day], from: now)
-            let year = day.year ?? 0, count = day.month == 12, greet = day.month == 1 && (day.day ?? 9) <= 7
-            if count || greet {
-                VStack(spacing: 0) {
-                    Garland(moving: seen && !calm).frame(height: 38)
-                    Group { if count { board(now, year) } else { greeting(year) } }.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 18)
-                }
-                .frame(maxWidth: .infinity).foregroundStyle(.white)
-                .background { RoundedRectangle(cornerRadius: 26, style: .continuous).fill(LinearGradient(colors: [Color(hex: 0x2B2F3B), Color(hex: 0x12141B)], startPoint: .top, endPoint: .bottom)) }
-                .clipShape(.rect(cornerRadius: 26, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(LinearGradient(colors: [.white.opacity(0.42), .white.opacity(0.05), .white.opacity(0.12)], startPoint: .top, endPoint: .bottom), lineWidth: 1) }
-                // its side, seen from a little above
-                .background { RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color(hex: 0x07080C)).offset(y: 6) }
-                .shadow(color: .black.opacity(0.55), radius: 18, y: 14)
-                .overlay { if let salute, !calm { Snowburst(from: salute, year: String(year)).padding(-56).allowsHitTesting(false) } }
-                .rotation3DEffect(.degrees(calm ? 0 : lean ? 3 : -3), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
-                .rotation3DEffect(.degrees(calm ? 0 : lean ? -1.5 : 1.5), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
-                .animation(calm ? nil : .easeInOut(duration: 3.5).repeatForever(autoreverses: true), value: lean)
-                .onAppear { lean = true }
-                .contentShape(.rect).onTapGesture { if greet { fire() } }
-                .onScrollVisibilityChange(threshold: 0.05) { seen = $0 }
-                // midnight came while somebody was looking
-                .onChange(of: greet) { old, new in if new, !old { fire() } }
-                .accessibilityElement(children: .combine)
-            }
-        }
-    }
-    private func fire() {
-        let at = Date.now
-        salute = at; bare = true
-        // the number itself stands before the last sparks have left it
-        Task { try? await Task.sleep(for: .seconds(5.6)); if salute == at { bare = false } }
-        Task { try? await Task.sleep(for: .seconds(9)); if salute == at { salute = nil } }
-    }
-    @ViewBuilder private func board(_ now: Date, _ year: Int) -> some View {
-        let cal = Calendar.current, end = cal.date(from: DateComponents(year: year + 1, month: 1, day: 1)) ?? now
-        let left = max(0, Int(end.timeIntervalSince(now).rounded(.up))), days = left / 86400
-        let begin = cal.date(from: DateComponents(year: year, month: 1, day: 1)) ?? now, gone = now.timeIntervalSince(begin) / max(1, end.timeIntervalSince(begin))
-        VStack(spacing: 14) {
-            Text(tr("До \(String(year + 1)) года")).font(.bold(19)).tracking(-0.3)
-            if left <= 10 {
-                Solid(text: "\(left)", size: 104).id(left)
-                    .transition(calm ? .opacity : .asymmetric(insertion: .scale(scale: 0.25).combined(with: .opacity), removal: .scale(scale: 1.9).combined(with: .opacity)))
-                    .frame(height: 108).animation(calm ? .easeInOut(duration: 0.2) : .spring(duration: 0.45, bounce: 0.4), value: left)
-            } else {
-                HStack(alignment: .top, spacing: 8) {
-                    if days > 0 { tile(days, word(days, "день", "дня", "дней")) }
-                    tile(left / 3600 % 24, word(left / 3600 % 24, "час", "часа", "часов"))
-                    tile(left / 60 % 60, word(left / 60 % 60, "минута", "минуты", "минут"))
-                    tile(left % 60, word(left % 60, "секунда", "секунды", "секунд"))
-                }
-            }
-            HStack(spacing: 10) {
-                Text(String(year)).foregroundStyle(.white.opacity(0.6))
-                GeometryReader { g in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(.white.opacity(0.14))
-                        Capsule().fill(LinearGradient(colors: [.white.opacity(0.5), .white], startPoint: .leading, endPoint: .trailing)).frame(width: max(5, g.size.width * gone))
+        let still = reduce || scene != .active || Economy.shared.calm || Store.shared.power == .low
+        TimelineView(.animation(minimumInterval: 0.05, paused: still)) { context in
+            let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 6)
+            ZStack(alignment: .top) {
+                Garland(moving: !still).frame(height: 34)
+                HStack(spacing: 4) {
+                    ForEach(Array(tr("С Новым \(2028) годом!").split(separator: " ").enumerated()), id: \.offset) { part in
+                        let progress = still ? 1 : min(1, max(0, (phase - Double(part.offset) * 0.13) * 3))
+                        Text(String(part.element))
+                            .opacity(0.35 + 0.65 * progress)
+                            .offset(y: (1 - progress) * 5)
                     }
-                }.frame(height: 5)
-                Text(String(year + 1)).foregroundStyle(.white)
-            }.font(.semi(13)).monospacedDigit()
-        }
-    }
-    private func tile(_ n: Int, _ name: String) -> some View {
-        VStack(spacing: 11) {
-            HStack(spacing: 3) { Flap(n: n / 10, calm: calm); Flap(n: n % 10, calm: calm) }
-            Text(name).font(.medium(12.5)).foregroundStyle(.white.opacity(0.66)).lineLimit(1).minimumScaleFactor(0.7)
-        }.frame(maxWidth: .infinity)
-    }
-    private func greeting(_ year: Int) -> some View {
-        VStack(spacing: 4) {
-            Text(tr("С Новым \(String(year)) годом!")).font(.bold(22)).tracking(-0.4).multilineTextAlignment(.center)
-            // while the snow makes the number, the number itself comes slowly after it
-            Solid(text: String(year), size: 78).frame(height: 92).opacity(bare && !calm ? 0 : 1).animation(.easeInOut(duration: 1.2), value: bare)
-        }.padding(.top, 6)
-    }
-}
-/// White figures with a thickness: layers behind them, each a little lower and darker.
-private struct Solid: View {
-    let text: String, size: CGFloat
-    var body: some View {
-        let word = Text(text).font(.system(size: size, weight: .heavy, design: .rounded)).monospacedDigit().tracking(-2)
-        word.foregroundStyle(LinearGradient(colors: [.white, Color(hex: 0xDCE8F6), Color(hex: 0xAFC3DA)], startPoint: .top, endPoint: .bottom))
-            .background { ZStack { ForEach(1..<6, id: \.self) { i in word.foregroundStyle(Color(hex: 0x5E7088).mix(with: .black, by: Double(i) * 0.1)).offset(y: CGFloat(i) * 1.1) } } }
-            .shadow(color: .white.opacity(0.35), radius: 14).shadow(color: .black.opacity(0.5), radius: 10, y: 10)
-    }
-}
-/// One card of a flip board. Its upper half falls towards you and lands as the lower half of the next figure.
-private struct Flap: View {
-    let n: Int, calm: Bool
-    /// what stands now, what falls, and how far: 0...1 the upper half, 1...2 the lower one
-    @State private var old: Int?
-    @State private var turn = 2.0
-    var body: some View {
-        FlapFace(n: n, before: old ?? n, turn: turn).frame(maxWidth: 36)
-            .onChange(of: n) { was, _ in
-                guard !calm else { return }
-                old = was; turn = 0
-                withAnimation(.easeIn(duration: 0.17)) { turn = 1 } completion: {
-                    withAnimation(.spring(duration: 0.26, bounce: 0.25)) { turn = 2 } completion: { old = nil }
                 }
-            }
-            .animation(calm ? .easeInOut(duration: 0.2) : nil, value: n)
+                .font(.semi(14)).lineLimit(1).minimumScaleFactor(0.65)
+                .foregroundStyle(.white).shadow(color: .black, radius: 4)
+                .padding(.top, 34)
+            }.frame(height: 58)
+        }.allowsHitTesting(false)
     }
 }
-/// the card at one moment of its turn: made anew for every picture of the movement
-private struct FlapFace: View, Animatable {
-    let n: Int, before: Int
-    var turn: Double
-    nonisolated var animatableData: Double { get { turn } set { turn = newValue } }
-    private static let tall: CGFloat = 66
-    var body: some View {
-        ZStack {
-            // the thickness of the card and its shadow on the board
-            ForEach(1..<5, id: \.self) { i in RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color(hex: 0x05060A).mix(with: Color(hex: 0x2A2E3A), by: 0.6 - Double(i) * 0.12)).offset(y: CGFloat(i)) }.shadow(color: .black.opacity(0.6), radius: 5, y: 5)
-            VStack(spacing: 0) { half(n, top: true); half(turn < 2 ? before : n, top: false) }
-            if turn < 1 {
-                half(before, top: true).overlay { Color.black.opacity(0.55 * turn) }.clipShape(Half.shape(true)).rotation3DEffect(.degrees(-90 * turn), axis: (x: 1, y: 0, z: 0), anchor: .bottom, perspective: 0.7).offset(y: -FlapFace.tall / 4)
-            } else if turn < 2 {
-                half(n, top: false).overlay { Color.black.opacity(0.4 * (2 - turn)) }.clipShape(Half.shape(false)).rotation3DEffect(.degrees(90 * (2 - turn)), axis: (x: 1, y: 0, z: 0), anchor: .top, perspective: 0.7).offset(y: FlapFace.tall / 4)
-            }
-            // the slit and its hinges
-            Rectangle().fill(.black.opacity(0.75)).frame(height: 1.5)
-            HStack { hinge; Spacer(minLength: 0); hinge }
-        }.frame(height: FlapFace.tall)
-    }
-    private var hinge: some View { RoundedRectangle(cornerRadius: 1).fill(Color(hex: 0x4A5060)).frame(width: 2.5, height: 9) }
-    private func half(_ n: Int, top: Bool) -> some View {
-        Text("\(n)").font(.system(size: 44, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(top ? .white : Color(hex: 0xE4EAF2)).fixedSize()
-            .frame(maxWidth: .infinity).frame(height: FlapFace.tall).frame(height: FlapFace.tall / 2, alignment: top ? .top : .bottom)
-            .background { LinearGradient(colors: top ? [Color(hex: 0x4B5264), Color(hex: 0x2C313E)] : [Color(hex: 0x232732), Color(hex: 0x31374A)], startPoint: .top, endPoint: .bottom) }
-            .overlay(alignment: .top) { if top { Rectangle().fill(.white.opacity(0.35)).frame(height: 1) } }
-            .clipShape(Half.shape(top))
-    }
-    private enum Half { static func shape(_ top: Bool) -> UnevenRoundedRectangle { top ? UnevenRoundedRectangle(topLeadingRadius: 9, topTrailingRadius: 9, style: .continuous) : UnevenRoundedRectangle(bottomLeadingRadius: 9, bottomTrailingRadius: 9, style: .continuous) } }
-}
-/// A wire with thirteen lamps that glow one after another.
+
 private struct Garland: View {
     let moving: Bool
     private static let colours = [0xFF5A5F, 0xFFC94D, 0x4CD787, 0x5AA9FF, 0xFF8FC8].map { Color(hex: $0) }
@@ -219,56 +92,6 @@ private struct Garland: View {
         }.accessibilityHidden(true)
     }
 }
-/// Midnight: snow and sparks come flying in a whirl, become the number of the new year, glimmer and fall as snow. All of it is
-/// white. Every flake is a function of the time alone: nothing is kept between two pictures.
-private struct Snowburst: View {
-    let from: Date, year: String
-    @State private var goals: [CGPoint] = []
-    var body: some View {
-        TimelineView(.animation) { c in
-            Canvas { g, size in
-                guard let flake = g.resolveSymbol(id: 0) else { return }
-                let t = c.date.timeIntervalSince(from), middle = CGPoint(x: size.width / 2, y: size.height * 0.615), wide = min(size.width - 150, 228)
-                func part(_ x: Double) -> Double { let v = min(1, max(0, x)); return v * v * (3 - 2 * v) }
-                func chance(_ i: Int, _ k: Int) -> Double { let v = sin(Double(i * 131 + k * 317) * 12.9898) * 43758.5453; return v - v.rounded(.down) }
-                for (i, goal) in goals.enumerated() {
-                    // in its own moment it leaves the whirl and goes to its place
-                    let come = part((t - chance(i, 1) * 1.1) / 2.1), a = chance(i, 2) * 2 * .pi + (1 - come) * 5.2, far = (1 - come) * (130 + 190 * chance(i, 3))
-                    var x = middle.x + goal.x * wide + cos(a) * far, y = middle.y + goal.y * wide + sin(a) * far * 0.62
-                    // and at the end it falls, swinging
-                    let fall = max(0, t - 6.4 - chance(i, 4) * 0.9)
-                    y += 42 * fall * fall + 14 * fall; x += sin(fall * 3 + Double(i)) * 11 * min(1, fall)
-                    let light = part(t / 0.7) * (1 - part((fall - 0.5) / 1.3)) * (0.62 + 0.38 * sin(t * 5 + Double(i) * 1.7)), s = 5.5 + 6 * chance(i, 5) + 7 * (1 - come)
-                    guard light > 0.01 else { continue }
-                    var one = g
-                    one.opacity = light
-                    one.draw(flake, in: CGRect(x: x - s / 2, y: y - s / 2, width: s, height: s))
-                }
-                // a soft wave of light in the moment the number is there
-                let ring = (t - 2.7) / 1.5
-                if ring > 0, ring < 1 { let r = 40 + 210 * part(ring); g.stroke(Path(ellipseIn: CGRect(x: middle.x - r, y: middle.y - r * 0.5, width: r * 2, height: r)), with: .color(.white.opacity(0.35 * (1 - ring))), lineWidth: 2.5 * (1 - ring) + 0.5) }
-            } symbols: { Circle().fill(RadialGradient(stops: [.init(color: .white, location: 0), .init(color: .white, location: 0.28), .init(color: .white.opacity(0.28), location: 0.5), .init(color: .clear, location: 1)], center: .center, startRadius: 0, endRadius: 16)).frame(width: 32, height: 32).tag(0) }
-        }
-        .onAppear { goals = Snowburst.points(year) }.accessibilityHidden(true)
-    }
-    /// places inside the figures, the width of the number is 1
-    private static func points(_ text: String) -> [CGPoint] {
-        let w = 160, h = 60
-        var px = [UInt8](repeating: 0, count: w * h)
-        guard let c = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return [] }
-        let base = UIFont.systemFont(ofSize: 60, weight: .heavy), font = UIFont(descriptor: base.fontDescriptor.withDesign(.rounded) ?? base.fontDescriptor, size: 60)
-        let s = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: UIColor.white]), size = s.size()
-        UIGraphicsPushContext(c)
-        c.translateBy(x: 0, y: CGFloat(h)); c.scaleBy(x: 1, y: -1)
-        s.draw(at: CGPoint(x: (CGFloat(w) - size.width) / 2, y: (CGFloat(h) - size.height) / 2))
-        UIGraphicsPopContext()
-        let inside = px.indices.filter { px[$0] > 128 }
-        guard !inside.isEmpty else { return [] }
-        return (0..<420).map { i in let at = inside[(i * inside.count / 420 + i % 3) % inside.count]; return CGPoint(x: (Double(at % w) - Double(w) / 2) / Double(w), y: (Double(at / w) - Double(h) / 2) / Double(w)) }
-    }
-}
-
-/// The m of the icon, drawn: for the choice of icons.
 struct BrandMark: View {
     let icon: AppIcon
     var body: some View {

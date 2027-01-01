@@ -27,7 +27,6 @@ struct HomeView: View {
                 #else
                 Hero()
                 #endif
-                if store.winter { NewYear().padding(.horizontal, Look.side).padding(.top, 14) }
                 if let new = store.release { NewVersion(release: new).padding(.horizontal, Look.side).padding(.top, 14) }
                 if store.user != nil && store.homeLikes {
                     LikesCard().padding(.horizontal,Look.side).padding(.top,20)

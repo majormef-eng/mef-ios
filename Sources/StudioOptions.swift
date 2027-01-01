@@ -81,7 +81,6 @@ struct LiveAccent: View {
 }
 
 struct BuildAndLab: View {
-    @AppStorage("labUnlocked") private var unlocked = false
     @State private var show = false
     @State private var taps = 0
     @State private var last = Date.distantPast
@@ -89,21 +88,20 @@ struct BuildAndLab: View {
         Button {
             let now = Date()
             taps = now.timeIntervalSince(last) <= 1.1 ? taps + 1 : 1; last = now
-            if taps >= 3 { taps = 0; unlocked = true; show = true }
+            if taps >= 3 { taps = 0; show = true }
         } label: {
             Text("MEF Music \(API.version)  ·  \(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "")")
                 .font(.body(13)).foregroundStyle(Look.dim).padding(9).contentShape(.rect)
         }
         .sheet(isPresented:$show) { NavigationStack { ExperimentalView() }.sheetBack() }
-        if unlocked { Button(tr("Экспериментальные функции")) { show = true }.font(.medium(14)).padding(9) }
     }
 }
 
 struct ExperimentalView: View {
-    @AppStorage("buddy") private var buddy = ""
+    @AppStorage("buddy") private var buddy = "fox"
     @AppStorage("buddyLarge") private var large = false
     @AppStorage("buddyRight") private var right = true
-    @AppStorage("buddyHigh") private var high = false
+    @AppStorage("buddyHigh") private var high = true
     @AppStorage("buddyStill") private var still = false
     @Environment(\.dismiss) private var dismiss
     var body: some View {
@@ -130,7 +128,7 @@ struct ExperimentalView: View {
 
 struct Companion: View {
     let key: String, side: CGFloat, still: Bool
-    @State private var sheet: UIImage?
+    @State private var sheet: CGImage?
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.scenePhase) private var phase
     private let store = Store.shared
@@ -142,39 +140,48 @@ struct Companion: View {
             } else if let sheet {
                 TimelineView(.animation(minimumInterval:0.05, paused:pause)) { context in
                     let t = context.date.timeIntervalSinceReferenceDate, i = pause ? 0 : Int(t*20)%64
-                    Image(uiImage:sheet).resizable().frame(width:side*8,height:side*8)
-                        .offset(x:-side*CGFloat(i%8),y:-side*CGFloat(i/8))
-                        .frame(width:side,height:side,alignment:.topLeading).clipped()
+                    let tile = sheet.width / 8
+                    if let frame = sheet.cropping(to: CGRect(x: i % 8 * tile, y: i / 8 * tile, width: tile, height: tile)) {
+                        Image(decorative: frame, scale: 1).resizable().interpolation(.medium)
+                    }
                 }
             }
         }.frame(width:side,height:side)
         .task(id:key) {
             sheet = nil
-            guard ["fox","cat"].contains(key), let path = Bundle.main.url(forResource:key,withExtension:"webp") else { return }
+            guard ["fox","cat"].contains(key),
+                  let path = Bundle.main.url(forResource: key, withExtension: "webp", subdirectory: "gallery")
+                    ?? Bundle.main.url(forResource: key, withExtension: "webp") else { return }
             let image = await Task.detached(priority:.utility) {
-                UIImage(contentsOfFile:path.path)?.preparingForDisplay()
+                UIImage(contentsOfFile: path.path)?.cgImage
             }.value
-            if !Task.isCancelled { sheet = image ?? UIImage(contentsOfFile:path.path) }
+            if !Task.isCancelled { sheet = image }
         }
     }
 }
 
 struct BuddyOverlay: View {
-    @AppStorage("buddy") private var buddy = ""
+    let festive: Bool
+    @AppStorage("buddy") private var buddy = "fox"
     @AppStorage("buddyRight") private var right = true
-    @AppStorage("buddyHigh") private var high = false
+    @AppStorage("buddyHigh") private var high = true
     @AppStorage("buddyLarge") private var large = false
     @AppStorage("buddyStill") private var still = false
     @Environment(\.accessibilityReduceMotion) private var reduce
     @GestureState private var drag = CGSize.zero
     @State private var bounce = false
     var body: some View {
-        if !buddy.isEmpty {
+        if !buddy.isEmpty || festive {
             GeometryReader { box in
                 let side: CGFloat = large ? 117 : 85
-                let x = right ? box.size.width-side*0.46 : side*0.46
+                let x = right || festive ? box.size.width-side*0.5 : side*0.5
                 let y = high ? side*0.5+49 : max(side*0.5,box.size.height-132-side*0.5)
-                Companion(key:buddy,side:side,still:still).contentShape(.circle)
+                if festive {
+                    HolidayGreeting().frame(width: 158)
+                        .position(x: buddy.isEmpty ? box.size.width-95 : x-side*0.5-82, y: y)
+                }
+                if !buddy.isEmpty {
+                    Companion(key:buddy,side:side,still:still).contentShape(.circle)
                     .accessibilityLabel(tr("Модель поверх интерфейса"))
                     .onTapGesture {
                         guard !still && !reduce else { return }
@@ -186,6 +193,7 @@ struct BuddyOverlay: View {
                         high = y+v.translation.height < box.size.height/2
                     })
                     .position(x:x+drag.width,y:y+drag.height-(bounce ? 22 : 0))
+                }
             }
         }
     }
