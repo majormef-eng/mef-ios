@@ -54,7 +54,7 @@ struct HolidayGreeting: View {
             ZStack(alignment: .top) {
                 Garland(moving: !still).frame(height: 34)
                 HStack(spacing: 4) {
-                    ForEach(Array(tr("С Новым \(2028) годом!").split(separator: " ").enumerated()), id: \.offset) { part in
+                    ForEach(Array(tr("С Новым \(2027) годом!").split(separator: " ").enumerated()), id: \.offset) { part in
                         let progress = still ? 1 : min(1, max(0, (phase - Double(part.offset) * 0.13) * 3))
                         Text(String(part.element))
                             .opacity(0.35 + 0.65 * progress)
