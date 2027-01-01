@@ -199,19 +199,40 @@ struct RowTouch: ButtonStyle {
 }
 
 /// A newer app is out. iOS lets only a computer install it: the file is on the page, Sideloadly puts it on the phone.
+struct UpdateActions: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            Link(destination: URL(string: "https://mef.mefmajor.win/iphone")!) {
+                Text(tr("Скачать обновление")).font(.semi(16))
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(Color.black)
+                    .padding(.horizontal, 10).padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 18))
+            }.buttonStyle(.plain).tint(.black)
+            ShareLink(item: URL(string: "https://mef.mefmajor.win")!) {
+                Image(systemName: "square.and.arrow.up").font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(.white).frame(width: 52, height: 52)
+                    .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
+            }.buttonStyle(.plain).accessibilityLabel(tr("Отправить ссылку на страницу"))
+        }
+    }
+}
+
 struct NewVersion: View {
     let release: EngineUpdate.Release
     var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: "arrow.down.app").font(.system(size: 28)).foregroundStyle(.white)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(tr("Вышла версия \(release.version)")).font(.semi(16))
-                Text(release.notes).font(.body(13)).foregroundStyle(Look.soft).lineLimit(3)
-                Text(tr("Скачай на компьютере с mef.mefmajor.win и поставь через Sideloadly.")).font(.body(13)).foregroundStyle(Look.dim).fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: 12) {
+            Text(tr("Вышла версия \(release.version)")).font(.semi(19))
+            if !release.notes.isEmpty {
+                Text(release.notes).font(.body(14)).foregroundStyle(Look.soft)
             }
-            Spacer(minLength: 0)
-            ShareLink(item: URL(string: "https://mef.mefmajor.win")!) { Image(systemName: "square.and.arrow.up") }.soft().accessibilityLabel(tr("Отправить ссылку на страницу"))
-        }.foregroundStyle(Look.text).padding(16).pane()
+            Text(tr("Скачай на компьютере с mef.mefmajor.win и поставь через Sideloadly."))
+                .font(.body(13)).foregroundStyle(Look.soft)
+            UpdateActions().padding(.top, 4)
+        }
+        .multilineTextAlignment(.center).foregroundStyle(Look.text)
+        .frame(maxWidth: .infinity).padding(16).pane()
     }
 }
 

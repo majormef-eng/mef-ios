@@ -128,13 +128,34 @@ enum Page: Hashable {
                         Player.shared.prepare()
                     }
                 } else {
-                    VStack(spacing: 18) {
-                        Text(tr("Требуется обновление")).font(.hero(30))
-                        Text(tr("Вышла версия \(release.version)")).foregroundStyle(Look.soft)
-                        Link(tr("Скачать обновление"), destination: URL(string: "https://mef.mefmajor.win/iphone")!).main()
-                        Button(tr("Загрузки")) { updateDownloads = true }.soft()
-                    }.padding(28).frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(.black)
+                    ScrollView {
+                        VStack(spacing: 20) {
+                            Image(systemName: "arrow.down.app")
+                                .font(.system(size: 42, weight: .medium))
+                                .frame(width: 84, height: 84)
+                                .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 24))
+                                .accessibilityHidden(true)
+                            VStack(spacing: 8) {
+                                Text(tr("Требуется обновление")).font(.hero(30))
+                                Text(tr("Вышла версия \(release.version)")).font(.semi(17)).foregroundStyle(Look.soft)
+                            }
+                            Text(tr("Скачай на компьютере с mef.mefmajor.win и поставь через Sideloadly."))
+                                .font(.body(15)).foregroundStyle(Look.soft)
+                            UpdateActions()
+                            Button { updateDownloads = true } label: {
+                                Label(tr("Загрузки"), systemImage: "arrow.down.circle")
+                                    .font(.semi(16)).foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity, minHeight: 50)
+                                    .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
+                            }.buttonStyle(.plain)
+                        }
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: 390).padding(24)
+                        .frame(maxWidth: .infinity)
+                    }
+                    .defaultScrollAnchor(.center, for: .alignment)
+                    .background(Look.canvas.ignoresSafeArea())
                 }
             } else {
                 ZStack {
