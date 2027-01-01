@@ -44,61 +44,6 @@ struct Hat: View {
     private struct Wide: ViewModifier { func body(content: Content) -> some View { GeometryReader { g in content.frame(width: g.size.width * 1.6, height: g.size.width * 1.6).offset(x: -0.3 * g.size.width, y: -0.45 * g.size.width) } } }
 }
 
-struct HolidayCorner: View {
-    var body: some View {
-        HolidayGreeting().frame(width: 174)
-            .padding(.leading, 18).padding(.top, 80)
-            .allowsHitTesting(false)
-    }
-}
-
-struct HolidayGreeting: View {
-    @Environment(\.accessibilityReduceMotion) private var reduce
-    @Environment(\.scenePhase) private var scene
-    var body: some View {
-        let still = reduce || scene != .active || Economy.shared.calm || Store.shared.power == .low
-        TimelineView(.animation(minimumInterval: 0.05, paused: still)) { context in
-            let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 6)
-            ZStack(alignment: .top) {
-                Garland(moving: !still).frame(height: 34)
-                HStack(spacing: 4) {
-                    ForEach(Array(tr("С Новым \(2027) годом!").split(separator: " ").enumerated()), id: \.offset) { part in
-                        let progress = still ? 1 : min(1, max(0, (phase - Double(part.offset) * 0.13) * 3))
-                        Text(String(part.element))
-                            .opacity(0.35 + 0.65 * progress)
-                            .offset(y: (1 - progress) * 5)
-                    }
-                }
-                .font(.semi(14)).lineLimit(1).minimumScaleFactor(0.65)
-                .foregroundStyle(.white).shadow(color: .black, radius: 4)
-                .padding(.top, 34)
-            }.frame(height: 58)
-        }.allowsHitTesting(false)
-    }
-}
-
-private struct Garland: View {
-    let moving: Bool
-    private static let colours = [0xFF5A5F, 0xFFC94D, 0x4CD787, 0x5AA9FF, 0xFF8FC8].map { Color(hex: $0) }
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 20, paused: !moving)) { c in
-            let t = moving ? c.date.timeIntervalSinceReferenceDate : 0
-            Canvas { g, size in
-                func y(_ x: Double) -> Double { let u = (x / size.width * 2).truncatingRemainder(dividingBy: 1); return 5 + 9 * 4 * u * (1 - u) }
-                var wire = Path()
-                for i in 0...60 { let x = size.width * Double(i) / 60, p = CGPoint(x: x, y: i == 60 ? 5 : y(x)); i == 0 ? wire.move(to: p) : wire.addLine(to: p) }
-                g.stroke(wire, with: .color(.white.opacity(0.28)), lineWidth: 1.2)
-                for i in 0..<8 {
-                    let x = size.width * (Double(i) + 0.5) / 8, at = CGPoint(x: x, y: y(x) + 7), c = Garland.colours[i % 5]
-                    let light = moving ? 0.55 + 0.45 * sin(t * 2.1 - Double(i) * 0.95) : 0.85
-                    g.fill(Path(ellipseIn: CGRect(x: at.x - 13, y: at.y - 13, width: 26, height: 26)), with: .radialGradient(Gradient(colors: [c.opacity(0.5 * max(0, light)), .clear]), center: at, startRadius: 1, endRadius: 13))
-                    g.fill(Path(roundedRect: CGRect(x: at.x - 1.8, y: at.y - 8, width: 3.6, height: 4), cornerRadius: 1), with: .color(.white.opacity(0.4)))
-                    g.fill(Path(ellipseIn: CGRect(x: at.x - 3.8, y: at.y - 4.6, width: 7.6, height: 10)), with: .color(c.mix(with: .black, by: 0.45 * (1 - max(0, light)))))
-                }
-            }
-        }.accessibilityHidden(true)
-    }
-}
 struct BrandMark: View {
     let icon: AppIcon
     var body: some View {

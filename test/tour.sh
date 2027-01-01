@@ -5,7 +5,6 @@
 set -o pipefail
 kind=$1
 if [ "$kind" = new ] && git log -1 --pretty=%B | grep -Fq '[studio]'; then kind=studio; fi
-if [ "$kind" = new ] && git log -1 --pretty=%B | grep -Fq '[holiday]'; then kind=holiday; fi
 xcodebuild -project MEF.xcodeproj -scheme MEF -configuration Release -sdk iphonesimulator \
   -destination 'generic/platform=iOS Simulator' -derivedDataPath sim ONLY_ACTIVE_ARCH=YES ARCHS=arm64 build > sim.log 2>&1 || { grep error: sim.log; exit 1; }
 id=$(xcrun simctl list devices available | grep -E "iPhone 17 Pro \(" | head -1 | grep -oE "[0-9A-F-]{36}")
@@ -14,7 +13,7 @@ xcrun simctl install "$id" sim/Build/Products/Release-iphonesimulator/MEF.app
 mkdir -p shots flags
 if [ "$kind" = site ]; then xcrun simctl status_bar "$id" override --time 9:41 --batteryState discharging --batteryLevel 100 --wifiBars 3 --cellularBars 4; fi
 # the first launch fetches newer search code, the second one runs it
-if [ "$kind" != studio ] && [ "$kind" != holiday ]; then xcrun simctl launch "$id" win.mefmajor.mef.ios && sleep $([ "$kind" = 1 ] && echo 26 || echo 8) && xcrun simctl terminate "$id" win.mefmajor.mef.ios; fi
+if [ "$kind" != studio ]; then xcrun simctl launch "$id" win.mefmajor.mef.ios && sleep $([ "$kind" = 1 ] && echo 26 || echo 8) && xcrun simctl terminate "$id" win.mefmajor.mef.ios; fi
 if [ "$2" = film ]; then xcrun simctl io "$id" recordVideo --codec=hevc --force film.mp4 & film=$!; sleep 2; fi
 # like on the phone: no compiler inside JavaScriptCore
 (SIMCTL_CHILD_MEF_FLAGS="$PWD/flags" SIMCTL_CHILD_MEF_STREAM="$PWD/test/stream.m4a" SIMCTL_CHILD_MEF_TOUR=$kind SIMCTL_CHILD_MEF_WAIT=$([ "$2" = trace ] && echo 1 || echo 0) SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl launch --console-pty "$id" win.mefmajor.mef.ios 2>&1 || true) | while IFS= read -r line; do

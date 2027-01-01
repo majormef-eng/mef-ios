@@ -152,12 +152,6 @@ enum Page: Hashable {
                 .tint(store.accent)
                 .preferredColorScheme(.dark)
                 .overlay { LiveAccent() }
-                .overlay(alignment: .topLeading) {
-                    if opened && store.powerAsked && store.onboarded && store.winter &&
-                        Router.shared.tab == .home && Router.shared.home.isEmpty && !Router.shared.player {
-                        HolidayCorner()
-                    }
-                }
                 .overlay { SwitcherMark().ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true) }
                 .task { Images.shared.limit(store.cacheLimit); Player.shared.prepare(); await store.start() }
                 #if targetEnvironment(simulator)

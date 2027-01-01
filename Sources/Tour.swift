@@ -39,7 +39,6 @@ import SwiftUI
             "GET admin/artists": JSON([["artist": face, "people": [person("lesha", 1), person("nastya", 2)]]]),
             "GET artists/\(star.artistId)/studio": JSON(["artist": ["id": star.artistId, "name": star.artist, "cover": star.cover, "avatar": chart[13].cover, "banner": chart[20].cover, "bio": "Пишу музыку дома."], "own": [chart[2].body, Track(local: "mef:11111111-1111-1111-1111-111111111111", title: "Новая песня", artist: star.artist, cover: chart[13].cover, durationMs: 150_000).body], "hidden": [chart[17].body], "stats": ["likes": 128, "plays": 54210, "listeners": 3120]]),
         ]
-        await shot("n02-year", 2)
         pull(0)
         router.home = [.artist(star.artistId, star.artist, "")]; await shot("n03-artist", 6)
         store.many = Many(tracks: chart); await shot("n03b-many"); store.many = nil
@@ -64,21 +63,16 @@ import SwiftUI
         Lang.shared.use("ru")
     }
     // [new] [studio] in a CI commit exercises the new views offline with synthetic metadata.
-    static let holiday = ProcessInfo.processInfo.environment["MEF_TOUR"] == "holiday"
-    static let studio = holiday || ProcessInfo.processInfo.environment["MEF_TOUR"] == "studio"
+    static let studio = ProcessInfo.processInfo.environment["MEF_TOUR"] == "studio"
     struct StudioScreens: View {
         var body: some View {
             ZStack {
                 Look.canvas.ignoresSafeArea()
-                if Tour.holiday {
-                    HolidayCorner().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                } else {
-                    switch Tour.words.stage {
-                    case 1: WaveSettings()
-                    case 4: NavigationStack { ListeningHistory() }
-                    case 5: ScrollView { VStack(spacing:20) { ExtraSettings(); ModelColor(); SupportPane() }.padding(Look.side) }
-                    default: EmptyView()
-                    }
+                switch Tour.words.stage {
+                case 1: WaveSettings()
+                case 4: NavigationStack { ListeningHistory() }
+                case 5: ScrollView { VStack(spacing:20) { ExtraSettings(); ModelColor(); SupportPane() }.padding(Look.side) }
+                default: EmptyView()
                 }
             }
         }
@@ -111,15 +105,7 @@ import SwiftUI
     static func run() async {
         guard let kind = ProcessInfo.processInfo.environment["MEF_TOUR"] else { return }
         let path = ProcessInfo.processInfo.environment["MEF_STREAM"] ?? ""
-        if kind == "holiday" {
-            Store.shared.onboarded = true
-            Store.shared.powerAsked = true
-            Store.shared.winterOn = true
-            Lang.shared.use("ru")
-            Router.shared.tab = .home
-            try? await Task.sleep(for: .seconds(5))
-            print("SHOT holiday-home"); fflush(stdout)
-        } else if studio { await checkStudio() } else if kind == "stream" { await stream(path) } else if kind == "note" { await sung(path) } else if kind == "move" { await move(path) } else if kind == "site" { await site(path) } else if kind == "new" { await fresh(path) } else { await look(path) }
+        if studio { await checkStudio() } else if kind == "stream" { await stream(path) } else if kind == "note" { await sung(path) } else if kind == "move" { await move(path) } else if kind == "site" { await site(path) } else if kind == "new" { await fresh(path) } else { await look(path) }
         print("TOUR DONE"); fflush(stdout)
     }
     /// what moves, one thing after another, while the screen is filmed; every motion says how even its frames came
