@@ -76,13 +76,12 @@ private struct Garland: View {
         TimelineView(.animation(minimumInterval: 1 / 20, paused: !moving)) { c in
             let t = moving ? c.date.timeIntervalSinceReferenceDate : 0
             Canvas { g, size in
-                // three bows of wire from edge to edge
-                func y(_ x: Double) -> Double { let u = (x / size.width * 3).truncatingRemainder(dividingBy: 1); return 5 + 15 * 4 * u * (1 - u) }
+                func y(_ x: Double) -> Double { let u = (x / size.width * 2).truncatingRemainder(dividingBy: 1); return 5 + 9 * 4 * u * (1 - u) }
                 var wire = Path()
                 for i in 0...60 { let x = size.width * Double(i) / 60, p = CGPoint(x: x, y: i == 60 ? 5 : y(x)); i == 0 ? wire.move(to: p) : wire.addLine(to: p) }
                 g.stroke(wire, with: .color(.white.opacity(0.28)), lineWidth: 1.2)
-                for i in 0..<13 {
-                    let x = size.width * (Double(i) + 0.5) / 13, at = CGPoint(x: x, y: y(x) + 7), c = Garland.colours[i % 5]
+                for i in 0..<8 {
+                    let x = size.width * (Double(i) + 0.5) / 8, at = CGPoint(x: x, y: y(x) + 7), c = Garland.colours[i % 5]
                     let light = moving ? 0.55 + 0.45 * sin(t * 2.1 - Double(i) * 0.95) : 0.85
                     g.fill(Path(ellipseIn: CGRect(x: at.x - 13, y: at.y - 13, width: 26, height: 26)), with: .radialGradient(Gradient(colors: [c.opacity(0.5 * max(0, light)), .clear]), center: at, startRadius: 1, endRadius: 13))
                     g.fill(Path(roundedRect: CGRect(x: at.x - 1.8, y: at.y - 8, width: 3.6, height: 4), cornerRadius: 1), with: .color(.white.opacity(0.4)))

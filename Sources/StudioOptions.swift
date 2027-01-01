@@ -150,8 +150,8 @@ struct Companion: View {
         .task(id:key) {
             sheet = nil
             guard ["fox","cat"].contains(key),
-                  let path = Bundle.main.url(forResource: key, withExtension: "webp", subdirectory: "gallery")
-                    ?? Bundle.main.url(forResource: key, withExtension: "webp") else { return }
+                  let path = Bundle.main.url(forResource: key, withExtension: "png", subdirectory: "gallery")
+                    ?? Bundle.main.url(forResource: key, withExtension: "png") else { return }
             let image = await Task.detached(priority:.utility) {
                 UIImage(contentsOfFile: path.path)?.cgImage
             }.value
@@ -174,11 +174,12 @@ struct BuddyOverlay: View {
         if !buddy.isEmpty || festive {
             GeometryReader { box in
                 let side: CGFloat = large ? 117 : 85
-                let x = right || festive ? box.size.width-side*0.5 : side*0.5
+                let greetingWidth = min(152, max(84, box.size.width - side - 40))
+                let x = festive ? 23 + greetingWidth + side*0.5 : right ? box.size.width-side*0.5 : side*0.5
                 let y = high ? side*0.5+49 : max(side*0.5,box.size.height-132-side*0.5)
                 if festive {
-                    HolidayGreeting().frame(width: 158)
-                        .position(x: buddy.isEmpty ? box.size.width-95 : x-side*0.5-82, y: y)
+                    HolidayGreeting().frame(width: greetingWidth)
+                        .position(x: 18 + greetingWidth*0.5, y: y)
                 }
                 if !buddy.isEmpty {
                     Companion(key:buddy,side:side,still:still).contentShape(.circle)

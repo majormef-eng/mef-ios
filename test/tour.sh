@@ -5,6 +5,7 @@
 set -o pipefail
 kind=$1
 if [ "$kind" = new ] && git log -1 --pretty=%B | grep -Fq '[studio]'; then kind=studio; fi
+if [ "$kind" = new ] && git log -1 --pretty=%B | grep -Fq '[holiday]'; then kind=holiday; fi
 xcodebuild -project MEF.xcodeproj -scheme MEF -configuration Release -sdk iphonesimulator \
   -destination 'generic/platform=iOS Simulator' -derivedDataPath sim ONLY_ACTIVE_ARCH=YES ARCHS=arm64 build > sim.log 2>&1 || { grep error: sim.log; exit 1; }
 id=$(xcrun simctl list devices available | grep -E "iPhone 17 Pro \(" | head -1 | grep -oE "[0-9A-F-]{36}")

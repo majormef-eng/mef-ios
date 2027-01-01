@@ -109,7 +109,16 @@ import SwiftUI
     static func run() async {
         guard let kind = ProcessInfo.processInfo.environment["MEF_TOUR"] else { return }
         let path = ProcessInfo.processInfo.environment["MEF_STREAM"] ?? ""
-        if studio { await checkStudio() } else if kind == "stream" { await stream(path) } else if kind == "note" { await sung(path) } else if kind == "move" { await move(path) } else if kind == "site" { await site(path) } else if kind == "new" { await fresh(path) } else { await look(path) }
+        if kind == "holiday" {
+            Store.shared.onboarded = true
+            Store.shared.powerAsked = true
+            Store.shared.winterOn = true
+            UserDefaults.standard.set("fox", forKey: "buddy")
+            Lang.shared.use("ru")
+            Router.shared.tab = .home
+            try? await Task.sleep(for: .seconds(5))
+            print("SHOT holiday-home"); fflush(stdout)
+        } else if studio { await checkStudio() } else if kind == "stream" { await stream(path) } else if kind == "note" { await sung(path) } else if kind == "move" { await move(path) } else if kind == "site" { await site(path) } else if kind == "new" { await fresh(path) } else { await look(path) }
         print("TOUR DONE"); fflush(stdout)
     }
     /// what moves, one thing after another, while the screen is filmed; every motion says how even its frames came
