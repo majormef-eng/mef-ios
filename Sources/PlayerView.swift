@@ -99,7 +99,7 @@ struct PlayerView: View {
             .accessibilityAction(.escape) { router.player = false }
             .sheet(isPresented: $room) { RoomView().presentationDetents([.medium, .tall]).sheetBack() }
             .sheet(isPresented: $tempoOpen) {
-                TempoSheet(tempo:$tempo).presentationDetents([.height(326)]).presentationDragIndicator(.visible).sheetBack()
+                ScrollView { TempoSheet(tempo:$tempo).padding(.vertical,24) }.presentationDetents([.height(478),.large]).presentationDragIndicator(.visible).sheetBack()
             }
             .sheet(isPresented: $sound) { NavigationStack { SoundView().containerBackground(.clear, for: .navigation).toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Готово")) { sound = false } } } }.presentationDetents([.tall]).sheetBack() }
             .trackSheet(inPlayer: true, extra: [
@@ -269,6 +269,8 @@ private func tempoLabel(_ value: Int) -> String {
     String(format: value % 100 == 0 ? "%.0f×" : value % 10 == 0 ? "%.1f×" : "%.2f×",Double(value)/100)
 }
 private struct TempoSheet: View {
+    @AppStorage("roomMix") private var roomMix = 0
+    @AppStorage("linkedTone") private var linkedTone = false
     @Binding var tempo: Int
     private var locked: Bool { Rooms.shared.room != nil }
     private let store = Store.shared
@@ -282,7 +284,7 @@ private struct TempoSheet: View {
             HStack {
                 Text(tr("Скорость")).font(.bold(26))
                 Spacer()
-                Button(tr("Сбросить")) { set(100) }.font(.semi(16)).foregroundStyle(store.accent).disabled(locked)
+                Button(tr("Сбросить")) { roomMix = 0; linkedTone = false; set(100) }.font(.semi(16)).foregroundStyle(store.accent).disabled(locked)
             }
             Text(tempoLabel(locked ? 100 : tempo)).font(.hero(52)).monospacedDigit()
                 .contentTransition(.numericText()).animation(.smooth(duration:0.14),value:tempo)
@@ -304,6 +306,13 @@ private struct TempoSheet: View {
                         .tint(store.accent).padding(14).background(.white.opacity(0.085),in:RoundedRectangle(cornerRadius:20))
                     HStack { Text("0.75×"); Spacer(); Text("1.5×") }.font(.body(12)).foregroundStyle(Look.soft)
                 }
+                VStack(spacing:8) {
+                    HStack { Text(tr("Реверберация")); Spacer(); Text("\(roomMix)%").monospacedDigit().foregroundStyle(Look.soft) }
+                    Slider(value:Binding(get:{ Double(roomMix) },set:{ roomMix = Int($0.rounded()) }),in:0...100)
+                    Toggle(tr("Тон вместе со скоростью"),isOn:$linkedTone)
+                }.font(.semi(16)).tint(store.accent)
+                .onChange(of:roomMix) { _, value in Processor.space.withLock { $0 = Float(value)/100 } }
+                .onChange(of:linkedTone) { _, _ in Player.shared.applyTone() }
             }
         }.padding(.horizontal,20).foregroundStyle(.white)
     }

@@ -563,6 +563,7 @@ private struct PlaybackOptions: View {
     @AppStorage("squareArt") private var square = false
     @State private var devices: [JSON] = []
     @State private var recap = JSON(nil)
+    @State private var chapter = 0
     @State private var revoke = ""
     @State private var error = false
     private func refresh(_ id: String = "") async {
@@ -585,6 +586,19 @@ private struct PlaybackOptions: View {
                 }
                 ForEach(devices.indices,id: \.self) { k in
                     let d = devices[k]
+                    if let song = Track(d["playback"]["track"]) {
+                        Button {
+                            Task {
+                                let source = d["id"].str
+                                await refresh()
+                                guard !error, let item = devices.first(where: { $0["id"].str == source }),
+                                      let current = Track(item["playback"]["track"]), Rooms.shared.room == nil else { return }
+                                Player.shared.play([current], offset: Double(item["playback"]["ms"].int)/1000)
+                            }
+                        } label: {
+                            Label(tr("Слушать")+" · "+song.title,systemImage:"play.fill").lineLimit(1)
+                        }
+                    }
                     HStack {
                         Image(systemName:d["name"].str == "Windows" ? "desktopcomputer" : "iphone")
                         VStack(alignment:.leading) {
@@ -600,8 +614,26 @@ private struct PlaybackOptions: View {
                 Divider()
                 Text("Твой \(recap["year"].str) · \(recap["minutes"].str) мин").font(.title2.bold())
                 let songs = Track.list(recap["tracks"])
-                ForEach(songs) { t in
-                    HStack { Cover(url:t.cover,corner:8).frame(width:44); Text(t.title+" · "+t.artist).lineLimit(1) }
+                if !songs.isEmpty {
+                    let k = chapter % songs.count
+                    let song = songs[k]
+                    Button {
+                        withAnimation(.easeInOut(duration:0.36)) { chapter += 1 }
+                    } label: {
+                        VStack(spacing:10) {
+                            HStack(spacing:4) {
+                                ForEach(songs.indices,id:\.self) { j in
+                                    Capsule().fill(Color.white.opacity(j <= k ? 1 : 0.22)).frame(height:3)
+                                }
+                            }
+                            Cover(url:song.cover,corner:18).frame(width:140,height:140)
+                            Text("#\(k+1)  "+song.title).font(.bold(22)).lineLimit(2)
+                            Text(song.artist).font(.medium(15)).foregroundStyle(Look.soft)
+                        }.padding(16).frame(maxWidth:.infinity)
+                        .background(LinearGradient(colors:[Store.shared.accent.opacity(0.2),.black.opacity(0.55)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:20))
+                        .id(k).transition(.scale(scale:0.94).combined(with:.opacity))
+                    }.buttonStyle(.plain)
+                    Button { Player.shared.play(songs,at:k) } label: { Label(tr("Слушать"),systemImage:"play.fill") }
                 }
             }
         }

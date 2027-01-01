@@ -204,6 +204,7 @@ private final class Decoder {
     func play() { wanted = true; if over { seek(0) } else if !waiting { clock.rate = speed } }
     func pause() { wanted = false; clock.rate = 0 }
     /// a touch faster or slower, in the same key
+    func tone(_ linked: Bool) { renderer.audioTimePitchAlgorithm = linked ? .varispeed : .timeDomain }
     func pace(_ v: Float) { speed = v; if clock.rate > 0 { clock.rate = v } }
     private var speed: Float = 1
     func seek(_ to: Double) {

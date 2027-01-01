@@ -19,7 +19,13 @@ import SwiftUI
             ownership = Task { @MainActor [weak self] in
                 var claim = true
                 while !Task.isCancelled, self?.playing == true, self?.rooms.room == nil {
-                    if let r = try? await API.shared.post("me/playback", ["claim":claim]) {
+                    var status: [String:Any] = ["claim":claim]
+                    if let player = self, let t = player.track, !t.isLocal {
+                        status["trackId"] = t.id
+                        status["positionMs"] = Int(min(86400,max(0,player.time))*1000)
+                        status["rate"] = player.buffering ? 0 : player.speed
+                    }
+                    if let r = try? await API.shared.post("me/playback", status) {
                         guard !Task.isCancelled, self?.rooms.room == nil else { return }
                         claim = false
                         if r["pause"].bool { self?.pause(); return }
@@ -70,6 +76,11 @@ import SwiftUI
     private func start() { if let flow { flow.play() } else { av.rate = speed } }
     var running: Bool { sounding }
     /// a touch faster or slower, for a room that has to stay together
+    private var linkedTone: Bool { rooms.room == nil && UserDefaults.standard.bool(forKey:"linkedTone") }
+    func applyTone() {
+        av.currentItem?.audioTimePitchAlgorithm = linkedTone ? .varispeed : .timeDomain
+        flow?.tone(linkedTone)
+    }
     func pace(_ v: Float) {
         guard abs(v - speed) > 0.002 else { return }
         speed = v
@@ -121,7 +132,7 @@ import SwiftUI
     // ---------- control
 
     private var autoRadio = false
-    func play(_ tracks: [Track], at i: Int = 0, wave: Bool = false, radio: Bool = false) {
+    func play(_ tracks: [Track], at i: Int = 0, wave: Bool = false, radio: Bool = false, offset: Double = 0) {
         guard tracks.indices.contains(i) else { return }
         if rooms.guest { return Store.shared.say(tr("Музыкой управляет ведущий комнаты")) }
         if rooms.room != nil, tracks[i].isLocal { return Store.shared.say(tr("Для комнаты выбери трек из каталога")) }
@@ -132,7 +143,7 @@ import SwiftUI
         } else { queue = tracks; index = i }
         isWave = wave; autoRadio = radio
         failures = 0
-        load()
+        load(at: max(0,offset))
     }
     func playWave() {
         if rooms.guest { return Store.shared.say(tr("Музыкой управляет ведущий комнаты")) }
@@ -329,6 +340,7 @@ import SwiftUI
     /// iOS's own player: files, and SoundCloud's mp3 while it arrives
     private func begin(_ asset: AVURLAsset, at from: Double, known: Bool = false) async throws {
         let item = AVPlayerItem(asset: asset)
+        item.audioTimePitchAlgorithm = linkedTone ? .varispeed : .timeDomain
         if let sound = try await asset.loadTracks(withMediaType: .audio).first { item.audioMix = Processor.mix(for: sound) }
         if !known || duration <= 0 {
             let real = (try? await asset.load(.duration))?.seconds ?? 0
@@ -350,6 +362,7 @@ import SwiftUI
         f.volume = volume
         f.onFail = { failure = $0 }
         flow = f
+        f.tone(linkedTone)
         f.pace(speed)
         duration = f.parts.seconds
         f.seek(from)

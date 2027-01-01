@@ -56,6 +56,24 @@ private struct Biquad {
 
 /// Sits inside the player and changes the samples on their way out. Lives on the audio thread.
 final class Processor {
+    static let space = OSAllocatedUnfairLock<Float>(initialState: Float(min(100,max(0,UserDefaults.standard.integer(forKey:"roomMix"))))/100)
+    private var echo = [Float]()
+    private var taps = [Int]()
+    private var head = [Int](repeating:0,count:8)
+    private var stride = 0
+    private var wet: Float = 0
+    private func diffuse(_ x: Float, _ ch: Int) -> Float {
+        let base = ch*stride
+        var sum: Float = 0
+        for k in 0..<4 {
+            let pos = base+k*stride/4+head[ch]%taps[k]
+            let tail = echo[pos]
+            echo[pos] = x + tail*(0.69-Float(k)*0.047)
+            sum += tail
+        }
+        head[ch] += 1
+        return x*(1-0.35*wet)+sum*(0.15*wet)
+    }
     static let shared = OSAllocatedUnfairLock<(version: Int, settings: SoundSettings)>(initialState: (0, SoundSettings()))
     private var rate = 44100.0
     private var built = -1
@@ -66,6 +84,9 @@ final class Processor {
 
     func prepare(_ format: AudioStreamBasicDescription) {
         rate = format.mSampleRate
+        taps = [0.0297,0.0371,0.0411,0.0437].map { max(1,Int($0*min(384000,rate))) }
+        stride = 4*taps[3]
+        echo = [Float](repeating:0,count:8*stride)
         built = -1
         for i in memory.indices { memory[i] = 0 }
     }
@@ -80,13 +101,18 @@ final class Processor {
     }
     func process(_ list: UnsafeMutableAudioBufferListPointer, _ frames: Int, watch: Bool = true) {
         rebuild()
-        if on {
+        if let value = Processor.space.withLockIfAvailable({ $0 }) {
+            if value == 0 && wet != 0 { for j in echo.indices { echo[j] = 0 } }
+            wet = value
+        }
+        let reverb = wet > 0 && stride > 0
+        if on || reverb {
             var channel = 0
             for b in list {
                 let step = Int(b.mNumberChannels)
                 guard let data = b.mData?.assumingMemoryBound(to: Float.self), step > 0 else { continue }
                 for c in 0..<step where channel < 8 {
-                    for (i, f) in filters.enumerated() {
+                    for (i, f) in filters.enumerated() where on {
                         let m = (i * 8 + channel) * 2
                         var z1 = memory[m], z2 = memory[m + 1]
                         for n in 0..<frames {
@@ -99,7 +125,8 @@ final class Processor {
                     }
                     // a soft limiter bends the peaks instead of cutting them
                     for n in 0..<frames {
-                        var x = data[n * step + c] * gain
+                        var x = data[n * step + c] * (on ? gain : 1)
+                        if reverb { x = diffuse(x.isFinite ? x : 0, channel) }
                         let a = abs(x)
                         if a > 0.85 { x = (0.85 + 0.15 * tanh((a - 0.85) / 0.15)) * (x < 0 ? -1 : 1) }
                         data[n * step + c] = x.isFinite ? x : 0

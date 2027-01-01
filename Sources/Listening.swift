@@ -78,13 +78,15 @@ struct WaveSettings: View {
                             }.buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : [])
                         }
                     }.padding(.horizontal,Look.side)
+                    title(tr("Жанр"))
+                    ChoiceStrip(items: [("pop","Поп"),("rap","Рэп и хип-хоп"),("rock","Рок"),("alt","Альтернатива"),("dance","Танцевальное")], value: $store.waveGenre, deselect: true)
                     title(tr("По языку"))
                     ChoiceStrip(items: SelectionOptions.languages, value: $store.waveLanguage, deselect: true)
                     title(tr("В стиле"))
                     if !styles.isEmpty { ChoiceStrip(items: styles.map { ($0,$0) }, value:$style, deselect:true) }
-                    TextField(tr("Исполнитель или жанр"),text:$style).padding(14).pane(16).padding(.horizontal,Look.side)
+                    TextField(tr("Артисты через запятую"),text:$style).padding(14).pane(16).padding(.horizontal,Look.side)
                     Button(tr("Сбросить")) {
-                        store.activity = ""; store.discovery = "balanced"; store.mood = ""; store.waveLanguage = ""; style = ""
+                        store.activity = ""; store.discovery = "balanced"; store.mood = ""; store.waveLanguage = ""; store.waveGenre = ""; style = ""
                     }.foregroundStyle(Look.soft).padding(9)
                     Button { keep(); Player.shared.playWave() } label: {
                         Label(tr("Собрать новую волну"),systemImage:"waveform").font(.semi(16)).foregroundStyle(.black)

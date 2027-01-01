@@ -14,6 +14,7 @@ import SwiftUI
     var homeLists = UserDefaults.standard.bool(forKey: "homeLists") { didSet { defaults.set(homeLists, forKey:"homeLists") } }
     var activity = UserDefaults.standard.string(forKey: "waveActivity") ?? "" { didSet { defaults.set(activity, forKey:"waveActivity") } }
     var mood = UserDefaults.standard.string(forKey: "waveMood") ?? "" { didSet { defaults.set(mood, forKey:"waveMood") } }
+    var waveGenre = UserDefaults.standard.string(forKey: "waveGenre") ?? "" { didSet { defaults.set(waveGenre, forKey:"waveGenre") } }
     var waveLanguage = UserDefaults.standard.string(forKey: "waveLanguage") ?? "" { didSet { defaults.set(waveLanguage, forKey:"waveLanguage") } }
     var user: User?
     var likes: [Track] = [] { didSet { likedIds = Set(likes.map(\.id)) } }
@@ -223,7 +224,7 @@ import SwiftUI
     func wave(excluding: [String], style own: String? = nil) async throws -> [Track] {
         let style = own ?? self.style
         let revision = blockRevision
-        let o = try await api.get("wave", ["exclude": excluding.suffix(150).joined(separator: ","), "style": style, "discovery": discovery, "mood": mood, "activity": activity, "language": waveLanguage])
+        let o = try await api.get("wave", ["exclude": excluding.suffix(150).joined(separator: ","), "style": style, "discovery": discovery, "mood": mood, "activity": activity, "genre":waveGenre, "language": waveLanguage])
         let known = Set(excluding)
         var out = Track.list(o["tracks"]).filter { !known.contains($0.id) }
         if out.count < 12 && !o["strict"].bool {
