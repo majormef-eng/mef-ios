@@ -5,8 +5,8 @@ options:
   deploymentTarget: { iOS: "26.0" }
 settings:
   SWIFT_VERSION: "5.0"
-  MARKETING_VERSION: "2.5.7"
-  CURRENT_PROJECT_VERSION: "24"
+  MARKETING_VERSION: "2.5.8"
+  CURRENT_PROJECT_VERSION: "25"
 targets:
   MEF:
     type: application
@@ -19,8 +19,6 @@ targets:
       - path: Resources/engine/engine.js
         buildPhase: resources
       - path: Resources/engine/build.txt
-        buildPhase: resources
-      - path: Resources/gallery
         buildPhase: resources
       - path: Resources/lang
         buildPhase: resources

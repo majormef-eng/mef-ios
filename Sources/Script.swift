@@ -124,7 +124,6 @@ final class Script: NSObject, @unchecked Sendable {
             }
         }
         native.setObject(ready, forKeyedSubscript: "ready" as NSString)
-        native.setObject(nothing, forKeyedSubscript: "authChanged" as NSString)
         native.setObject(progress, forKeyedSubscript: "importProgress" as NSString)
         native.setObject(reply, forKeyedSubscript: "reply" as NSString)
         native.setObject(chunk, forKeyedSubscript: "chunk" as NSString)

@@ -110,7 +110,6 @@ import SwiftUI
             catch let e as APIError where e.status == 401 { forget() }
             catch {}
         }
-        Task { release = await EngineUpdate.release() }
         Task { await Edits.shared.look() }
         async let home: () = loadHome()
         async let library: () = loadLibrary()
@@ -153,7 +152,11 @@ import SwiftUI
     /// on every return to the app, but not more often than once in two minutes
     func resync() async { if Date.now.timeIntervalSince(synced) > 120 { await loadLibrary() } }
     /// a newer version of the app, if there is one
-    var release: EngineUpdate.Release?
+    var release = EngineUpdate.cachedRelease()
+    func checkRelease() async {
+        do { release = try await EngineUpdate.release() }
+        catch { }
+    }
     func refreshUser() async { if let me = try? await api.get("me") { user = User(me); keep("me", me) } }
 
     func keepStars() { keep("stars", JSON(stars.map(\.body))) }
@@ -270,7 +273,7 @@ import SwiftUI
         ["m4a.mef", "mp3.mef", "m4a", "mp3", "aac", "wav", "flac", "aif", "aiff", "caf", "m4b", "mp4"].map { folder.appending(path: fileName(id) + "." + $0) }.first { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
     }
     private var index: URL { Store.music.appending(path: "index.json") }
-    private func loadDownloads() {
+    func loadDownloads() {
         if let d = try? Data(contentsOf: localIndex), let saved = try? JSONDecoder().decode([Track].self, from: d) { locals = saved.filter { Store.file($0.id, in: Store.music) != nil } }
         guard let d = try? Data(contentsOf: index), let saved = try? JSONDecoder().decode([Track].self, from: d) else { return }
         downloads = saved.filter { Store.file($0.id, in: Store.music) != nil }

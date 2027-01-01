@@ -47,13 +47,26 @@ enum EngineUpdate {
 
     // ---------- the app itself
 
-    struct Release { var version: String, build: Int, notes: String }
+    struct Release { var version: String, build: Int, notes: String; var required: Bool }
     /// a newer app on the download page (publish.py)
-    static func release() async -> Release? {
-        guard let d = try? await get("version.json") else { return nil }
-        let v = JSON.parse(d)
+    static func cachedRelease() -> Release? {
+        guard let data = UserDefaults.standard.data(forKey: "requiredRelease") else { return nil }
+        let release = parseRelease(data)
+        return release?.required == true ? release : nil
+    }
+    static func release() async throws -> Release? {
+        let data = try await get("version.json")
+        guard JSON.parse(data)["build"].int > 0 else { throw APIError(message: tr("Нет файла")) }
+        let release = parseRelease(data)
+        UserDefaults.standard.set(release?.required == true ? data : nil, forKey: "requiredRelease")
+        return release
+    }
+    private static func parseRelease(_ data: Data) -> Release? {
+        let v = JSON.parse(data)
         let mine = Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") ?? 0
-        return v["build"].int > mine ? Release(version: v["version"].str, build: v["build"].int, notes: v["notes"].str) : nil
+        let build = v["build"].int, minimum = v["minimumBuild"].int
+        guard build > mine else { return nil }
+        return Release(version: v["version"].str, build: build, notes: v["notes"].str, required: minimum > mine && minimum <= build)
     }
     private static func get(_ name: String) async throws -> Data {
         var r = URLRequest(url: URL(string: source + name)!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)

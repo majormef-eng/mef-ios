@@ -84,6 +84,8 @@ enum Page: Hashable {
 @main struct MEFApp: App {
     private let store = Store.shared
     @State private var opened = false
+    @State private var updateDownloads = false
+    @Environment(\.scenePhase) private var scenePhase
     init() {
         #if targetEnvironment(simulator)
         if Tour.studio { return }
@@ -103,39 +105,84 @@ enum Page: Hashable {
         }
     }
     private var liveApp: some View {
-            ZStack {
-                Root()
+        Group {
+            if let release = store.release, release.required {
+                if updateDownloads {
+                    NavigationStack {
+                        ScrollView {
+                            let tracks = store.downloads
+                            if tracks.isEmpty { Text(tr("Загрузок нет")).padding() }
+                            TrackList(tracks: tracks, tap: { index in
+                                if Player.shared.track?.id == tracks[index].id && Player.shared.playing {
+                                    Player.shared.pause()
+                                } else { Player.shared.play(tracks, at: index) }
+                            })
+                        }
+                        .navigationTitle(tr("Загрузки"))
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) {
+                            Button(tr("Обновить")) { updateDownloads = false }
+                        } }
+                    }.task {
+                        store.loadDownloads()
+                        Player.shared.prepare()
+                    }
+                } else {
+                    VStack(spacing: 18) {
+                        Text(tr("Требуется обновление")).font(.hero(30))
+                        Text(tr("Вышла версия \(release.version)")).foregroundStyle(Look.soft)
+                        Link(tr("Скачать обновление"), destination: URL(string: "https://mef.mefmajor.win/iphone")!).main()
+                        Button(tr("Загрузки")) { updateDownloads = true }.soft()
+                    }.padding(28).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(.black)
+                }
+            } else {
+                ZStack {
+                    Root()
+                    #if targetEnvironment(simulator)
+                    if let t = Tour.words.track { LyricsView(track: t).background(Look.canvas) }
+                    if !Tour.words.quick.isEmpty { LyricStage(lines: Tour.words.quick, shift: 0, touch: {}).background(.black).zIndex(4) }
+                    if Tour.words.splash { Splash(hold: true) {}.zIndex(3) }
+                    #endif
+                    if !opened { Splash { opened = true }.zIndex(2) }
+                    if !store.onboarded { Onboarding().transition(.opacity) }
+                    else if !store.powerAsked, opened { PowerPage { store.powerAsked = true }.transition(.opacity).zIndex(1).onAppear { if UserDefaults.standard.object(forKey: "power") == nil, Power.fits != .high { Power.fits.use() } } }
+                }
+                .animation(.easeInOut(duration: 0.45), value: store.onboarded).animation(.easeInOut(duration: 0.45), value: store.powerAsked || !opened)
+                .tint(store.accent)
+                .preferredColorScheme(.dark)
+                .overlay { LiveAccent() }
+                .overlay(alignment: .topLeading) {
+                    if opened && store.powerAsked && store.onboarded && store.winter &&
+                        Router.shared.tab == .home && Router.shared.home.isEmpty && !Router.shared.player {
+                        HolidayCorner()
+                    }
+                }
+                .overlay { SwitcherMark().ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true) }
+                .task { Images.shared.limit(store.cacheLimit); Player.shared.prepare(); await store.start() }
                 #if targetEnvironment(simulator)
-                if let t = Tour.words.track { LyricsView(track: t).background(Look.canvas) }
-                if !Tour.words.quick.isEmpty { LyricStage(lines: Tour.words.quick, shift: 0, touch: {}).background(.black).zIndex(4) }
-                if Tour.words.splash { Splash(hold: true) {}.zIndex(3) }
+                .task { await Tour.run() }
                 #endif
-                if !opened { Splash { opened = true }.zIndex(2) }
-                if !store.onboarded { Onboarding().transition(.opacity) }
-                else if !store.powerAsked, opened { PowerPage { store.powerAsked = true }.transition(.opacity).zIndex(1).onAppear { if UserDefaults.standard.object(forKey: "power") == nil, Power.fits != .high { Power.fits.use() } } }
-            }
-            .animation(.easeInOut(duration: 0.45), value: store.onboarded).animation(.easeInOut(duration: 0.45), value: store.powerAsked || !opened)
-            .tint(store.accent)
-            .preferredColorScheme(.dark)
-            .overlay { LiveAccent() }
-            .overlay(alignment: .topLeading) {
-                if opened && store.powerAsked && store.onboarded && store.winter &&
-                    Router.shared.tab == .home && Router.shared.home.isEmpty && !Router.shared.player {
-                    HolidayCorner()
+                .environment(\.locale, Lang.shared.locale)
+                .onOpenURL { url in
+                    if url.isFileURL { Task { await store.importFiles([url]) } }
+                    // mef://playlist/<id>, from the page of a shared playlist
+                    else if url.scheme == "mef", url.host() == "track" { store.open(link: url.lastPathComponent) }
+                    else if url.scheme == "mef", url.host() == "playlist", UUID(uuidString: url.lastPathComponent) != nil { Router.shared.open(.playlist(url.lastPathComponent.lowercased(), "", "")) }
                 }
             }
-            .overlay { SwitcherMark().ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true) }
-            .task { Images.shared.limit(store.cacheLimit); Player.shared.prepare(); await store.start() }
-            #if targetEnvironment(simulator)
-            .task { await Tour.run() }
-            #endif
-            .environment(\.locale, Lang.shared.locale)
-            .onOpenURL { url in
-                if url.isFileURL { Task { await store.importFiles([url]) } }
-                // mef://playlist/<id>, from the page of a shared playlist
-                else if url.scheme == "mef", url.host() == "track" { store.open(link: url.lastPathComponent) }
-                else if url.scheme == "mef", url.host() == "playlist", UUID(uuidString: url.lastPathComponent) != nil { Router.shared.open(.playlist(url.lastPathComponent.lowercased(), "", "")) }
+        }
+        .preferredColorScheme(.dark)
+        .onChange(of: store.release?.required == true, initial: true) { _, required in
+            if required { Player.shared.pause() } else { updateDownloads = false }
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                await store.checkRelease()
+                try? await Task.sleep(for: .seconds(30))
             }
+        }
     }
 }
 

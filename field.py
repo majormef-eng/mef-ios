@@ -129,9 +129,6 @@ kt = 'package com.example.linerandroid\n\n/** Made by ios/field.py out of ios/fi
 (here / '../android/app/src/main/java/com/example/linerandroid/FieldShader.kt').write_text(kt, 'utf8', newline='\n')
 
 # Windows: the ocean in SkSL
-sk = ocean.replace('vec2', 'float2').replace('vec3', 'float3').replace('vec4', 'float4').replace('void main() {', 'half4 main(float2 xy) {\n  float2 vUv=float2(xy.x/uSize.x*2.0-1.0,1.0-xy.y/uSize.y*2.0);')
-sk = re.sub(r'o=float4\(c/\(1\.0\+c\*0\.25\)\*uSea,1\.0\);', 'return half4(half3(c/(1.0+c*0.25)*uSea),1.0);', sk)
-(here / '../windows/src/main/resources/ocean.sksl').write_text('// Made by ios/field.py out of ios/field.glsl: change it there.\nuniform float uTime;\nuniform float uBass;\nuniform float uSea;\nuniform float2 uSize;\nuniform float3 uBrand;\n' + sk, 'utf8', newline='\n')
 
 # Windows: the same lights and the same ocean in HLSL
 hl = re.sub(r'rot\(([^()]*)\)\*(\w+\.\w+)', r'mul(rot(\1),\2)', body)

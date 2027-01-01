@@ -30,7 +30,7 @@ status, got = read(name)
 if status != 200 or got != ipa.read_bytes():
     sys.exit("Файл не открывается по публичной ссылке, сайт не трогаю")
 
-data = {"version": version, "build": build, "url": f"{PUBLIC}/{name}", "size": ipa.stat().st_size, "notes": notes,
+data = {"version": version, "build": build, "minimumBuild": int(was["build"]) if was else 0, "url": f"{PUBLIC}/{name}", "size": ipa.stat().st_size, "notes": notes,
         "date": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
 out = HERE / "build/version.json"
 out.parent.mkdir(exist_ok=True)
