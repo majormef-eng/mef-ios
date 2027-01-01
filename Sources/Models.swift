@@ -208,19 +208,23 @@ struct Lyrics {
                 LyricLine(id: i, start: l["t"].int, end: l["e"].int, text: l["text"].str,
                           words: l["words"].list.map { w in LyricWord(start: w["t"].int, end: w["e"].int, text: w["text"].str, letters: w["c"].list.map(\.int)) })
             }
-            let sung = lines.filter { $0.text.contains { $0.isLetter || $0.isNumber } }
             var previous = -1, previousEnd = -1
-            wordSync = !heard && o["sync"].str != "line" && !sung.isEmpty && sung.allSatisfy { line in
+            for index in lines.indices {
+                let line = lines[index]
                 let parts = line.text.split(whereSeparator: { $0.isWhitespace }).map(String.init)
-                guard line.words.map({ $0.text }) == parts else { return false }
-                for word in line.words {
-                    // The aligner gives even a short syllable a minimum duration of 60 ms.
-                    guard word.start > previous, word.end > word.start,
-                          word.end > previousEnd, word.start >= previousEnd - 60 else { return false }
-                    previous = word.start
-                    previousEnd = word.end
-                }
-                return true
+                var start = previous, end = previousEnd
+                let valid = !heard && o["sync"].str != "line" && line.text.contains { $0.isLetter || $0.isNumber }
+                    && line.words.map(\.text) == parts && line.words.allSatisfy { word in
+                        guard word.start > start, word.end > word.start, word.end > end, word.start >= end - 60 else { return false }
+                        start = word.start
+                        end = word.end
+                        return true
+                    }
+                if valid {
+                    previous = start
+                    previousEnd = end
+                    wordSync = true
+                } else { lines[index].words = [] }
             }
             if byLine.isEmpty {
                 byLine = lines.map { line in

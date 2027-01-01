@@ -97,7 +97,8 @@ import SwiftUI
         let a: [String:Any] = ["t":0,"e":500,"text":"альфа"], b: [String:Any] = ["t":600,"e":900,"text":"бета"]
         let good = Lyrics(JSON(["sync":"word","words":[a.merging(["words":[a]]) { x, _ in x },b.merging(["words":[b]]) { x, _ in x }]] as [String:Any]))
         let mixed = Lyrics(JSON(["sync":"word","words":[a.merging(["words":[a]]) { x, _ in x },b]] as [String:Any]))
-        precondition(good.wordSync && !mixed.wordSync && mixed.lines.count == 2 && mixed.lines.allSatisfy { $0.words.isEmpty })
+        precondition(good.wordSync && mixed.wordSync && mixed.lines.count == 2 &&
+            mixed.lines[0].words.count == 1 && mixed.lines[1].words.isEmpty)
         let rows: [[String:Any]] = (1...6).map { i in
             ["id":"test\(i)", "title":"Проверка \(i)", "artist":"MEF", "day":i<4 ? "2026-12-30" : "2026-12-29", "plays": i]
         }
