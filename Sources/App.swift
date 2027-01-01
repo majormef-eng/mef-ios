@@ -117,7 +117,13 @@ enum Page: Hashable {
             .animation(.easeInOut(duration: 0.45), value: store.onboarded).animation(.easeInOut(duration: 0.45), value: store.powerAsked || !opened)
             .tint(store.accent)
             .preferredColorScheme(.dark)
-            .overlay { LiveAccent(); if opened && store.powerAsked && store.onboarded { BuddyOverlay(festive: store.winter && Router.shared.tab == .home && Router.shared.home.isEmpty && !Router.shared.player) } }
+            .overlay { LiveAccent() }
+            .overlay(alignment: .topLeading) {
+                if opened && store.powerAsked && store.onboarded && store.winter &&
+                    Router.shared.tab == .home && Router.shared.home.isEmpty && !Router.shared.player {
+                    HolidayCorner()
+                }
+            }
             .overlay { SwitcherMark().ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true) }
             .task { Images.shared.limit(store.cacheLimit); Player.shared.prepare(); await store.start() }
             #if targetEnvironment(simulator)

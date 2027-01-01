@@ -44,6 +44,14 @@ struct Hat: View {
     private struct Wide: ViewModifier { func body(content: Content) -> some View { GeometryReader { g in content.frame(width: g.size.width * 1.6, height: g.size.width * 1.6).offset(x: -0.3 * g.size.width, y: -0.45 * g.size.width) } } }
 }
 
+struct HolidayCorner: View {
+    var body: some View {
+        HolidayGreeting().frame(width: 174)
+            .padding(.leading, 18).padding(.top, 80)
+            .allowsHitTesting(false)
+    }
+}
+
 struct HolidayGreeting: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.scenePhase) private var scene

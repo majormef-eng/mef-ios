@@ -21,7 +21,6 @@ targets:
       - path: Resources/engine/build.txt
         buildPhase: resources
       - path: Resources/gallery
-        type: folder
         buildPhase: resources
       - path: Resources/lang
         buildPhase: resources

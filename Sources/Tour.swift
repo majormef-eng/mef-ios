@@ -71,11 +71,10 @@ import SwiftUI
             ZStack {
                 Look.canvas.ignoresSafeArea()
                 if Tour.holiday {
-                    BuddyOverlay(festive: true)
+                    HolidayCorner().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 } else {
                     switch Tour.words.stage {
                     case 1: WaveSettings()
-                    case 2, 3: NavigationStack { ExperimentalView() }
                     case 4: NavigationStack { ListeningHistory() }
                     case 5: ScrollView { VStack(spacing:20) { ExtraSettings(); ModelColor(); SupportPane() }.padding(Look.side) }
                     default: EmptyView()
@@ -105,9 +104,6 @@ import SwiftUI
         answers = ["GET wave/styles":JSON([Any]()),"GET me/history/days":JSON(["tracks":rows]),
                    "GET support":JSON(["items":[["id":"boosty","url":"https://boosty.to/"],["id":"donationalerts","url":"https://www.donationalerts.com/"]]])]
         await show(1,"studio-wave")
-        await show(2,"studio-fox")
-        UserDefaults.standard.set("cat", forKey:"buddy")
-        await show(3,"studio-cat")
         await show(4,"studio-history")
         await show(5,"studio-settings")
     }
@@ -118,7 +114,6 @@ import SwiftUI
             Store.shared.onboarded = true
             Store.shared.powerAsked = true
             Store.shared.winterOn = true
-            UserDefaults.standard.set("fox", forKey: "buddy")
             Lang.shared.use("ru")
             Router.shared.tab = .home
             try? await Task.sleep(for: .seconds(5))
