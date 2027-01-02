@@ -79,6 +79,17 @@ struct ProfileView: View {
     }
     @ViewBuilder private func module(_ m: JSON) -> some View {
         switch m["type"].str {
+        case "profile_song":
+            Heading(tr("Любимый трек"))
+            TrackList(tracks: Track.list(m["tracks"]))
+            if p?["isOwner"].bool == true {
+                Button(tr("Открепить")) {
+                    store.attempt {
+                        _ = try await API.shared.post("me/profile-song", ["track": NSNull()])
+                        await load()
+                    }
+                }.padding(12)
+            }
         case "top_tracks": Heading(tr("Топ треков за месяц")); TrackList(tracks: Array(Track.list(m["tracks"]).prefix(8)), ranked: true)
         case "top_artists":
             Heading(tr("Любимые исполнители"))

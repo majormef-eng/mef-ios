@@ -62,7 +62,6 @@ import SwiftUI
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
     @ObservationIgnored private var failures = 0
     @ObservationIgnored private var listened = 0.0
-    @ObservationIgnored private var extending = false
     @ObservationIgnored private var resumeAfterCall = false
     @ObservationIgnored private var artwork: (String, MPMediaItemArtwork)?
     @ObservationIgnored private var pass = Pass()
@@ -86,7 +85,7 @@ import SwiftUI
         speed = v
         if let flow { flow.pace(v) } else if av.rate > 0 { av.rate = v }
     }
-    @ObservationIgnored private var speed: Float = Float(max(75,min(150,UserDefaults.standard.object(forKey: "tempo") as? Int ?? 100))) / 100
+    @ObservationIgnored private(set) var speed: Float = Float(max(75,min(150,UserDefaults.standard.object(forKey: "tempo") as? Int ?? 100))) / 100
     private func halt() { av.pause(); flow?.pause() }
 
     private init() {
@@ -132,7 +131,8 @@ import SwiftUI
     // ---------- control
 
     private var autoRadio = false
-    func play(_ tracks: [Track], at i: Int = 0, wave: Bool = false, radio: Bool = false, offset: Double = 0) {
+    private var follow: String?
+    func play(_ tracks: [Track], at i: Int = 0, wave: Bool = false, radio: Bool = false, offset: Double = 0, follow: String? = nil) {
         guard tracks.indices.contains(i) else { return }
         if rooms.guest { return Store.shared.say(tr("Музыкой управляет ведущий комнаты")) }
         if rooms.room != nil, tracks[i].isLocal { return Store.shared.say(tr("Для комнаты выбери трек из каталога")) }
@@ -141,7 +141,7 @@ import SwiftUI
             queue = [tracks[i]] + tracks.enumerated().filter { $0.offset != i }.map(\.element).shuffled()
             index = 0
         } else { queue = tracks; index = i }
-        isWave = wave; autoRadio = radio
+        isWave = wave; autoRadio = radio; self.follow = follow
         failures = 0
         load(at: max(0,offset))
     }
@@ -233,7 +233,7 @@ import SwiftUI
     }
     func roomLoad(_ t: Track, at: Double, play: Bool) {
         report(completed: false)
-        queue = [t]; index = 0; isWave = false; repeating = .off
+        queue = [t]; index = 0; isWave = false; follow = nil; repeating = .off
         load(at: at, play: play)
     }
 
@@ -293,6 +293,11 @@ import SwiftUI
         loadTask = Task {
             defer { if !Task.isCancelled { pass.end() } }
             do {
+                if rooms.room == nil, !t.isLocal,
+                   let id = UserDefaults.standard.string(forKey: Store.shared.replacementKey(t)),
+                   let url = Store.file(id,in:Store.music) {
+                    try await begin(AVURLAsset(url:url),at:from)
+                } else {
                 switch whole ? .file(try await entire(t)) : try await open(t) {
                 case .file(let f): try await begin(Vault.asset(f), at: from)
                 case .stream(let s) where s.target.pathExtension == "m4a":
@@ -305,6 +310,7 @@ import SwiftUI
                 case .stream(let s):
                     s.want(.whole)
                     try await begin(s.item(), at: from, known: true)
+                }
                 }
                 if Task.isCancelled { return }
                 Log.add("sounds \(t.id) after \(Int(Date.now.timeIntervalSince(born) * 1000)) ms")
@@ -445,10 +451,12 @@ import SwiftUI
         let near = Set(queue.dropFirst(index).prefix(4).map(\.id))
         for (id, s) in streams where !near.contains(id) { s.close(); streams[id] = nil }
         aheadTask = Task {
-            if isWave, !extending, queue.count - index <= 5 {
-                extending = true
-                if let more = try? await Store.shared.wave(excluding: queue.map(\.id)), isWave { queue += more }
-                extending = false
+            if (isWave || follow != nil), rooms.room == nil, repeating == .off, queue.count - index <= 5 {
+                let snapshot = queue
+                if let more = try? await Store.shared.wave(excluding: snapshot.map(\.id), style: follow, continuation: follow != nil),
+                   !Task.isCancelled, rooms.room == nil, queue == snapshot {
+                    queue += more
+                }
             }
             if let t = track { _ = try? await file(t) }
             let plan = Economy.shared.preload

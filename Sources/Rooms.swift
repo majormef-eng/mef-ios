@@ -38,6 +38,15 @@ import SwiftUI
     @ObservationIgnored private(set) var off = 0.0
     private func credentials() -> [String: Any] { ["code": room?.code ?? "", "token": token] }
 
+    func invite(_ id: String) {
+        guard room?.host == true else { return }
+        var body = credentials()
+        body["userId"] = id
+        Store.shared.attempt {
+            _ = try await self.api.post("rooms/invite", body)
+            Store.shared.say(tr("Приглашение отправлено"))
+        }
+    }
     func enter(_ code: String? = nil) {
         guard !busy, room == nil else { return }
         busy = true

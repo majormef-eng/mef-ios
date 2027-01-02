@@ -70,12 +70,12 @@ struct HomeView: View {
         if store.user != nil, !store.mixes.isEmpty {
             Heading(tr("Для тебя"), page: .picks).cascade(1)
             Shelf(items: store.mixes) { m in
+                let number = (store.mixes.firstIndex { $0.id == m.id } ?? 0) + 1
                 NavigationLink(value: Page.mix(m.id, m.title, m.cover)) {
-                    Pick(cover: m.cover, mix: true) {
+                    Pick(cover: m.cover, mix: number) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(tr("Микс")).font(.body(12.5)).foregroundStyle(.white.opacity(0.72))
-                            Text(m.title).font(.bold(18)).tracking(-0.45).lineLimit(1)
-                            if !m.names.isEmpty { Text(m.names).font(.body(12.5)).foregroundStyle(.white.opacity(0.72)).lineLimit(2).multilineTextAlignment(.leading) }
+                            Text("Daily Mix \(number)").font(.bold(18)).tracking(-0.45).lineLimit(1)
+                            Text([m.title, m.names].filter { !$0.isEmpty }.joined(separator: ", ")).font(.body(12.5)).foregroundStyle(.white.opacity(0.72)).lineLimit(1)
                         }
                     }
                 }.buttonStyle(Press())
@@ -168,7 +168,7 @@ struct MixView: View {
     @State private var error: String?
     @State private var run = 0
     var body: some View {
-        TrackPage(title: title, icon: "waveform", cover: cover, note: tr("Микс"), tracks: tracks, failed: error, retry: { error = nil; run += 1 })
+        TrackPage(title: title, icon: "waveform", cover: cover, note: tr("Микс"), tracks: tracks, mixStyle: id, failed: error, retry: { error = nil; run += 1 })
             .task(id: run) {
                 guard tracks == nil else { return }
                 do { let t = try await Store.shared.wave(excluding: [], style: id); withAnimation(.easeOut(duration: 0.25)) { tracks = t } }
@@ -215,6 +215,13 @@ struct SearchView: View {
             var seen = Set<String>()
             new.tracks = (Array(answer.tracks.prefix(4)) + new.tracks).filter { seen.insert($0.id).inserted }
         }
+        let query = asked.lowercased()
+        func rank(_ t: Track) -> Int {
+            let name = t.title.lowercased(), artist = t.artist.lowercased()
+            guard name == query || artist + " " + name == query || name + " " + artist == query else { return 2 }
+            return t.albumId.isEmpty || t.artistId.isEmpty ? 1 : 0
+        }
+        new.tracks.sort { rank($0) < rank($1) }
         shown = asked
         // the same answer again: nothing on the page moves
         if new.tracks.map(\.id) == tracks.map(\.id), new.albums.map(\.id) == albums.map(\.id), new.artists.map(\.id) == artists.map(\.id), new.playlists.map(\.id) == playlists.map(\.id) { return }
@@ -330,13 +337,13 @@ struct SearchView: View {
                 switch part {
                 case .all: VStack(spacing: 0) {
                     top
-                    if !tracks.isEmpty { Heading(tr("Треки")); TrackList(tracks: Array(tracks.prefix(5)), tap: { play(tracks, $0) }) }
+                    if !tracks.isEmpty { Heading(tr("Треки")); TrackList(tracks: Array(tracks.prefix(5)), quickLike: true, tap: { play(tracks, $0) }) }
                     if !albums.isEmpty { Heading(tr("Альбомы")); Shelf(items: albums) { a in Button { open(a, artist: false) } label: { Card(title: a.title, note: a.artist, cover: a.cover, side: 148) }.buttonStyle(Press()) } }
                     if artists.count > 1 { Heading(tr("Исполнители")); Shelf(items: artists) { a in Button { open(a, artist: true) } label: { Card(title: a.title, note: "", cover: a.cover, side: 112, round: true) }.buttonStyle(Press()) } }
                     if !playlists.isEmpty { Heading(tr("Плейлисты")); Shelf(items: playlists) { p in Button { open(p) } label: { Card(title: p.title, note: p.owner, cover: p.cover, side: 148) }.buttonStyle(Press()) } }
-                    if tracks.count > 5 { Heading(tr("Ещё треки")); TrackList(tracks: Array(tracks.dropFirst(5)), tap: { play(tracks, $0 + 5) }) }
+                    if tracks.count > 5 { Heading(tr("Ещё треки")); TrackList(tracks: Array(tracks.dropFirst(5)), quickLike: true, tap: { play(tracks, $0 + 5) }) }
                     }.transition(.opacity)
-                case .tracks: TrackList(tracks: tracks, tap: { play(tracks, $0) }).transition(.opacity)
+                case .tracks: TrackList(tracks: tracks, quickLike: true, tap: { play(tracks, $0) }).transition(.opacity)
                 case .albums: VStack(spacing: 0) { ForEach(albums) { a in Button { open(a, artist: false) } label: { line(a, a.artist) }.buttonStyle(RowPress()) } }.transition(.opacity)
                 case .playlists: Group { if playlists.isEmpty { Notice(icon: "music.note.list", title: tr("Плейлистов не нашлось"), text: tr("Здесь видны плейлисты, открытые для всех.")) } else { VStack(spacing: 0) { ForEach(playlists) { p in Button { open(p) } label: { row(p.cover, p.title, p.owner + ", " + plural(p.count, "трек", "трека", "треков")) }.buttonStyle(RowPress()) } } } }.transition(.opacity)
                 case .artists: VStack(spacing: 0) { ForEach(artists) { a in Button { open(a, artist: true) } label: { line(a, tr("Исполнитель"), round: true) }.buttonStyle(RowPress()) } }.transition(.opacity)
@@ -575,6 +582,8 @@ struct TrackPage: View {
     var note = ""
     /// nil while they are on their way
     let tracks: [Track]?
+    var mixStyle: String?
+    private var follow: String? { mixStyle ?? (playlist == nil ? nil : "") }
     var ranked = false
     var bare = false
     var failed: String?
@@ -596,7 +605,7 @@ struct TrackPage: View {
     @State private var filter = ""
     @State private var finding = false
     @State private var picking = false
-    enum Order: String, CaseIterable { case own = "Как в списке", title = "По названию", artist = "По исполнителю", length = "По длительности" }
+    enum Order: String, CaseIterable { case own = "Как в списке", newest = "Сначала новые", title = "По названию", artist = "По исполнителю", length = "По длительности" }
     @State private var order = Order.own
     @FocusState private var typing: Bool
     private let player = Player.shared
@@ -628,7 +637,7 @@ struct TrackPage: View {
                     if let failed, tracks == nil { Notice(icon: "wifi.slash", title: tr("Не загрузилось"), text: failed, retry: retry).transition(.opacity) }
                     else if tracks == nil { Waiting(rows: 8, bare: bare, ranked: ranked).transition(.opacity) }
                     else if list.isEmpty { Notice(icon: "plus.circle", title: tr("Здесь пока пусто"), text: local ? tr("Добавь музыку из приложения «Файлы»: MP3, M4A, FLAC или WAV.") : tr("Треки появятся, когда ты их добавишь.")).transition(.opacity) }
-                    else { TrackList(tracks: shown, ranked: ranked, bare: bare, album: bare ? artist ?? "" : "", remove: remove, removable: removable).id(order).transition(.opacity) }
+                    else { TrackList(tracks: shown, ranked: ranked, bare: bare, album: bare ? artist ?? "" : "", remove: remove, removable: removable, tap: { player.play(shown, at: $0, follow: follow) }).id(order).transition(.opacity) }
                 }.padding(.top, 10)
             }.padding(.bottom, 32)
         }
@@ -669,6 +678,7 @@ struct TrackPage: View {
     private func sorted(_ list: [Track]) -> [Track] {
         switch order {
         case .own: list
+        case .newest: Array(list.reversed())
         case .title: list.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         case .artist: list.sorted { $0.artist.localizedStandardCompare($1.artist) == .orderedAscending }
         case .length: list.sorted { $0.durationMs < $1.durationMs }
@@ -723,7 +733,7 @@ struct TrackPage: View {
                     else if p.saved { Sign(icon: "checkmark.circle.fill", name: tr("Сохранено"), on: true) { keep(p) } }
                 }
                 if !ranked, tracks == nil || list.count > 3 {
-                    Menu { Picker(tr("Порядок"), selection: $order.animation(.smooth(duration: 0.35))) { ForEach(Order.allCases, id: \.self) { Text(said($0.rawValue)).tag($0) } } } label: {
+                    Menu { Picker(tr("Порядок"), selection: $order.animation(.smooth(duration: 0.35))) { ForEach(Order.allCases.filter { $0 != .newest || playlist != nil }, id: \.self) { Text(categories && $0 == .own ? tr("Сначала новые") : said($0.rawValue)).tag($0) } } } label: {
                         Image(systemName: "arrow.up.arrow.down").font(.system(size: 19)).foregroundStyle(order == .own ? .white.opacity(0.82) : Store.shared.accent).frame(width: 46, height: 48).contentShape(.rect)
                     }.accessibilityLabel(tr("Порядок треков"))
                 }
@@ -745,8 +755,8 @@ struct TrackPage: View {
                     } label: { Image(systemName: "ellipsis").font(.system(size: 19, weight: .semibold)).foregroundStyle(.white.opacity(0.82)).frame(width: 42, height: 48).contentShape(.rect) }.accessibilityLabel(tr("Ещё"))
                 }
                 Spacer(minLength: 0)
-                Sign(icon: "shuffle", name: tr("Перемешать")) { player.play(shown.shuffled()) }
-                PlayThese(tracks: shown).padding(.leading, 6)
+                Sign(icon: "shuffle", name: tr("Перемешать")) { player.play(shown.shuffled(), follow: follow) }
+                PlayThese(tracks: shown, follow: follow).padding(.leading, 6)
             }.padding(.leading, -11).padding(.top, 6).disabled(list.isEmpty && !local).opacity(list.isEmpty && tracks != nil && !local ? 0 : 1)
         }.foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -755,10 +765,11 @@ struct TrackPage: View {
 /// The round button of a list. It alone watches the player: a song that begins does not make the whole page again.
 private struct PlayThese: View {
     let tracks: [Track]
+    var follow: String?
     private let player = Player.shared
     /// what plays now was started here
     private var here: Bool { !player.isWave && !tracks.isEmpty && player.queue.first?.id == tracks.first?.id && player.queue.count == tracks.count }
-    var body: some View { let here = here; PlayRound(on: here && player.playing) { here ? player.toggle() : player.play(tracks) } }
+    var body: some View { let here = here; PlayRound(on: here && player.playing) { here ? player.toggle() : player.play(tracks, follow: follow) } }
 }
 
 /// The name in the bar once the large one has gone up. The page under it is not made again for that.

@@ -1,4 +1,5 @@
 import PhotosUI
+import UniformTypeIdentifiers
 import SwiftUI
 
 /// What the server changes in the catalog. The engine puts it into the lists and plays the right song by itself; here only what is
@@ -218,6 +219,7 @@ struct PeopleSheet: View {
 // ---------- «Трек с цензурой»
 
 struct CleanSheet: View {
+    @State private var selectingAudio = false
     let track: Track
     @State private var note = ""
     @State private var busy = false
@@ -232,6 +234,20 @@ struct CleanSheet: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(tr("Найти версию без цензуры")).font(.bold(22)).tracking(-0.5)
                 Text(tr("Сервер поищет её сам. Если не найдёт, заявку посмотрит человек.")).font(.body(15)).foregroundStyle(Look.soft).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Button(tr("Свой файл на этом устройстве")) { selectingAudio = true }
+                if UserDefaults.standard.string(forKey:store.replacementKey(track)) != nil {
+                    Button(tr("Сбросить")) {
+                        UserDefaults.standard.removeObject(forKey:store.replacementKey(track))
+                        store.cleaning = nil
+                    }
+                }
+            }.font(.medium(14)).foregroundStyle(store.accent)
+            .fileImporter(isPresented:$selectingAudio,allowedContentTypes:[.audio]) { result in
+                if let url = try? result.get() {
+                    Task { await store.importFiles([url],replacing:track); store.cleaning = nil }
+                }
             }
             TextField(tr("Комментарий, если нужен"), text: $note).font(.body(16)).padding(.horizontal, 16).frame(height: 50).pane(14)
             Button { send() } label: {

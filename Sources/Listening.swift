@@ -2,10 +2,10 @@ import SwiftUI
 
 enum SelectionOptions {
     static let moods = [("energy","Бодрое"), ("happy","Весёлое"), ("calm","Спокойное"), ("sad","Грустное")]
-    static let activity = [("wake","Просыпаюсь"),("road","В дороге"),("work","Работаю"),("sport","Тренируюсь"),("rest","Отдыхаю")]
+    static let activity = [("wake","Просыпаюсь"),("road","В дороге"),("work","Работаю"),("sport","Тренируюсь"),("rest","Отдыхаю"),("sleep","Засыпаю")]
     static let languages = [("ru","Русский"),("kk","Казахский"),("foreign","Иностранный"),("instrumental","Без слов")]
     static let periods = [("today","Сегодня"),("month","30 дней"),("year","Год"),("all","Всё время"),("custom","Выбрать даты")]
-    static let categories = [("recent","Новинки"),("repeat","На повторе"),("rap","Рэп и хип-хоп"),("rock","Рок"),("alt","Альтернатива"),("pop","Поп"),("dance","Танцевальное")] + moods + languages
+    static let categories = [("recent","Новинки"),("repeat","На повторе"),("rap","Рэп и хип-хоп"),("rock","Рок"),("alt","Альтернатива"),("pop","Поп"),("dance","Танцевальное"),("jazz","Джаз"),("classical","Классика"),("ambient","Эмбиент")] + moods + languages
 }
 
 struct ChoiceStrip: View {
@@ -79,7 +79,7 @@ struct WaveSettings: View {
                         }
                     }.padding(.horizontal,Look.side)
                     title(tr("Жанр"))
-                    ChoiceStrip(items: [("pop","Поп"),("rap","Рэп и хип-хоп"),("rock","Рок"),("alt","Альтернатива"),("dance","Танцевальное")], value: $store.waveGenre, deselect: true)
+                    ChoiceStrip(items: [("pop","Поп"),("rap","Рэп и хип-хоп"),("rock","Рок"),("alt","Альтернатива"),("dance","Танцевальное"),("jazz","Джаз"),("classical","Классика"),("ambient","Эмбиент")], value: $store.waveGenre, deselect: true)
                     title(tr("По языку"))
                     ChoiceStrip(items: SelectionOptions.languages, value: $store.waveLanguage, deselect: true)
                     title(tr("В стиле"))

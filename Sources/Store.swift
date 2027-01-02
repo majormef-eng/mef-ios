@@ -106,7 +106,7 @@ import SwiftUI
             stars = recall("stars").list.compactMap { Star($0) }
             playlists = recall("playlists").list.compactMap { Playlist($0) }
             if homePage["source"].str == "mef" { forYou = Track.list(homePage["forYou"]) }
-            mixes = defaults.data(forKey: "mixes").flatMap { try? JSONDecoder().decode([Mix].self, from: $0) } ?? []
+            mixes = defaults.data(forKey: "mixes.v2").flatMap { try? JSONDecoder().decode([Mix].self, from: $0) } ?? []
             do { let me = try await api.get("me"); user = User(me); keep("me", me) }
             catch let e as APIError where e.status == 401 { forget() }
             catch {}
@@ -128,10 +128,10 @@ import SwiftUI
             albums = o["albums"].list.compactMap { Album($0["album"]) }
             homeFailed = false
             keep("home", o)
-            if api.token != nil, let m = try? await api.get("wave/styles") {
+            if api.token != nil, let m = try? await api.get("wave/styles", ["v":"2"]) {
                 guard generation == blockRevision, identity == api.token else { return }
                 let ready = m.list.compactMap { Mix($0) }
-                if ready != mixes { mixes = ready; defaults.set(try? JSONEncoder().encode(ready), forKey: "mixes") }
+                if ready != mixes { mixes = ready; defaults.set(try? JSONEncoder().encode(ready), forKey: "mixes.v2") }
             }
         } catch is CancellationError {} catch { homeFailed = true }
     }
@@ -172,7 +172,7 @@ import SwiftUI
     private func recall(_ name: String) -> JSON { (try? Data(contentsOf: page(name))).map(JSON.parse) ?? JSON(nil) }
     private func forget() {
         api.token = nil; user = nil; likes = []; playlists = []; history = []; mixes = []; silenced = []; chart = []; albums = []; forYou = []; blockRevision += 1; unread = 0; stars = []; canSwap = false; requests = 0
-        defaults.removeObject(forKey: "mixes")
+        defaults.removeObject(forKey: "mixes.v2")
         for name in ["home", "me", "likes", "playlists", "history", "stars"] { try? FileManager.default.removeItem(at: page(name)) }
     }
 
@@ -221,10 +221,10 @@ import SwiftUI
 
     // ---------- the wave: the server's picks, then radio from its seeds, as on Android
 
-    func wave(excluding: [String], style own: String? = nil) async throws -> [Track] {
+    func wave(excluding: [String], style own: String? = nil, continuation: Bool = false) async throws -> [Track] {
         let style = own ?? self.style
         let revision = blockRevision
-        let o = try await api.get("wave", ["exclude": excluding.suffix(150).joined(separator: ","), "style": style, "discovery": discovery, "mood": mood, "activity": activity, "genre":waveGenre, "language": waveLanguage])
+        let o = try await api.get("wave", ["mix": continuation ? "2" : (own == nil ? "0" : "1"), "exclude": excluding.suffix(150).joined(separator: ","), "style": style, "discovery": discovery, "mood": mood, "activity": activity, "genre":waveGenre, "language": waveLanguage])
         let known = Set(excluding)
         var out = Track.list(o["tracks"]).filter { !known.contains($0.id) }
         if out.count < 12 && !o["strict"].bool {
@@ -363,7 +363,9 @@ import SwiftUI
     }
 
     /// audio files picked in the Files app are copied into the app
-    func importFiles(_ urls: [URL]) async {
+    func replacementKey(_ t: Track) -> String { "replacement." + (user?.id ?? "") + "." + t.id }
+    func importFiles(_ urls: [URL], replacing: Track? = nil) async {
+        let key = replacing.map { replacementKey($0) }
         var added = 0
         for url in urls {
             let open = url.startAccessingSecurityScopedResource()
@@ -380,6 +382,7 @@ import SwiftUI
                     if item.commonKey == .commonKeyArtist, let v = try? await item.load(.stringValue), !v.isEmpty { artist = v }
                     if item.commonKey == .commonKeyArtwork, let v = try? await item.load(.dataValue) { try? v.write(to: Covers.folder.appending(path: id)); cover = "saved:" + id }
                 }
+                if let key { defaults.set(id,forKey:key) }
                 locals.insert(Track(local: id, title: title, artist: artist, cover: cover, durationMs: seconds.isFinite ? Int(seconds * 1000) : 0), at: 0)
                 added += 1
             } catch { try? FileManager.default.removeItem(at: to) }

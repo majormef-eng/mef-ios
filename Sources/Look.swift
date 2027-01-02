@@ -259,6 +259,7 @@ struct TrackRow: View {
     var bare = false
     /// who made the album: said once above, not in every row
     var album = ""
+    var quickLike = false
     var remove: ((Track) -> Void)?
     let play: () -> Void
     private let store = Store.shared
@@ -288,6 +289,15 @@ struct TrackRow: View {
                     if let p = mark.part { ProgressView(value: p).progressViewStyle(.circular).controlSize(.small).transition(.opacity) }
                 }.padding(.leading, Look.side).frame(minHeight: 60).contentShape(.rect).pale(track)
             }.buttonStyle(RowPress())
+            if quickLike && !track.isLocal {
+                let liked = store.likedIds.contains(track.id)
+                Button { store.toggleLike(track) } label: {
+                    Image(systemName: liked ? "heart.fill" : "heart")
+                        .foregroundStyle(liked ? store.accent : .white)
+                        .frame(width: 44, height: 48).contentShape(.rect)
+                }.buttonStyle(Press(0.86))
+                    .accessibilityLabel(liked ? tr("Убрать из любимых") : tr("Мне нравится"))
+            }
             Button { store.asked = Asked(track: track, remove: remove) } label: {
                 Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white.opacity(0.62)).frame(width: 50, height: 52).contentShape(.rect)
             }.buttonStyle(Press(0.86)).accessibilityLabel(tr("Действия с треком"))
@@ -337,7 +347,7 @@ private struct TrackSheet: ViewModifier {
             SongSheet(track: t).presentationDetents([.medium, .tall]).presentationDragIndicator(.visible).sheetBack()
         }
         .sheet(item: Binding(get: { Router.shared.player == inPlayer ? store.cleaning : nil }, set: { if $0 == nil { store.cleaning = nil } })) { t in
-            CleanSheet(track: t).presentationDetents([.height(400)]).presentationDragIndicator(.visible).sheetBack()
+            CleanSheet(track: t).presentationDetents([.height(470), .large]).presentationDragIndicator(.visible).sheetBack()
         }
         .sheet(item: Binding(get: { Router.shared.player == inPlayer ? Silence.shared.asks : nil }, set: { if $0 == nil { Silence.shared.asks = nil } })) { t in
             NeedsYouTube(track: t) { Silence.shared.asks = nil }.presentationDetents([.height(440)]).presentationDragIndicator(.visible).sheetBack()
@@ -376,11 +386,21 @@ private struct Actions: View {
                     row(tr("Играть следующим"), "text.line.first.and.arrowtriangle.forward") { close(); player.playNext(t) }
                     row(tr("Добавить в очередь"), "text.badge.plus") { close(); player.enqueue(t) }
                     if !t.isLocal, !store.playlists.isEmpty { row(tr("Добавить в плейлист"), "music.note.list") { withAnimation(.smooth(duration: 0.3)) { adding = true } } }
+                    if !t.isLocal { row(tr("Сообщить о цензуре · Свой файл"), "speaker.slash") { close(); if store.user == nil { store.showAuth = true } else { later { store.cleaning = t } } } }
                     if !t.isLocal { row(tr("Поделиться"), "square.and.arrow.up") { close(); store.share(t) } }
                     if store.isSaved(t) { row(t.isLocal ? tr("Удалить файл") : tr("Удалить загрузку"), "trash") { close(); store.removeDownload(t) } }
                     else { row(tr("Скачать"), "arrow.down.circle") { if store.isOwner { withAnimation(.smooth(duration: 0.3)) { saving = true } } else { close(); store.download(t) } } }
                     if store.isOwner, store.isSaved(t) { row(tr("Сохранить файлом"), "square.and.arrow.up") { close(); store.handOut(t) } }
                     if !t.isLocal {
+                        if store.user != nil {
+                            row(tr("Закрепить в профиле для друзей"), "pin") {
+                                close()
+                                store.attempt {
+                                    _ = try await API.shared.post("me/profile-song", ["track": t.body])
+                                    store.say(tr("Трек закреплён в профиле"))
+                                }
+                            }
+                        }
                         row(tr("Не понравился"),"hand.thumbsdown") { close(); store.dislike(t) }
                         if let name = Router.names(t.artist).first {
                             row(tr("Заблокировать исполнителя"),"person.slash") { close(); store.hideArtist(t.artistId,name) }
@@ -389,7 +409,6 @@ private struct Actions: View {
                         row(tr("Открыть альбом"), "square.stack") { close(); Router.shared.after { $0.album(of: t) } }
                     }
                     row(Router.names(t.artist).count > 1 && !t.isLocal ? tr("Исполнители") : tr("К исполнителю"), "person") { close(); later { Router.shared.artist(of: t) } }
-                    if !t.isLocal { row(tr("Трек с цензурой"), "speaker.slash") { close(); if store.user == nil { store.showAuth = true } else { later { store.cleaning = t } } } }
                     if store.mayEdit(t) { row(tr("Управлять треком"), "slider.horizontal.3") { close(); later { store.editing = t } } }
                     ForEach(extra) { a in row(a.name, a.icon) { close(); Task { try? await Task.sleep(for: .milliseconds(420)); a.run() } } }
                     if let remove = asked.remove { row(tr("Убрать отсюда"), "minus.circle") { close(); remove(t) } }
@@ -426,11 +445,12 @@ struct TrackList: View {
     /// only these may be taken out
     var removable: Set<String>?
     /// something else than playing this list
+    var quickLike = false
     var tap: ((Int) -> Void)?
     var body: some View {
         LazyVStack(spacing: 0) {
             ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
-                TrackRow(track: t, rank: ranked || bare ? i + 1 : nil, bare: bare, album: album, remove: removable?.contains(t.id) == false ? nil : remove) { if let tap { tap(i) } else { Player.shared.play(tracks, at: i) } }
+                TrackRow(track: t, rank: ranked || bare ? i + 1 : nil, bare: bare, album: album, quickLike: quickLike, remove: removable?.contains(t.id) == false ? nil : remove) { if let tap { tap(i) } else { Player.shared.play(tracks, at: i) } }
             }
         }
     }

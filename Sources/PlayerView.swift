@@ -119,6 +119,12 @@ struct PlayerView: View {
             }.id(t.id).transition(.blurReplace)
             Spacer(minLength: 4)
             if !t.isLocal {
+                if store.user != nil {
+                    Button { store.dislike(t) } label: {
+                        Image(systemName: "hand.thumbsdown").font(.system(size: 16, weight: .medium))
+                            .frame(width: 36, height: 36).contentShape(.circle).floating(.circle)
+                    }.buttonStyle(Press(0.86)).accessibilityLabel(tr("Не понравился"))
+                }
                 Button { store.toggleLike(t) } label: {
                     Image(systemName: liked ? "heart.fill" : "heart").font(.system(size: 17, weight: .semibold)).foregroundStyle(liked ? store.accent : .white)
                         .contentTransition(.symbolEffect(.replace)).symbolEffect(.bounce.up, value: liked).frame(width: 36, height: 36).contentShape(.circle).floating(.circle)

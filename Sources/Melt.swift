@@ -276,7 +276,7 @@ struct Top: View {
 struct Pick<Words: View>: View {
     let cover: String
     var width: CGFloat = 206
-    var mix = false
+    var mix = 0
     @ViewBuilder let words: Words
     @State private var melted: Melted?
     @Environment(\.held) private var held
@@ -287,7 +287,7 @@ struct Pick<Words: View>: View {
                 Image(uiImage: m.glow).resizable().interpolation(.high)
                 VStack(spacing: 0) { Image(uiImage: m.picture).resizable().aspectRatio(1, contentMode: .fit); Spacer(minLength: 0) }
             }
-            if mix {
+            if mix > 0 {
                 VStack(spacing:0) {
                     Canvas { context,size in
                         var path = Path()
@@ -299,7 +299,12 @@ struct Pick<Words: View>: View {
                         }
                         context.stroke(path,with:.color(.black.opacity(0.56)),lineWidth:step*0.28)
                     }.frame(width:width,height:width).overlay(alignment:.topLeading) {
-                        if let icon = AppIcon.all(solid:false).first { BrandMark(icon:icon).frame(width:28,height:28).clipShape(.rect(cornerRadius:7)).padding(14) }
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("MEF").font(.bold(16))
+                            Spacer()
+                            Text("МИ")
+                            HStack { Text("КС"); Spacer(); Text(String(mix)) }
+                        }.font(.bold(38)).foregroundStyle(.white).padding(14).background(.black.opacity(0.24))
                     }
                     Spacer(minLength:0)
                 }

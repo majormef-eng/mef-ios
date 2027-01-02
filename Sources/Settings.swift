@@ -11,7 +11,7 @@ struct SettingsView: View {
         ScrollView {
             VStack(spacing: 28) {
                 person
-                PlaybackOptions().id(store.user?.id)
+                if store.user != nil { PlaybackOptions().id(store.user?.id) }
                 if let new = store.release { NewVersion(release: new) }
                 if let mine = store.user?.artists, !mine.isEmpty {
                     Pane("MEF Music for Artist", note: tr("Личный аккаунт остаётся отдельно."), inset: 74) {
@@ -62,7 +62,7 @@ struct SettingsView: View {
                         .font(.body(13)).foregroundStyle(Look.dim).padding(9)
                 }
                 SupportPane()
-            }.padding(.horizontal, Look.side).padding(.top, 8).padding(.bottom, 32)
+            }.padding(.horizontal, Look.side).padding(.top, 8).padding(.bottom, 156)
         }
         .under().switches().font(.body(16)).foregroundStyle(Look.text).buttonStyle(RowTouch()).navigationTitle(tr("Настройки")).navigationBarTitleDisplayMode(.inline)
         .task { await YouTube.shared.look() }
@@ -238,12 +238,38 @@ struct NewVersion: View {
 
 /// Everything about the look on one page, with the wave alive on top of it.
 struct LooksView: View {
+    @AppStorage("scrollHint") private var scrollHint = false
+    @AppStorage("classicLine") private var line = false
+    @AppStorage("squareArt") private var square = false
+    private var playbackPreview: some View {
+        Pane {
+            HStack(spacing: 16) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: square ? 0 : 16)
+                        .fill(LinearGradient(colors: [store.accent,.indigo], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    Image(systemName: "music.note").font(.title2).foregroundStyle(.white)
+                }.frame(width: 60,height: 60)
+                HStack(spacing: 3) {
+                    ForEach(0..<24,id: \.self) { n in
+                        Capsule().fill(n < 10 ? store.accent : Color.white.opacity(0.28))
+                            .frame(height: line ? 4 : CGFloat(6 + (n * 17) % 24))
+                    }
+                }.frame(maxWidth: .infinity)
+                if scrollHint { Capsule().fill(.white.opacity(0.55)).frame(width: 3,height: 34) }
+            }.accessibilityHidden(true)
+                .animation(.smooth(duration: 0.25), value: [square,line,scrollHint])
+            Toggle(tr("Квадратная обложка"),isOn:$square)
+            Toggle(tr("Полоса прокрутки"),isOn:$scrollHint)
+            Toggle(tr("Классическая шкала"),isOn:$line)
+        }
+    }
     @Bindable private var store = Store.shared
     @State private var icon = UIApplication.shared.alternateIconName
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(spacing: 14) {
+                    playbackPreview
                     FieldView(mode: store.shownVisual, playing: true, snow: store.winter).frame(height: 330).padding(.horizontal, -Look.side)
                     along([2, 6, 7, 8, 1, 3, 4, 0, 5], at: store.shownVisual) { i in
                         Button { store.visual = i } label: { Text(i == 5 ? tr("Ель") : Look.visuals[i]).font(.medium(15)).padding(.horizontal, 17).frame(height: 38).chip(store.shownVisual == i) }
@@ -280,7 +306,7 @@ struct LooksView: View {
                         Toggle(tr("Обложка движется вместе с песней"), isOn: $store.depth)
                     }
                 }
-            }.padding(.horizontal, Look.side).padding(.bottom, 32)
+            }.padding(.horizontal, Look.side).padding(.bottom, 156)
         }
         .switches().font(.body(16)).foregroundStyle(Look.text).sensoryFeedback(.selection, trigger: store.visual).navigationTitle(tr("Оформление")).navigationBarTitleDisplayMode(.inline)
     }
@@ -483,7 +509,7 @@ struct StorageView: View {
                 Pane(tr("Батарея"), note: eco.active ? eco.reason + tr(". Меньше движения и стекла, качество музыки то же.") : tr("Меньше движения и стекла. «Авто» включается при низком заряде и нагреве.")) {
                     choice(tr("Беречь заряд"), $eco.set.mode) { Text(tr("Выкл")).tag(Economy.Mode.off); Text(tr("Авто")).tag(Economy.Mode.auto); Text(tr("Всегда")).tag(Economy.Mode.always) }
                 }
-            }.padding(.horizontal, Look.side).padding(.top, 8).padding(.bottom, 32).animation(.smooth(duration: 0.3), value: store.autoLiked)
+            }.padding(.horizontal, Look.side).padding(.top, 8).padding(.bottom, 156).animation(.smooth(duration: 0.3), value: store.autoLiked)
         }
         .under().switches().font(.body(16)).foregroundStyle(Look.text).navigationTitle(tr("Загрузки и память")).navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: measure)
@@ -558,9 +584,6 @@ struct OwnerView: View {
 
 private struct PlaybackOptions: View {
     @AppStorage("translateLyrics") private var translateLyrics = false
-    @AppStorage("scrollHint") private var scrollHint = false
-    @AppStorage("classicLine") private var line = false
-    @AppStorage("squareArt") private var square = false
     @State private var devices: [JSON] = []
     @State private var recap = JSON(nil)
     @State private var chapter = 0
@@ -575,9 +598,6 @@ private struct PlaybackOptions: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Toggle(tr("Квадратная обложка"),isOn:$square)
-            Toggle(tr("Полоса прокрутки"),isOn:$scrollHint)
-            Toggle(tr("Классическая шкала"),isOn:$line)
             if Store.shared.user != nil {
                 Toggle(tr("Перевод текста") + " · " + Lang.shared.name,isOn:$translateLyrics)
                 Divider()

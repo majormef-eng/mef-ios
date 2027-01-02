@@ -19,6 +19,16 @@ struct FriendsHome: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
+                if store.user != nil {
+                    Button(tr("Звонки"),systemImage:"phone.fill") {
+                        store.attempt {
+                            let o = try await API.shared.post("calls/open")
+                            if let link = URL(string:"https://mef.mefmajor.win/v1/calls/room#" + o["ticket"].str) {
+                                await UIApplication.shared.open(link)
+                            }
+                        }
+                    }.soft().padding(.vertical,12)
+                }
                 if !gifts.isEmpty { Heading(tr("Тебе прислали")); ForEach(gifts) { gift($0) } }
                 if !listening.isEmpty {
                     Heading(tr("Слушают сейчас"))
@@ -114,6 +124,10 @@ struct FriendsHome: View {
                     Spacer(minLength: 0)
                 }.contentShape(.rect)
             }.buttonStyle(Press())
+            if p.relation == "friend", Rooms.shared.room?.host == true {
+                Button(tr("Пригласить"), systemImage: "person.badge.plus") { Rooms.shared.invite(p.id) }
+                    .labelStyle(.iconOnly).frame(width:44,height:44)
+            }
             switch p.relation {
             case "incoming":
                 act(tr("Принять"), main: true) { try await API.shared.post("friends/requests/\(p.id)/accept") }

@@ -192,14 +192,15 @@ final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
 
     // ---------- the clock
 
-    private var now: Double { playing ? CACurrentMediaTime() + offset : frozen }
+    private var now: Double { playing ? CACurrentMediaTime() * Double(song.speed) + offset : frozen }
     private func set(_ time: Double, _ run: Bool) {
         playing = run; frozen = time
-        offset = time - CACurrentMediaTime()
+        let rate = run ? Player.shared.speed : 0
+        offset = time - CACurrentMediaTime() * Double(rate)
         let outer = holder.convertTime(CACurrentMediaTime(), from: nil)
-        song.speed = run ? 1 : 0
+        song.speed = rate
         song.beginTime = 0
-        song.timeOffset = run ? time - outer : time
+        song.timeOffset = run ? time - outer * Double(rate) : time
     }
     @objc private func tick(_ link: CADisplayLink) {
         guard !verses.isEmpty, bounds.height > 0 else { return }
@@ -208,7 +209,7 @@ final class LyricPage: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         let p = Player.shared, time = p.time + Double(shift) / 1000, run = p.playing && !p.buffering, error = time - now
         still {
             var jumped = false
-            if run != playing || abs(error) > (run ? 0.3 : 0.01) {
+            if run != playing || (run && song.speed != p.speed) || abs(error) > (run ? 0.3 : 0.01) {
                 jumped = abs(error) > 0.3
                 let old = page(now)
                 set(time, run)
