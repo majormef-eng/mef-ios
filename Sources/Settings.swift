@@ -57,6 +57,9 @@ struct SettingsView: View {
                 }
                 VStack(spacing: 4) {
                     if store.user != nil { Button { store.logout() } label: { Text(tr("Выйти из аккаунта")).font(.medium(16)).foregroundStyle(Color(hex: 0xFF6961)).padding(10).contentShape(.rect) } }
+                    Link(destination: URL(string:"https://mef.mefmajor.win/updates-push/")!) {
+                        Label(tr("Уведомления о выпусках"),systemImage:"bell").font(.body(15)).padding(10)
+                    }
                     ShareLink(item: tr("MEF \(API.version), поиск \(Engine.shared.build), iOS \(UIDevice.current.systemVersion)\n") + Log.text) { Text(tr("Сообщить об ошибке")).font(.body(15)).foregroundStyle(Look.soft).padding(10).contentShape(.rect) }
                     Text("MEF Music \(API.version)  ·  \(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "")")
                         .font(.body(13)).foregroundStyle(Look.dim).padding(9)
