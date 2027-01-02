@@ -144,10 +144,20 @@ import SwiftUI
         failures = 0
         load(at: max(0,offset))
     }
-    func playWave() {
-        if rooms.guest { return Store.shared.say(tr("Музыкой управляет ведущий комнаты")) }
-        Store.shared.say(tr("Настраиваю волну…"))
-        Store.shared.attempt { self.play(try await Store.shared.wave(excluding: self.queue.map(\.id)), wave: true) }
+    func playWave(onReady: (() -> Void)? = nil, onFinish: (() -> Void)? = nil) {
+        if rooms.guest {
+            Store.shared.say(tr("Музыкой управляет ведущий комнаты"))
+            onFinish?()
+            return
+        }
+        if onFinish == nil { Store.shared.say(tr("Настраиваю волну…")) }
+        Store.shared.attempt {
+            defer { onFinish?() }
+            let tracks = try await Store.shared.wave(excluding: self.queue.map(\.id))
+            guard !tracks.isEmpty else { Store.shared.say(tr("Волна пока пуста")); return }
+            self.play(tracks, wave: true)
+            onReady?()
+        }
     }
     func playRadio(_ t: Track) {
         Store.shared.attempt {

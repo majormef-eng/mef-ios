@@ -74,6 +74,9 @@ struct WaveSettings: View {
     @Bindable private var store = Store.shared
     @State private var style = Store.shared.style
     @State private var styles: [String] = []
+    @State private var building = false
+    @State private var ripple = Date.distantPast
+    private var filters: [String] { [store.discovery, store.activity, store.mood, store.waveGenre, store.waveLanguage, style] }
     @Environment(\.dismiss) private var dismiss
     private let choices = [("balanced","Баланс","equal",0x9274EF),("familiar","Знакомое","heart",0xF02D65),("fresh","Незнакомое","comet",0xF0AB25),("popular","Популярное","bolt",0x3ED894)]
     private let colors = [(0xFFCC23,0xFF482F),(0xE2FF15,0x30D759),(0x26F6A3,0x06A9EA),(0x3187FF,0x6620DF)]
@@ -115,21 +118,31 @@ struct WaveSettings: View {
         return HStack(spacing:10) {
             VStack(alignment:.leading,spacing:6) {
                 Text(said(active.1)).font(.hero(29)).lineLimit(1).minimumScaleFactor(0.68)
-                Text(summary).font(.medium(13)).lineLimit(3).foregroundStyle(.white.opacity(0.9))
+                Text(building ? tr("Собираем волну…") : summary).font(.medium(13)).lineLimit(3).foregroundStyle(.white.opacity(0.9))
                 Button(action:suggest) {
                     Text(tr("Подобрать сочетание")).font(.semi(13)).padding(.horizontal,14).frame(minHeight:38).background(.black.opacity(0.28),in:.capsule)
                 }.buttonStyle(Press()).padding(.top,4)
             }
             Spacer(minLength:0)
-            Button { keep(); Player.shared.playWave() } label: {
-                Image(systemName:"play.fill").font(.system(size:21)).foregroundStyle(.black).frame(width:50,height:50).background(.white,in:.circle)
-            }.buttonStyle(Press()).accessibilityLabel(tr("Включить волну"))
+            Button(action: assemble) { {
+                Image(systemName: building ? "waveform" : "play.fill").font(.system(size:21)).foregroundStyle(.black).frame(width:50,height:50).background(.white,in:.circle)
+            }.buttonStyle(Press()).disabled(building).accessibilityLabel(tr("Включить волну"))
         }.foregroundStyle(.white).padding(18)
         .background {
             ZStack {
                 Color(hex:0x151322)
                 LinearGradient(colors:[accent.opacity(0.27),accent.opacity(0.6)],startPoint:.leading,endPoint:.trailing)
                 WaveThreads(lift:lift).stroke(LinearGradient(colors:[.clear,.clear,.white.opacity(0.48),accent],startPoint:.leading,endPoint:.trailing),lineWidth:0.9)
+                TimelineView(.animation(paused: reduced)) { context in
+                    let age = max(0, context.date.timeIntervalSince(ripple))
+                    let phase = building ? age.truncatingRemainder(dividingBy: 0.92)/0.92 : min(1, age/0.72)
+                    GeometryReader { box in
+                        let crest = WaveThreads(lift:lift)
+                        crest.trim(from:max(0,phase - 0.24),to:phase)
+                            .stroke(.white.opacity(building ? 0.76 : 0.76*(1-phase)),lineWidth:1.3)
+                            .frame(width:box.size.width,height:box.size.height)
+                    }
+                }.allowsHitTesting(false).accessibilityHidden(true)
             }
         }.clipShape(.rect(cornerRadius:24)).overlay { RoundedRectangle(cornerRadius:24).strokeBorder(.white.opacity(0.12)) }
         .animation(reduced ? nil : .smooth(duration:0.32),value:store.discovery)
@@ -149,7 +162,7 @@ struct WaveSettings: View {
                             let on = item.0 == store.discovery
                             Button { store.discovery = item.0 } label: {
                                 VStack(spacing: 4) {
-                                    Image(uiImage: UIImage(named: item.2 + ".png") ?? UIImage()).resizable().scaledToFit().frame(width: 55,height: 55)
+                                    Image("Wave" + item.2.capitalized).resizable().scaledToFit().frame(width: 55,height: 55)
                                     Text(said(item.1)).font(.semi(14)).lineLimit(1).minimumScaleFactor(0.72)
                                 }.padding(.horizontal,4).frame(maxWidth:.infinity).frame(height:100)
                                 .background(LinearGradient(colors:[Color(hex:item.3).opacity(on ? 0.50:0.23),.white.opacity(0.04)], startPoint:.topLeading,endPoint:.bottomTrailing), in:.rect(cornerRadius:18))
@@ -181,7 +194,7 @@ struct WaveSettings: View {
                     Button(tr("Сбросить")) {
                         store.activity = ""; store.discovery = "balanced"; store.mood = ""; store.waveLanguage = ""; store.waveGenre = ""; style = ""
                     }.foregroundStyle(Look.soft).padding(9)
-                    Button { keep(); Player.shared.playWave() } label: {
+                    Button(action: assemble) { {
                         Label(tr("Собрать новую волну"),systemImage:"waveform").font(.semi(16)).foregroundStyle(.black)
                             .frame(maxWidth:.infinity).frame(height:50).background(store.accent,in:.capsule)
                     }.buttonStyle(Press()).padding(.horizontal,Look.side).padding(.bottom,14)
@@ -189,9 +202,17 @@ struct WaveSettings: View {
             }.containerBackground(.clear, for:.navigation)
             .task { if let o = try? await API.shared.get("wave/styles") { styles = o.list.map { $0["id"].str } } }
             .navigationTitle(tr("Моя волна")).navigationBarTitleDisplayMode(.inline)
+            .onChange(of:filters) { ripple=Date() }
             .onDisappear { store.style = String(style.trimmingCharacters(in:.whitespacesAndNewlines).prefix(100)) }
             .toolbar { ToolbarItem(placement:.confirmationAction) { Button(tr("Готово"),action:keep) } }
         }
+    }
+    private func assemble() {
+        guard !building else { return }
+        building = true
+        ripple = Date()
+        store.style = String(style.trimmingCharacters(in:.whitespacesAndNewlines).prefix(100))
+        Player.shared.playWave(onReady: { dismiss() }, onFinish: { building = false })
     }
     private func keep() { store.style = String(style.trimmingCharacters(in:.whitespacesAndNewlines).prefix(100)); dismiss() }
 }
