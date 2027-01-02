@@ -28,6 +28,9 @@ struct FriendsHome: View {
                             }
                         }
                     }.soft().padding(.vertical,12)
+                    Text(tr("Для звонка вам обоим нужна версия MEF с поддержкой звонков. Если у друга старая версия, попроси его обновить приложение.")).font(.body(13)).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center).fixedSize(horizontal:false, vertical:true)
+                        .padding(.horizontal,24).padding(.bottom,12)
                 }
                 if !gifts.isEmpty { Heading(tr("Тебе прислали")); ForEach(gifts) { gift($0) } }
                 if !listening.isEmpty {
