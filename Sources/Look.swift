@@ -308,7 +308,6 @@ struct TrackRow: View {
             Button(tr("Играть следующим"), systemImage: "text.line.first.and.arrowtriangle.forward") { player.playNext(track) }
             Button(tr("Добавить в очередь"), systemImage: "text.badge.plus") { player.enqueue(track) }
             if !track.isLocal {
-                Button(tr("Не понравился"),systemImage:"hand.thumbsdown") { store.dislike(track) }
                 Button(tr("Открыть альбом"), systemImage: "square.stack") { Router.shared.album(of: track) }
                 Button(Router.names(track.artist).count > 1 ? tr("Исполнители") : tr("К исполнителю"), systemImage: "person") { Router.shared.artist(of: track) }
             }
@@ -357,6 +356,7 @@ private struct TrackSheet: ViewModifier {
 private struct Actions: View {
     let asked: Asked, extra: [TrackAct]
     @State private var adding = false
+    @State private var more = false
     @State private var saving = false
     private let store = Store.shared
     private let player = Player.shared
@@ -382,16 +382,13 @@ private struct Actions: View {
                     row(tr("Слушать без интернета"), "arrow.down.circle") { close(); store.download(t) }
                     row(tr("Сохранить файлом"), "square.and.arrow.up") { close(); store.handOut(t) }
                 } else {
-                    if !t.isLocal { row(liked ? tr("Убрать из любимых") : tr("Мне нравится"), liked ? "heart.fill" : "heart", lit: liked) { close(); store.toggleLike(t) } }
-                    row(tr("Играть следующим"), "text.line.first.and.arrowtriangle.forward") { close(); player.playNext(t) }
-                    row(tr("Добавить в очередь"), "text.badge.plus") { close(); player.enqueue(t) }
-                    if !t.isLocal, !store.playlists.isEmpty { row(tr("Добавить в плейлист"), "music.note.list") { withAnimation(.smooth(duration: 0.3)) { adding = true } } }
-                    if !t.isLocal { row(tr("Сообщить о цензуре · Свой файл"), "speaker.slash") { close(); if store.user == nil { store.showAuth = true } else { later { store.cleaning = t } } } }
-                    if !t.isLocal { row(tr("Поделиться"), "square.and.arrow.up") { close(); store.share(t) } }
-                    if store.isSaved(t) { row(t.isLocal ? tr("Удалить файл") : tr("Удалить загрузку"), "trash") { close(); store.removeDownload(t) } }
-                    else { row(tr("Скачать"), "arrow.down.circle") { if store.isOwner { withAnimation(.smooth(duration: 0.3)) { saving = true } } else { close(); store.download(t) } } }
-                    if store.isOwner, store.isSaved(t) { row(tr("Сохранить файлом"), "square.and.arrow.up") { close(); store.handOut(t) } }
-                    if !t.isLocal {
+                    if more {
+                        row(tr("Назад"),"chevron.left") { more = false }
+                        Divider().padding(.horizontal,20)
+                        if store.isSaved(t) { row(t.isLocal ? tr("Удалить файл") : tr("Удалить загрузку"), "trash") { close(); store.removeDownload(t) } }
+                        else { row(tr("Скачать"), "arrow.down.circle") { if store.isOwner { withAnimation(.smooth(duration: 0.3)) { saving = true } } else { close(); store.download(t) } } }
+                        if store.isOwner, store.isSaved(t) { row(tr("Сохранить файлом"), "square.and.arrow.up") { close(); store.handOut(t) } }
+                        if !t.isLocal {
                         if store.user != nil {
                             row(tr("Закрепить в профиле для друзей"), "pin") {
                                 close()
@@ -401,17 +398,30 @@ private struct Actions: View {
                                 }
                             }
                         }
-                        row(tr("Не понравился"),"hand.thumbsdown") { close(); store.dislike(t) }
                         if let name = Router.names(t.artist).first {
                             row(tr("Заблокировать исполнителя"),"person.slash") { close(); store.hideArtist(t.artistId,name) }
                         }
-                        row(tr("Радио по треку"), "dot.radiowaves.left.and.right") { close(); player.playRadio(t) }
-                        row(tr("Открыть альбом"), "square.stack") { close(); Router.shared.after { $0.album(of: t) } }
+                        }
+                        if store.mayEdit(t) { row(tr("Управлять треком"), "slider.horizontal.3") { close(); later { store.editing = t } } }
+                    } else {
+                        if !t.isLocal { row(tr("Радио по треку"), "dot.radiowaves.left.and.right") { close(); player.playRadio(t) } }
+                        row(tr("Играть следующим"), "text.line.first.and.arrowtriangle.forward") { close(); player.playNext(t) }
+                        row(tr("Добавить в очередь"), "text.badge.plus") { close(); player.enqueue(t) }
+                        if !t.isLocal {
+                            Divider().padding(.horizontal,20)
+                            if !t.isLocal { row(liked ? tr("Убрать из любимых") : tr("Мне нравится"), liked ? "heart.fill" : "heart", lit: liked) { close(); store.toggleLike(t) } }
+                            if !t.isLocal, !store.playlists.isEmpty { row(tr("Добавить в плейлист"), "music.note.list") { withAnimation(.smooth(duration: 0.3)) { adding = true } } }
+                        }
+                        Divider().padding(.horizontal,20)
+                        row(Router.names(t.artist).count > 1 && !t.isLocal ? tr("Исполнители") : tr("К исполнителю"), "person") { close(); later { Router.shared.artist(of: t) } }
+                        if !t.isLocal { row(tr("Открыть альбом"), "square.stack") { close(); Router.shared.after { $0.album(of: t) } } }
+                        if !t.isLocal { row(tr("Поделиться"), "square.and.arrow.up") { close(); store.share(t) } }
+                        ForEach(extra) { a in row(a.name, a.icon) { close(); Task { try? await Task.sleep(for: .milliseconds(420)); a.run() } } }
+                        if let remove = asked.remove { row(tr("Убрать отсюда"), "minus.circle") { close(); remove(t) } }
+                        Divider().padding(.horizontal,20)
+                        if !t.isLocal { row(tr("Сообщить о цензуре"), "speaker.slash") { close(); if store.user == nil { store.showAuth = true } else { later { store.cleaning = t } } } }
+                        row(tr("Ещё действия"),"ellipsis.circle") { more = true }
                     }
-                    row(Router.names(t.artist).count > 1 && !t.isLocal ? tr("Исполнители") : tr("К исполнителю"), "person") { close(); later { Router.shared.artist(of: t) } }
-                    if store.mayEdit(t) { row(tr("Управлять треком"), "slider.horizontal.3") { close(); later { store.editing = t } } }
-                    ForEach(extra) { a in row(a.name, a.icon) { close(); Task { try? await Task.sleep(for: .milliseconds(420)); a.run() } } }
-                    if let remove = asked.remove { row(tr("Убрать отсюда"), "minus.circle") { close(); remove(t) } }
                 }
             }.foregroundStyle(Look.text).padding(.bottom, 20)
         }.scrollBounceBehavior(.basedOnSize)

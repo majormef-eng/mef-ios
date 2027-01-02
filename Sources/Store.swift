@@ -363,9 +363,7 @@ import SwiftUI
     }
 
     /// audio files picked in the Files app are copied into the app
-    func replacementKey(_ t: Track) -> String { "replacement." + (user?.id ?? "") + "." + t.id }
-    func importFiles(_ urls: [URL], replacing: Track? = nil) async {
-        let key = replacing.map { replacementKey($0) }
+    func importFiles(_ urls: [URL]) async {
         var added = 0
         for url in urls {
             let open = url.startAccessingSecurityScopedResource()
@@ -382,7 +380,6 @@ import SwiftUI
                     if item.commonKey == .commonKeyArtist, let v = try? await item.load(.stringValue), !v.isEmpty { artist = v }
                     if item.commonKey == .commonKeyArtwork, let v = try? await item.load(.dataValue) { try? v.write(to: Covers.folder.appending(path: id)); cover = "saved:" + id }
                 }
-                if let key { defaults.set(id,forKey:key) }
                 locals.insert(Track(local: id, title: title, artist: artist, cover: cover, durationMs: seconds.isFinite ? Int(seconds * 1000) : 0), at: 0)
                 added += 1
             } catch { try? FileManager.default.removeItem(at: to) }

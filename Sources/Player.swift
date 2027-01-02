@@ -25,10 +25,9 @@ import SwiftUI
                         status["positionMs"] = Int(min(86400,max(0,player.time))*1000)
                         status["rate"] = player.buffering ? 0 : player.speed
                     }
-                    if let r = try? await API.shared.post("me/playback", status) {
+                    if (try? await API.shared.post("me/playback", status)) != nil {
                         guard !Task.isCancelled, self?.rooms.room == nil else { return }
                         claim = false
-                        if r["pause"].bool { self?.pause(); return }
                     }
                     try? await Task.sleep(for: .milliseconds(4500))
                 }
@@ -293,11 +292,6 @@ import SwiftUI
         loadTask = Task {
             defer { if !Task.isCancelled { pass.end() } }
             do {
-                if rooms.room == nil, !t.isLocal,
-                   let id = UserDefaults.standard.string(forKey: Store.shared.replacementKey(t)),
-                   let url = Store.file(id,in:Store.music) {
-                    try await begin(AVURLAsset(url:url),at:from)
-                } else {
                 switch whole ? .file(try await entire(t)) : try await open(t) {
                 case .file(let f): try await begin(Vault.asset(f), at: from)
                 case .stream(let s) where s.target.pathExtension == "m4a":
@@ -310,7 +304,6 @@ import SwiftUI
                 case .stream(let s):
                     s.want(.whole)
                     try await begin(s.item(), at: from, known: true)
-                }
                 }
                 if Task.isCancelled { return }
                 Log.add("sounds \(t.id) after \(Int(Date.now.timeIntervalSince(born) * 1000)) ms")

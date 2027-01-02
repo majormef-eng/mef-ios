@@ -29,6 +29,47 @@ struct ChoiceStrip: View {
     }
 }
 
+private struct WaveFlow: Layout {
+    private func positions(_ views: Subviews, _ width: CGFloat) -> ([CGPoint],CGFloat) {
+        var points=[CGPoint]()
+        var x:CGFloat=0, y:CGFloat=0, height:CGFloat=0
+        for view in views {
+            let size=view.sizeThatFits(.unspecified)
+            if x>0 && x+size.width>width { x=0; y+=height+7; height=0 }
+            points.append(CGPoint(x:x,y:y))
+            x+=size.width+7
+            height=max(height,size.height)
+        }
+        return (points,y+height)
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w=proposal.width ?? 320
+        return CGSize(width:w,height:positions(subviews,w).1)
+    }
+    func placeSubviews(in bounds:CGRect,proposal:ProposedViewSize,subviews:Subviews,cache:inout ()) {
+        for (view,point) in zip(subviews,positions(subviews,bounds.width).0) {
+            view.place(at:CGPoint(x:bounds.minX+point.x,y:bounds.minY+point.y),anchor:.topLeading,proposal:.unspecified)
+        }
+    }
+}
+
+private struct WaveThreads: Shape {
+    var lift:CGFloat
+    var animatableData:CGFloat { get { lift } set { lift=newValue } }
+    func path(in rect:CGRect) -> Path {
+        var p=Path()
+        let w=rect.width,h=rect.height
+        for k in 0...21 {
+            let t=CGFloat(k)/21
+            p.move(to:CGPoint(x:w*0.28,y:h*1.14))
+            let a=CGPoint(x:w*0.61,y:h*(0.90-t*0.72-lift))
+            let b=CGPoint(x:w*0.67,y:h*(0.04+t*1.22+lift))
+            p.addCurve(to:CGPoint(x:w*1.12,y:h*(0.08-t*0.29)),control1:a,control2:b)
+        }
+        return p
+    }
+}
+
 struct WaveSettings: View {
     @Bindable private var store = Store.shared
     @State private var style = Store.shared.style
@@ -37,29 +78,80 @@ struct WaveSettings: View {
     private let choices = [("balanced","Баланс","equal",0x9274EF),("familiar","Знакомое","heart",0xF02D65),("fresh","Незнакомое","comet",0xF0AB25),("popular","Популярное","bolt",0x3ED894)]
     private let colors = [(0xFFCC23,0xFF482F),(0xE2FF15,0x30D759),(0x26F6A3,0x06A9EA),(0x3187FF,0x6620DF)]
     private func title(_ text: String) -> some View {
-        Text(text).font(.semi(14)).foregroundStyle(Look.soft).padding(.horizontal,Look.side).padding(.top,14)
+        Text(text).font(.bold(17)).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,Look.side).padding(.top,12)
+    }
+    private func tags(_ items:[(String,String)],_ value:Binding<String>) -> some View {
+        WaveFlow {
+            ForEach(items,id: \.0) { item in
+                Button { value.wrappedValue = value.wrappedValue == item.0 ? "" : item.0 } label: {
+                    Text(said(item.1)).font(.medium(14)).padding(.horizontal,14).frame(height:38).chip(value.wrappedValue==item.0)
+                }.buttonStyle(Press()).accessibilityAddTraits(value.wrappedValue==item.0 ? .isSelected : [])
+            }
+        }.padding(.horizontal,Look.side)
+    }
+    private var summary:String {
+        let keys=[store.activity,store.mood,store.waveGenre,store.waveLanguage]
+        let options=SelectionOptions.activity + SelectionOptions.categories
+        var names=keys.compactMap { key in options.first { $0.0==key }.map { said($0.1) } }
+        if !style.isEmpty { names.append(style) }
+        if !names.isEmpty { return names.joined(separator:" · ") }
+        let hints=["fresh":"Больше новых исполнителей","popular":"Хиты и новые релизы","familiar":"Больше любимых треков"]
+        return said(hints[store.discovery] ?? "Любимое и новые открытия")
+    }
+    private func suggest() {
+        let options=[("road","energy","rock"),("work","calm","jazz"),("sport","energy","dance"),("rest","happy","pop"),("sleep","calm","ambient"),("wake","happy","alt")]
+        if let pick=options.filter({$0.0 != store.activity}).randomElement() {
+            store.activity=pick.0
+            store.mood=pick.1
+            store.waveGenre=pick.2
+        }
+    }
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    private var banner:some View {
+        let active=choices.first { $0.0==store.discovery } ?? choices[0]
+        let accent=Color(hex:active.3)
+        let lift=["energy":0.27,"calm":-0.22,"happy":0.14,"sad":-0.12][store.mood] ?? 0
+        return HStack(spacing:10) {
+            VStack(alignment:.leading,spacing:6) {
+                Text(said(active.1)).font(.hero(29)).lineLimit(1).minimumScaleFactor(0.68)
+                Text(summary).font(.medium(13)).lineLimit(3).foregroundStyle(.white.opacity(0.9))
+                Button(action:suggest) {
+                    Text(tr("Подобрать сочетание")).font(.semi(13)).padding(.horizontal,14).frame(minHeight:38).background(.black.opacity(0.28),in:.capsule)
+                }.buttonStyle(Press()).padding(.top,4)
+            }
+            Spacer(minLength:0)
+            Button { keep(); Player.shared.playWave() } label: {
+                Image(systemName:"play.fill").font(.system(size:21)).foregroundStyle(.black).frame(width:50,height:50).background(.white,in:.circle)
+            }.buttonStyle(Press()).accessibilityLabel(tr("Включить волну"))
+        }.foregroundStyle(.white).padding(18)
+        .background {
+            ZStack {
+                Color(hex:0x151322)
+                LinearGradient(colors:[accent.opacity(0.27),accent.opacity(0.6)],startPoint:.leading,endPoint:.trailing)
+                WaveThreads(lift:CGFloat(lift)).stroke(LinearGradient(colors:[.clear,.clear,.white.opacity(0.48),accent],startPoint:.leading,endPoint:.trailing),lineWidth:0.9)
+            }
+        }.clipShape(.rect(cornerRadius:24)).overlay { RoundedRectangle(cornerRadius:24).strokeBorder(.white.opacity(0.12)) }
+        .animation(reduced ? nil : .smooth(duration:0.32),value:store.discovery)
+        .animation(reduced ? nil : .smooth(duration:0.32),value:store.mood)
+        .padding(.horizontal,Look.side)
     }
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
-                    if let active = choices.first(where: { $0.0 == store.discovery }) {
-                        Text(said(active.1)).font(.hero(32)).lineLimit(1).minimumScaleFactor(0.7)
-                            .frame(maxWidth:.infinity,alignment:.leading).padding(20)
-                            .background(LinearGradient(colors:[Color(hex:active.3).opacity(0.32),.white.opacity(0.04)],startPoint:.leading,endPoint:.trailing),in:.rect(cornerRadius:24)).padding(.horizontal,Look.side)
-                    }
+                    banner
                     title(tr("По занятию"))
-                    ChoiceStrip(items: SelectionOptions.activity, value: $store.activity, deselect: true)
+                    tags(SelectionOptions.activity,$store.activity)
                     title(tr("По характеру"))
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 124), spacing: 9)],spacing: 9) {
                         ForEach(choices,id:\.0) { item in
                             let on = item.0 == store.discovery
                             Button { store.discovery = item.0 } label: {
-                                HStack(spacing: 4) {
-                                    Image(uiImage: UIImage(named: item.2 + ".png") ?? UIImage()).resizable().scaledToFit().frame(width: 41,height: 41)
+                                VStack(spacing: 4) {
+                                    Image(uiImage: UIImage(named: item.2 + ".png") ?? UIImage()).resizable().scaledToFit().frame(width: 55,height: 55)
                                     Text(said(item.1)).font(.semi(14)).lineLimit(1).minimumScaleFactor(0.72)
-                                }.padding(.horizontal,4).frame(maxWidth:.infinity).frame(height:76)
-                                .background(LinearGradient(colors:[Color(hex:item.3).opacity(on ? 0.4:0.13),.white.opacity(0.04)], startPoint:.topLeading,endPoint:.bottomTrailing), in:.rect(cornerRadius:18))
+                                }.padding(.horizontal,4).frame(maxWidth:.infinity).frame(height:100)
+                                .background(LinearGradient(colors:[Color(hex:item.3).opacity(on ? 0.50:0.23),.white.opacity(0.04)], startPoint:.topLeading,endPoint:.bottomTrailing), in:.rect(cornerRadius:18))
                                 .overlay { if on { RoundedRectangle(cornerRadius:18).strokeBorder(.white.opacity(0.87),lineWidth:1.5) } }
                             }.buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : [])
                         }
@@ -79,9 +171,9 @@ struct WaveSettings: View {
                         }
                     }.padding(.horizontal,Look.side)
                     title(tr("Жанр"))
-                    ChoiceStrip(items: [("pop","Поп"),("rap","Рэп и хип-хоп"),("rock","Рок"),("alt","Альтернатива"),("dance","Танцевальное"),("jazz","Джаз"),("classical","Классика"),("ambient","Эмбиент")], value: $store.waveGenre, deselect: true)
+                    tags([("pop","Поп"),("rap","Рэп и хип-хоп"),("rock","Рок"),("alt","Альтернатива"),("dance","Танцевальное"),("jazz","Джаз"),("classical","Классика"),("ambient","Эмбиент")],$store.waveGenre)
                     title(tr("По языку"))
-                    ChoiceStrip(items: SelectionOptions.languages, value: $store.waveLanguage, deselect: true)
+                    tags(SelectionOptions.languages,$store.waveLanguage)
                     title(tr("В стиле"))
                     if !styles.isEmpty { ChoiceStrip(items: styles.map { ($0,$0) }, value:$style, deselect:true) }
                     TextField(tr("Артисты через запятую"),text:$style).padding(14).pane(16).padding(.horizontal,Look.side)
@@ -95,7 +187,8 @@ struct WaveSettings: View {
                 }
             }.containerBackground(.clear, for:.navigation)
             .task { if let o = try? await API.shared.get("wave/styles") { styles = o.list.map { $0["id"].str } } }
-            .navigationTitle(tr("Настроить Мою волну")).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(tr("Моя волна")).navigationBarTitleDisplayMode(.inline)
+            .onDisappear { store.style = String(style.trimmingCharacters(in:.whitespacesAndNewlines).prefix(100)) }
             .toolbar { ToolbarItem(placement:.confirmationAction) { Button(tr("Готово"),action:keep) } }
         }
     }

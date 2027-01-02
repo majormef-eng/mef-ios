@@ -219,7 +219,6 @@ struct PeopleSheet: View {
 // ---------- «Трек с цензурой»
 
 struct CleanSheet: View {
-    @State private var selectingAudio = false
     let track: Track
     @State private var note = ""
     @State private var busy = false
@@ -234,20 +233,6 @@ struct CleanSheet: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(tr("Найти версию без цензуры")).font(.bold(22)).tracking(-0.5)
                 Text(tr("Сервер поищет её сам. Если не найдёт, заявку посмотрит человек.")).font(.body(15)).foregroundStyle(Look.soft).fixedSize(horizontal: false, vertical: true)
-            }
-            HStack {
-                Button(tr("Свой файл на этом устройстве")) { selectingAudio = true }
-                if UserDefaults.standard.string(forKey:store.replacementKey(track)) != nil {
-                    Button(tr("Сбросить")) {
-                        UserDefaults.standard.removeObject(forKey:store.replacementKey(track))
-                        store.cleaning = nil
-                    }
-                }
-            }.font(.medium(14)).foregroundStyle(store.accent)
-            .fileImporter(isPresented:$selectingAudio,allowedContentTypes:[.audio]) { result in
-                if let url = try? result.get() {
-                    Task { await store.importFiles([url],replacing:track); store.cleaning = nil }
-                }
             }
             TextField(tr("Комментарий, если нужен"), text: $note).font(.body(16)).padding(.horizontal, 16).frame(height: 50).pane(14)
             Button { send() } label: {
@@ -426,6 +411,9 @@ private struct RequestCard: View {
     @State private var link = ""
     @State private var busy = false
     private let store = Store.shared, player = Player.shared
+    @State private var pickingAudio = false
+    @State private var selectedAudio: URL?
+    @State private var uploadStatus = ""
     private var path: String { "admin/requests/\(item["id"].str)" }
     var body: some View {
         let state = item["state"].str, open = state == "waiting" || state == "searching"
@@ -460,9 +448,31 @@ private struct RequestCard: View {
                         TextField(tr("Ссылка на YouTube"), text: $link).font(.body(16)).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                         Button { let l = link; act(changed: true) { try await API.shared.post(path + "/replace", ["link": l]) } } label: { Text(tr("Поставить")).font(.semi(14)).foregroundStyle(.black).padding(.horizontal, 14).frame(height: 34).background(.white, in: .capsule) }.buttonStyle(Press()).disabled(link.isEmpty).opacity(link.isEmpty ? 0.45 : 1)
                     }.padding(.leading, 14).padding(.trailing, 7).frame(height: 48).background(.white.opacity(0.08), in: .rect(cornerRadius: 14))
+                    if state == "waiting" {
+                        small(tr("Выбрать аудиофайл"), "folder") { pickingAudio = true }
+                        if let url = selectedAudio {
+                            Text(url.lastPathComponent).font(.body(14)).lineLimit(2)
+                            Text(tr("После замены этот файл будет играть у всех.")).font(.body(13)).foregroundStyle(Look.soft)
+                            small(tr("Заменить для всех"), "arrow.up.circle") {
+                                act(changed:true) {
+                                    let access=url.startAccessingSecurityScopedResource()
+                                    defer { if access { url.stopAccessingSecurityScopedResource() }; uploadStatus = "" }
+                                    guard (try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0) <= 95 << 20 else { throw APIError(message: tr("Файл больше 95 МБ")) }
+                                    _ = try await API.shared.upload(path + "/upload",query:[:],file:url) { p in
+                                        uploadStatus = p < 1 ? tr("Отправляю, \(Int(p*100)) %") : tr("Сервер готовит звук…")
+                                    }
+                                }
+                            }
+                            if !uploadStatus.isEmpty { Text(uploadStatus).font(.body(13)) }
+                            small(tr("Отменить выбор"), "xmark") { selectedAudio = nil }
+                        }
+                    }
                     Button { act { try await API.shared.post(path + "/decline") } } label: { Text(tr("Отклонить")).font(.medium(15)).foregroundStyle(Color(hex: 0xFF6961)).padding(.vertical, 6).contentShape(.rect) }.buttonStyle(Press())
                 }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(16).pane().disabled(busy).opacity(busy ? 0.6 : 1)
+            .fileImporter(isPresented:$pickingAudio,allowedContentTypes:[.audio]) { result in
+                if let url = try? result.get() { selectedAudio=url }
+            }
         }
     }
     private var who: String {
