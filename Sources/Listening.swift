@@ -110,7 +110,8 @@ struct WaveSettings: View {
     private var banner:some View {
         let active=choices.first { $0.0==store.discovery } ?? choices[0]
         let accent=Color(hex:active.3)
-        let lift=["energy":0.27,"calm":-0.22,"happy":0.14,"sad":-0.12][store.mood] ?? 0
+        let heights: [String: CGFloat] = ["energy":0.27,"calm":-0.22,"happy":0.14,"sad":-0.12]
+        let lift: CGFloat = heights[store.mood] ?? 0
         return HStack(spacing:10) {
             VStack(alignment:.leading,spacing:6) {
                 Text(said(active.1)).font(.hero(29)).lineLimit(1).minimumScaleFactor(0.68)
@@ -128,7 +129,7 @@ struct WaveSettings: View {
             ZStack {
                 Color(hex:0x151322)
                 LinearGradient(colors:[accent.opacity(0.27),accent.opacity(0.6)],startPoint:.leading,endPoint:.trailing)
-                WaveThreads(lift:CGFloat(lift)).stroke(LinearGradient(colors:[.clear,.clear,.white.opacity(0.48),accent],startPoint:.leading,endPoint:.trailing),lineWidth:0.9)
+                WaveThreads(lift:lift).stroke(LinearGradient(colors:[.clear,.clear,.white.opacity(0.48),accent],startPoint:.leading,endPoint:.trailing),lineWidth:0.9)
             }
         }.clipShape(.rect(cornerRadius:24)).overlay { RoundedRectangle(cornerRadius:24).strokeBorder(.white.opacity(0.12)) }
         .animation(reduced ? nil : .smooth(duration:0.32),value:store.discovery)
