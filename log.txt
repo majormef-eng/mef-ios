@@ -1,0 +1,57 @@
+commit 957845437104086cc6d0d1ca5a5466161db8a415
+result failure
+
+    ^ (in target 'MEF' from project 'MEF')
+    private func assemble() {
+    private func keep() { store.style = String(style.trimmingCharacters(in:.whitespacesAndNewlines).prefix(100)); dismiss() }
+--
+/Users/runner/work/mef-ios/mef-ios/Sources/Listening.swift:113:34: note: To match this opening '{'
+/Users/runner/work/mef-ios/mef-ios/Sources/Listening.swift:210:5: error: Attribute 'private' can only be used in a non-local scope
+/Users/runner/work/mef-ios/mef-ios/Sources/Listening.swift:217:5: error: Attribute 'private' can only be used in a non-local scope
+/Users/runner/work/mef-ios/mef-ios/Sources/Listening.swift:306:1: error: Declaration is only valid at file scope
+/Users/runner/work/mef-ios/mef-ios/Sources/Listening.swift:376:1: error: Expected '}' at end of brace statement
+/Users/runner/work/mef-ios/mef-ios/Sources/Listening.swift:376:1: error: Expected '}' in struct
+/Users/runner/work/mef-ios/mef-ios/Sources/Listening.swift:73:27: note: To match this opening '{'
+^ (in target 'MEF' from project 'MEF')
+extension Store {
+---
+    float k=(f-11200.)/4800.; float line=floor((f-11200.)/300.); float x=(mod(f-11200.,300.)+.0)/300.*2.-1.; float up=line<9.?1.:-1.; if(up<0.)line-=9.;
+          ^
+/Users/runner/work/mef-ios/mef-ios/Sources/Field.metal:79:17: warning: unused variable 'lid' [-Wunused-variable]
+  vec2 q; float lid;
+                ^
+2 warnings generated.
+
+CompileAssetCatalogVariant thinned /Users/runner/work/mef-ios/mef-ios/build/Build/Products/Release-iphoneos/MEF.app /Users/runner/work/mef-ios/mef-ios/Resources/Assets.xcassets (in target 'MEF' from project 'MEF')
+    cd /Users/runner/work/mef-ios/mef-ios
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/actool /Users/runner/work/mef-ios/mef-ios/Resources/Assets.xcassets --compile /Users/runner/work/mef-ios/mef-ios/build/Build/Intermediates.noindex/MEF.build/Release-iphoneos/MEF.build/assetcatalog_output/thinned --output-format human-readable-text --notices --warnings --export-dependency-info /Users/runner/work/mef-ios/mef-ios/build/Build/Intermediates.noindex/MEF.build/Release-iphoneos/MEF.build/assetcatalog_dependencies_thinned --output-partial-info-plist /Users/runner/work/mef-ios/mef-ios/build/Build/Intermediates.noindex/MEF.build/Release-iphoneos/MEF.build/assetcatalog_generated_info.plist_thinned --app-icon AppIcon --include-all-app-icons --compress-pngs --enable-on-demand-resources YES --development-region ru --target-device iphone --minimum-deployment-target 26.0 --platform iphoneos
+
+SwiftDriver MEF normal arm64 com.apple.xcode.tools.swift.compiler (in target 'MEF' from project 'MEF')
+    cd /Users/runner/work/mef-ios/mef-ios
+    builtin-SwiftDriver -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name MEF -O -whole-module-optimization @/Users/runner/work/mef-ios/mef-ios/build/Build/Intermediates.noindex/MEF.build/Release-iphoneos/MEF.build/Objects-normal/arm64/MEF.SwiftFileList -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk -target arm64-apple-ios26.0 -g -module-cache-path /Users/runner/work/mef-ios/mef-ios/build/ModuleCache.noindex -Xfrontend -serialize-debugging-options -swift-version 5 -I /Users/runner/work/mef-ios/mef-ios/build/Build/Products/Release-iphoneos -F /Users/runner/work/mef-ios/mef-ios/build/Build/Products/Release-iphoneos -c -num-threads 3 -Xcc -ivfsstatcache -Xcc /Users/runner/work/mef-ios/mef-ios/build/SDKStatCaches.noindex/iphoneos26.5-23F81a-688ef53f1462e2c8f657fdc38a81448fee66e23052a0157c865c76b268046726.sdkstatcache -output-file-map /Users/runner/work/mef-ios/mef-ios/build/Build/Intermediates.noindex/MEF.build/Release-iphoneos/MEF.build/Objects-normal/arm64/MEF-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/mef-ios/mef-ios/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/mef-ios/mef-ios/build/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/mef-ios/mef-ios/build/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/mef-ios/mef-ios/build/Build/Intermediates.noindex/MEF.build/Release-iphoneos/MEF.build/Objects-normal/arm64/MEF.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/mef-ios/mef-ios/build/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/mef-ios/mef-ios/build/Build/Intermediates.noindex/MEF.build/Release-iphoneos/MEF.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/mef-ios/mef-ios/build/Build/Intermediates.noindex/MEF.build/Release-iphoneos/MEF.build/Objects-normal/arm64/MEF_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/mef-ios/mef-ios/build/Build/Intermediates.noindex/MEF.build/Release-iphoneos/MEF.build/MEF-generated-files.hmap -Xcc -I/Users/runner/work/mef-ios/mef-ios/build/Build/Intermediates.noindex/MEF.build/Release-iphoneos/MEF.build/MEF-own-target-headers.hmap -Xcc -I/Users/runner/work/mef-ios/mef-ios/build/Build/Intermediates.noindex/MEF.build/Release-iphoneos/MEF.build/MEF-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/mef-ios/mef-ios/build/Build/Intermediates.noindex/MEF.build/Release-iphoneos/MEF.build/MEF-project-headers.hmap -Xcc -I/Users/runner/work/mef-ios/mef-ios/build/Build/Products/Release-iphoneos/include -Xcc -I/Users/runner/work/mef-ios/mef-ios/build/Build/Intermediates.noindex/MEF.build/Release-iphoneos/MEF.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/mef-ios/mef-ios/build/Build/Intermediates.noindex/MEF.build/Release-iphoneos/MEF.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/mef-ios/mef-ios/build/Build/Intermediates.noindex/MEF.build/Release-iphoneos/MEF.build/DerivedSources -emit-objc-header -emit-objc-header-path /Users/runner/work/mef-ios/mef-ios/build/Build/Intermediates.noindex/MEF.build/Release-iphoneos/MEF.build/Objects-normal/arm64/MEF-Swift.h -working-directory /Users/runner/work/mef-ios/mef-ios -no-emit-module-separately-wmo
+/Users/runner/work/mef-ios/mef-ios/Sources/Listening.swift:210:5: error: Attribute 'private' can only be used in a non-local scope
+    private func assemble() {
+    ^ (in target 'MEF' from project 'MEF')
+/Users/runner/work/mef-ios/mef-ios/Sources/Listening.swift:217:5: error: Attribute 'private' can only be used in a non-local scope
+    private func keep() { store.style = String(style.trimmingCharacters(in:.whitespacesAndNewlines).prefix(100)); dismiss() }
+    ^ (in target 'MEF' from project 'MEF')
+/Users/runner/work/mef-ios/mef-ios/Sources/Listening.swift:306:1: error: Declaration is only valid at file scope
+extension Store {
+^ (in target 'MEF' from project 'MEF')
+/Users/runner/work/mef-ios/mef-ios/Sources/Listening.swift:376:1: error: Expected '}' at end of brace statement
+
+^ (in target 'MEF' from project 'MEF')
+/Users/runner/work/mef-ios/mef-ios/Sources/Listening.swift:113:34: note: To match this opening '{'
+    private var banner:some View {
+                                 ^ (in target 'MEF' from project 'MEF')
+/Users/runner/work/mef-ios/mef-ios/Sources/Listening.swift:376:1: error: Expected '}' in struct
+
+^ (in target 'MEF' from project 'MEF')
+/Users/runner/work/mef-ios/mef-ios/Sources/Listening.swift:73:27: note: To match this opening '{'
+struct WaveSettings: View {
+                          ^ (in target 'MEF' from project 'MEF')
+
+MetalLink /Users/runner/work/mef-ios/mef-ios/build/Build/Products/Release-iphoneos/MEF.app/default.metallib (in target 'MEF' from project 'MEF')
+    cd /Users/runner/work/mef-ios/mef-ios
+    /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.MHz88m/Metal.xctoolchain/usr/bin/metal -target air64-apple-ios26.0 -o /Users/runner/work/mef-ios/mef-ios/build/Build/Products/Release-iphoneos/MEF.app/default.metallib /Users/runner/work/mef-ios/mef-ios/build/Build/Intermediates.noindex/MEF.build/Release-iphoneos/MEF.build/Metal/Field-9e456a3132448dd42e7a448c6c21e003.air /Users/runner/work/mef-ios/mef-ios/build/Build/Intermediates.noindex/MEF.build/Release-iphoneos/MEF.build/Metal/Scene.air
+
